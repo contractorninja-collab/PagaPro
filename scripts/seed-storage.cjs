@@ -138,8 +138,23 @@ async function headStorage(key) {
   return (data || []).some((entry) => entry.name === name);
 }
 
+/** Best-effort removal; returns false instead of throwing so callers can report and move on. */
+async function deleteStorage(key) {
+  try {
+    if (cfg.driver === "local") {
+      await fsp.rm(path.join(cfg.root, key), { force: true });
+      return true;
+    }
+    const { error } = await getBucketApi().remove([key]);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 module.exports = {
   resolveConfig,
+  deleteStorage,
   describeStorage,
   putStorage,
   getStorage,
