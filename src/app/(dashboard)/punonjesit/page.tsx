@@ -102,7 +102,7 @@ export default async function PunonjesitPage({
       cards={[
         {
           key: "total",
-          label: "Gjithsej",
+          label: "Të gjithë",
           value: data.counts.total,
           href: cardHref({ status: "", employmentType: "", documentsMissing: false }),
           active: unfiltered,
@@ -135,7 +135,7 @@ export default async function PunonjesitPage({
         },
         {
           key: "documentsMissing",
-          label: "Dok. mungojnë",
+          label: "Dokumente mungojnë",
           value: data.counts.documentsMissing,
           href: cardHref({ documentsMissing: !documentsMissing }),
           active: documentsMissing,

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -202,15 +202,45 @@ function RowActions(props: {
 export function EmployeesTable(props: {
   rows: EmployeeListRowDto[];
   onEdit: (row: EmployeeListRowDto) => void;
+  /** Just saved — marked and scrolled to, so the person sees where it landed. */
+  highlightId?: string | null;
+  /** Shown in the empty state; omitted for viewers who cannot add. */
+  onAdd?: () => void;
+  /** True when a search or filter is narrowing the list. */
+  filtered?: boolean;
 }) {
-  const { rows, onEdit } = props;
+  const { rows, onEdit, highlightId, onAdd, filtered = false } = props;
   const router = useRouter();
+
+  useEffect(() => {
+    if (!highlightId) return;
+    // The table (desktop) and the cards (phone) both render; scroll to the one shown.
+    const visible = Array.from(
+      document.querySelectorAll<HTMLElement>(`[data-employee-row="${CSS.escape(highlightId)}"]`),
+    ).find((el) => el.offsetParent !== null);
+    visible?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [highlightId, rows]);
 
   if (rows.length === 0) {
     return (
       <div className="rounded-xl border border-line bg-white px-6 py-16 text-center shadow-card">
-        <p className="text-sm font-semibold text-ink-900">Nuk ka punonjës për filtrat aktualë.</p>
-        <p className="mt-2 text-[13px] text-ink-500">Shtoni punonjës të rinj ose ndryshoni kriteret e kërkimit.</p>
+        <p className="text-sm font-semibold text-ink-900">
+          {filtered ? "Asnjë punonjës nuk përputhet me filtrat." : "Ende asnjë punonjës."}
+        </p>
+        <p className="mt-2 text-[13px] text-ink-500">
+          {filtered
+            ? "Ndryshoni kërkimin ose hiqni filtrat."
+            : "Shtoni të parin. Mjaftojnë emri, numri personal, pozita dhe paga."}
+        </p>
+        {onAdd && !filtered ? (
+          <Button type="button" className="mt-4" onClick={onAdd}>
+            Shto punonjës
+          </Button>
+        ) : filtered ? (
+          <Button asChild variant="secondary" className="mt-4">
+            <Link href="/punonjesit">Hiq filtrat</Link>
+          </Button>
+        ) : null}
       </div>
     );
   }
@@ -239,8 +269,12 @@ export function EmployeesTable(props: {
               {rows.map((row) => (
                 <tr
                   key={row.id}
+                  data-employee-row={row.id}
                   onClick={() => router.push(`/punonjesit/${row.id}`)}
-                  className="cursor-pointer border-b border-fill transition-colors last:border-0 hover:bg-fill-faint"
+                  className={cn(
+                    "cursor-pointer border-b border-fill transition-colors last:border-0 hover:bg-fill-faint",
+                    row.id === highlightId && "bg-[#f5f8ff] shadow-[inset_3px_0_0_#2563eb] hover:bg-[#eef3ff]",
+                  )}
                 >
                   <td className="px-4 py-3">
                     <div className="flex min-w-0 items-center gap-3">
@@ -303,7 +337,11 @@ export function EmployeesTable(props: {
         {rows.map((row) => (
           <div
             key={row.id}
-            className="rounded-xl border border-line bg-white p-4 shadow-card"
+            data-employee-row={row.id}
+            className={cn(
+              "rounded-xl border bg-white p-4 shadow-card",
+              row.id === highlightId ? "border-brand-blue bg-[#f5f8ff]" : "border-line",
+            )}
           >
             <div className="flex items-start justify-between gap-2">
               <div className="flex min-w-0 items-center gap-3">

@@ -39,42 +39,45 @@ export interface EmployeeStatCard {
 }
 
 /**
- * A count and a filter in one control. The numbers are company-wide totals, not
- * a summary of whatever the current query returned — a strip that changed
- * meaning every time you filtered needed a disclaimer under it to be readable,
- * which is a sign the strip was wrong.
+ * The list's views, as tabs: a count and a filter in one control. The numbers
+ * are company-wide totals, not a summary of the current query, so they read the
+ * same whatever else is filtered. Clicking the active tab clears just that view.
  */
-function StatCard({ card }: { card: EmployeeStatCard }) {
-  const warning = card.tone === "warning";
+function ViewTabs({ cards }: { cards: EmployeeStatCard[] }) {
   return (
-    <Link
-      href={card.href}
-      aria-current={card.active ? "true" : undefined}
-      className={cn(
-        "rounded-xl border bg-white px-4 py-3.5 shadow-card transition-colors",
-        warning && "shadow-[inset_3px_0_0_#d97706,0_1px_3px_rgba(15,23,42,0.05)]",
-        card.active
-          ? warning
-            ? "border-[#fbbf24] bg-[#fffbeb]"
-            : "border-brand-blue bg-[#f5f8ff]"
-          : warning
-            ? "border-line hover:bg-[#fffbeb]"
-            : "border-line hover:bg-fill-faint",
-      )}
-    >
-      <p
-        className={cn(
-          "text-[11px] font-bold uppercase tracking-[0.04em]",
-          warning ? "text-[#b45309]" : "text-ink-400",
-        )}
-      >
-        {card.label}
-      </p>
-      <p className="mt-1.5 text-[24px] font-extrabold leading-none tracking-[-0.02em] tabular-nums text-ink-900">
-        {card.value}
-      </p>
-      <p className="mt-1.5 text-[11px] font-medium text-ink-400">{card.hint}</p>
-    </Link>
+    <nav aria-label="Pamjet e punonjësve" className="-mb-px flex gap-5 overflow-x-auto border-b border-line">
+      {cards.map((card) => {
+        const warning = card.tone === "warning" && card.value > 0;
+        return (
+          <Link
+            key={card.key}
+            href={card.href}
+            title={card.hint}
+            aria-current={card.active ? "page" : undefined}
+            className={cn(
+              "flex shrink-0 items-center gap-2 border-b-2 pb-2.5 pt-1 text-[13.5px] font-semibold transition-colors",
+              card.active
+                ? "border-brand-blue text-ink-900"
+                : "border-transparent text-ink-500 hover:border-line hover:text-ink-700",
+            )}
+          >
+            {card.label}
+            <span
+              className={cn(
+                "rounded-full px-1.5 py-px text-[11.5px] font-bold tabular-nums",
+                warning
+                  ? "bg-[#fef0c7] text-[#b54708]"
+                  : card.active
+                    ? "bg-[#dbe6fe] text-[#1d4ed8]"
+                    : "bg-fill text-ink-500",
+              )}
+            >
+              {card.value}
+            </span>
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -107,6 +110,7 @@ export function EmployeesPageClient(props: {
   const [detail, setDetail] = useState<EmployeeDetailDto | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
   const editFetchGeneration = useRef(0);
 
   const openCreate = () => {
@@ -130,6 +134,9 @@ export function EmployeesPageClient(props: {
   const canWriteEmployees = useCan("employees.write");
 
   const searchParams = useSearchParams();
+  const filtered = ["q", "status", "employmentType", "departmentId", "documentsMissing"].some((k) =>
+    Boolean(searchParams.get(k)),
+  );
   const autoOpened = useRef(false);
   useEffect(() => {
     if (autoOpened.current) return;
@@ -185,21 +192,7 @@ export function EmployeesPageClient(props: {
   return (
     <SalaryVisibilityProvider>
       <AppSubBar
-        eyebrow="Menaxhimi i fuqisë punëtore"
         title="Punonjësit"
-        description={
-          departments.length === 0 ? (
-            <>
-              Regjistri i punonjësve dhe kontraktorëve — i izoluar për kompaninë aktive.{" "}
-              <Link href="/konfigurime?tab=departamentet" className="text-primary underline-offset-4 hover:underline">
-                Krijoni departamentet
-              </Link>{" "}
-              për t&apos;i caktuar punonjësve.
-            </>
-          ) : (
-            "Regjistri i punonjësve dhe kontraktorëve — i izoluar për kompaninë aktive."
-          )
-        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {loadingDetail ? <Skeleton className="h-9 w-36" /> : null}
@@ -220,11 +213,7 @@ export function EmployeesPageClient(props: {
       />
 
       <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-          {cards.map((card) => (
-            <StatCard key={card.key} card={card} />
-          ))}
-        </div>
+        <ViewTabs cards={cards} />
 
         {filters}
 
@@ -239,7 +228,13 @@ export function EmployeesPageClient(props: {
           </p>
         ) : null}
 
-        <EmployeesTable rows={employees} onEdit={(row) => void openEdit(row)} />
+        <EmployeesTable
+          rows={employees}
+          onEdit={(row) => void openEdit(row)}
+          highlightId={highlightId}
+          onAdd={canWriteEmployees ? openCreate : undefined}
+          filtered={filtered}
+        />
       </div>
 
       <EmployeeFormSheet
@@ -251,7 +246,11 @@ export function EmployeesPageClient(props: {
         departments={departments}
         jobTitles={jobTitles}
         timeClockEnabled={props.timeClockEnabled}
-        onSuccess={() => router.refresh()}
+        onSuccess={(id) => {
+          // The saved row stays marked where it landed.
+          setHighlightId(id ?? null);
+          router.refresh();
+        }}
       />
       <EmployeeImportDialog
         open={importOpen}
