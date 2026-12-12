@@ -1,5 +1,6 @@
-import type { DocumentTemplateVersion, TemplateDetectionMode } from "@prisma/client";
-import { isCanonicalPlaceholderKey } from "../engine/placeholders/registry";
+import type { DocumentCategory, DocumentTemplateVersion, TemplateDetectionMode } from "@prisma/client";
+import { composePlaceholderRegistry, isCanonicalPlaceholderKey } from "../engine/placeholders/registry";
+import { ISSUE_REQUIRED_KEYS } from "./issue-required-fields";
 import type {
   PlaceholderValidationError,
   TemplateMappingJson,
@@ -77,39 +78,46 @@ export function validateMappingJson(
   return errors;
 }
 
+/**
+ * What still has to be filled before a document may be issued.
+ *
+ * A field is required when the template's mapping marks it, when the placeholder
+ * registry requires it by default (the same flag the renderer enforces), or when
+ * it is one of ISSUE_REQUIRED_KEYS. A mapping's `fallback` satisfies it. One entry
+ * per key, labelled in Albanian, so a form can ask for each field once.
+ *
+ * `category` picks the registry (leave/termination/warning keys only exist in
+ * theirs); without it the contract registry is used.
+ */
 export function validateResolvedValues(
   mapping: TemplateMappingJson | null,
   values: Record<string, string>,
-  registryKeys?: Set<string>,
+  options: { category?: DocumentCategory } = {},
 ): PlaceholderValidationError[] {
+  if (!mapping) return [];
+  const registry = composePlaceholderRegistry([options.category ?? "CONTRACT"]);
   const errors: PlaceholderValidationError[] = [];
-  if (!mapping) return errors;
+  const seen = new Set<string>();
+
+  const check = (key: string, mappedRequired: boolean, fallback: string | undefined, mappedLabel?: string) => {
+    if (!key || seen.has(key)) return;
+    const def = registry[key];
+    const required = mappedRequired || def?.requiredByDefault === true || ISSUE_REQUIRED_KEYS.has(key);
+    if (!required) return;
+    const raw = values[key]?.trim() || fallback?.trim() || "";
+    if (raw) return;
+    seen.add(key);
+    // A blank field's stored label is often the paragraph it sits in, copied at
+    // detection; a known key reads better by its registry name.
+    const label = def?.labelSq || mappedLabel?.trim() || key;
+    errors.push({ key, label, message: `${label} mungon.` });
+  };
 
   for (const blank of mapping.blankFields) {
-    const required = blank.required !== false;
-    const raw = values[blank.placeholderKey]?.trim() || blank.fallback?.trim() || "";
-    if (required && !raw) {
-      errors.push({
-        key: blank.placeholderKey,
-        label: blank.label || blank.placeholderKey,
-        message: `Fusha ${blank.index} (${blank.label || blank.placeholderKey}) mungon.`,
-      });
-    }
-    if (registryKeys && !registryKeys.has(blank.placeholderKey) && !isCanonicalPlaceholderKey(blank.placeholderKey)) {
-      /* allow custom keys with fallback */
-    }
+    check(blank.placeholderKey, blank.required !== false, blank.fallback, blank.label);
   }
-
   for (const ph of mapping.placeholders) {
-    if (!ph.required) continue;
-    const raw = values[ph.key]?.trim() || ph.fallback?.trim() || "";
-    if (!raw) {
-      errors.push({
-        key: ph.key,
-        label: ph.key,
-        message: `Placeholder i detyrueshëm "${ph.key}" mungon.`,
-      });
-    }
+    check(ph.key, ph.required === true, ph.fallback);
   }
 
   return errors;

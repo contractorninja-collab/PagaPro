@@ -125,7 +125,9 @@ export async function resolvePlaceholderValues(
   }
 
   const mapping = parseMappingJson(version.mappingJson);
-  const errors = mapping ? validateResolvedValues(mapping, values) : [];
+  const errors = mapping
+    ? validateResolvedValues(mapping, values, { category: version.template.documentCategory })
+    : [];
 
   return { values, errors };
 }
