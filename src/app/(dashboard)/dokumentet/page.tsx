@@ -3,9 +3,11 @@ import Link from "next/link";
 import type { DocumentCategory } from "@prisma/client";
 import { AppSubBar } from "@/components/layout/app-sub-bar";
 import { Button } from "@/components/ui/button";
+import { DocumentComposer } from "@/modules/documents/components/document-composer";
 import { DocumentsDashboardClient } from "@/modules/documents/components/documents-dashboard-client";
 import { DocumentsListFilters } from "@/modules/documents/components/documents-list-filters";
 import { WarningIssueTrigger } from "@/modules/documents/components/warning-issue-trigger";
+import { loadDocumentComposerOptions } from "@/modules/documents/services/document-composer-options";
 import {
   getDocumentRegisterCounts,
   listArtifactAuthorsForFilter,
@@ -58,6 +60,10 @@ export default async function DokumentetPage({
   const archived = archivedRaw === "yes" || archivedRaw === "no" ? archivedRaw : "all";
   const authorId = first(sp, "authorId");
   const pageNumber = Number(first(sp, "page")) || 1;
+  // Deep links from other modules (an employee's profile, the dashboard) open
+  // the composer with the kind and the person already chosen.
+  const composeCategory = first(sp, "category");
+  const composeEmployeeId = first(sp, "employeeId");
 
   const filters = {
     q: q || undefined,
@@ -73,14 +79,16 @@ export default async function DokumentetPage({
   let templates;
   let employees;
   let authors;
+  let composerOptions;
 
   try {
-    [registerPage, counts, templates, employees, authors] = await Promise.all([
+    [registerPage, counts, templates, employees, authors, composerOptions] = await Promise.all([
       listDocumentRegisterPage(companyId, filters, pageNumber),
       getDocumentRegisterCounts(companyId),
       listDocumentTemplatesWithVersions(companyId),
       listEmployeesForDocumentFilters(companyId),
       listArtifactAuthorsForFilter(companyId),
+      canWriteDocuments ? loadDocumentComposerOptions(companyId) : Promise.resolve(null),
     ]);
   } catch (err) {
     console.error("[pagapro] DokumentetPage load failed", err);
@@ -159,7 +167,7 @@ export default async function DokumentetPage({
       <AppSubBar
         eyebrow="Menaxhimi i dokumenteve"
         title="Dokumentet"
-        description="Regjistri i çdo dokumenti të lëshuar — kontrata, pushime, largime, aneks dhe vërejtje."
+        description="Kontrata, anekse, vendime pushimi dhe largimi, vërejtje. Lëshohen këtu dhe ruhen në regjistër."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" size="sm" asChild>
@@ -173,15 +181,18 @@ export default async function DokumentetPage({
                 }))}
               />
             </WarningIssueTrigger>
-            {canWriteDocuments ? (
-              <Button asChild>
-                <Link href="/dokumentet/generate">Gjenero dokumente</Link>
-              </Button>
-            ) : null}
           </div>
         }
       />
+      {composerOptions ? (
+        <DocumentComposer
+          options={composerOptions}
+          initialCategory={composeCategory || undefined}
+          initialEmployeeId={composeEmployeeId || undefined}
+        />
+      ) : null}
       <DocumentsDashboardClient
+        canCompose={Boolean(composerOptions)}
         rows={registerRows}
         counts={counts}
         page={{

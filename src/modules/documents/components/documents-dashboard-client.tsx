@@ -2,25 +2,11 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { DocumentCategory } from "@prisma/client";
-import {
-  AlertTriangle,
-  ArrowUpRight,
-  Download,
-  Eye,
-  File as FileIcon,
-  FileSignature,
-  FileText,
-  CalendarDays,
-  Printer,
-  UserMinus,
-  Wallet,
-  type LucideIcon,
-} from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Download, Eye, FileText, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { useCan } from "@/components/layout/capability-provider";
 import {
   DOCUMENT_CATEGORY_LABELS,
   formatArtifactKind,
@@ -87,6 +73,8 @@ export interface DocumentsDashboardClientProps {
   };
   /** Filter toolbar (server-rendered GET form) — still works without JavaScript. */
   filtersSlot?: ReactNode;
+  /** The "Dokument i ri" composer is on this page, so an empty register points to it. */
+  canCompose?: boolean;
 }
 
 /** Caps enforced by the bulk endpoints; the UI says so before the click. */
@@ -135,15 +123,6 @@ const CATEGORY_ORDER: DocumentCategory[] = [
   "OTHER",
 ];
 
-const CATEGORY_TILE_META: Record<DocumentCategory, { icon: LucideIcon; tile: string; iconColor: string }> = {
-  CONTRACT: { icon: FileSignature, tile: "bg-[#eff6ff]", iconColor: "text-brand-blue" },
-  LEAVE: { icon: CalendarDays, tile: "bg-[#ecfdf5]", iconColor: "text-[#15803d]" },
-  TERMINATION: { icon: UserMinus, tile: "bg-[#fef2f2]", iconColor: "text-[#dc2626]" },
-  WARNING: { icon: AlertTriangle, tile: "bg-[#fffbeb]", iconColor: "text-[#b45309]" },
-  PAYROLL: { icon: Wallet, tile: "bg-[#f5f3ff]", iconColor: "text-[#7c3aed]" },
-  OTHER: { icon: FileIcon, tile: "bg-fill", iconColor: "text-ink-500" },
-};
-
 export function DocumentsDashboardClient(props: DocumentsDashboardClientProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -152,6 +131,12 @@ export function DocumentsDashboardClient(props: DocumentsDashboardClientProps) {
   // `?shiko=<id>` opens the preview sheet on arrival — the generate wizard lands
   // here with it set, so a fresh document opens straight into its PDF.
   const [previewId, setPreviewId] = useState<string | null>(() => searchParams.get("shiko"));
+  // The composer above stays mounted when it generates a document; it sets
+  // `?shiko=` and the new document opens here without a page change.
+  const shikoParam = searchParams.get("shiko");
+  useEffect(() => {
+    if (shikoParam) setPreviewId(shikoParam);
+  }, [shikoParam]);
 
   function closePreview() {
     setPreviewId(null);
@@ -213,6 +198,14 @@ export function DocumentsDashboardClient(props: DocumentsDashboardClientProps) {
     return qs ? `/dokumentet?${qs}` : "/dokumentet";
   }
 
+  function allCategoriesHref(): string {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("documentCategory");
+    params.delete("page");
+    const qs = params.toString();
+    return qs ? `/dokumentet?${qs}` : "/dokumentet";
+  }
+
   const templateNeedsAttention =
     props.templateSummary.needsMapping > 0 ||
     props.templateSummary.missingPublished > 0 ||
@@ -220,43 +213,29 @@ export function DocumentsDashboardClient(props: DocumentsDashboardClientProps) {
 
   return (
     <div className="space-y-5">
-      {/* Category tiles — company-wide monthly counts, and also filters: click one
-          to see that category, click again to clear it. */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        {CATEGORY_ORDER.map((category) => {
-          const meta = CATEGORY_TILE_META[category];
-          const Icon = meta.icon;
-          const isActive = activeCategory === category;
-          return (
-            <Link
-              key={category}
-              href={categoryHref(category)}
-              className={cn(
-                docCard,
-                "flex items-center gap-2.5 p-3.5 transition-colors hover:border-[#bfdbfe]",
-                isActive && "border-brand-blue bg-[#f5f8ff] ring-1 ring-brand-blue",
-              )}
-            >
-              <span
+      {/* Category tabs filter the register; the active one clears back to all. */}
+      <nav aria-label="Llojet e dokumenteve" className="flex flex-wrap gap-x-6 border-b border-line-soft">
+        {[{ key: "", label: "Të gjitha" }, ...CATEGORY_ORDER.map((c) => ({ key: c, label: DOCUMENT_CATEGORY_LABELS[c] }))].map(
+          (tab) => {
+            const active = activeCategory === tab.key;
+            return (
+              <Link
+                key={tab.key || "all"}
+                href={tab.key ? categoryHref(tab.key as DocumentCategory) : allCategoriesHref()}
+                aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[9px]",
-                  meta.tile,
+                  "-mb-px inline-flex h-10 items-center border-b-2 text-[13.5px] font-semibold transition-colors",
+                  active
+                    ? "border-brand-blue text-brand-blue"
+                    : "border-transparent text-ink-500 hover:text-ink-900",
                 )}
               >
-                <Icon className={cn("h-4 w-4", meta.iconColor)} aria-hidden />
-              </span>
-              <span className="min-w-0 flex-1 text-left">
-                <span className="block truncate text-[12.5px] font-semibold text-ink-900">
-                  {DOCUMENT_CATEGORY_LABELS[category]}
-                </span>
-                <span className="block text-[11px] text-ink-400">
-                  {props.counts.monthByCategory[category]} këtë muaj
-                </span>
-              </span>
-            </Link>
-          );
-        })}
-      </div>
+                {tab.label}
+              </Link>
+            );
+          },
+        )}
+      </nav>
 
       {/* Template health — only shown when something actually needs attention. */}
       {templateNeedsAttention ? (
@@ -383,7 +362,7 @@ export function DocumentsDashboardClient(props: DocumentsDashboardClientProps) {
         ) : null}
 
         {props.rows.length === 0 ? (
-          <EmptyRegister filtersActive={props.filtersActive} />
+          <EmptyRegister filtersActive={props.filtersActive} canCompose={props.canCompose} />
         ) : (
           props.rows.map((row) => {
             if (row.rowType === "warning") {
@@ -524,7 +503,7 @@ export function DocumentsDashboardClient(props: DocumentsDashboardClientProps) {
               {props.rows.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-10">
-                    <EmptyRegister filtersActive={props.filtersActive} bare />
+                    <EmptyRegister filtersActive={props.filtersActive} canCompose={props.canCompose} bare />
                   </td>
                 </tr>
               ) : (
@@ -765,8 +744,15 @@ function WarningCardMobile({ row }: { row: WarningRow }) {
  * said "for the active filters" even to a company that had never generated
  * anything.
  */
-function EmptyRegister({ filtersActive, bare }: { filtersActive: boolean; bare?: boolean }) {
-  const canWriteDocuments = useCan("documents.write");
+function EmptyRegister({
+  filtersActive,
+  canCompose,
+  bare,
+}: {
+  filtersActive: boolean;
+  canCompose?: boolean;
+  bare?: boolean;
+}) {
   const body = (
     <div className="text-center">
       <FileText className="mx-auto h-6 w-6 text-ink-300" aria-hidden />
@@ -776,12 +762,14 @@ function EmptyRegister({ filtersActive, bare }: { filtersActive: boolean; bare?:
       <p className="mx-auto mt-1.5 max-w-md text-[13px] text-ink-500">
         {filtersActive
           ? "Ndryshoni kriteret ose pastroni filtrat."
-          : "Gjeneroni kontratën, pushimin ose largimin e parë dhe do të shfaqet këtu."}
+          : canCompose
+            ? "Çdo dokument që lëshoni te «Dokument i ri» më lart ruhet këtu."
+            : "Dokumentet e lëshuara nga kompania shfaqen këtu."}
       </p>
-      {filtersActive || !canWriteDocuments ? null : (
-        <Link href="/dokumentet/generate" className={cn(docBtnPrimaryDense, "mt-4")}>
-          Gjenero dokumente
-        </Link>
+      {filtersActive || !canCompose ? null : (
+        <a href="#dokument-i-ri" className={cn(docBtnPrimaryDense, "mt-4")}>
+          Lësho dokumentin e parë
+        </a>
       )}
     </div>
   );

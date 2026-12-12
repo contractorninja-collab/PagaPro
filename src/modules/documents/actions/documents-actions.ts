@@ -469,6 +469,79 @@ export async function previewPlaceholderValuesAction(
   };
 }
 
+const LIVE_PREVIEW_ERRORS: Record<string, string> = {
+  TEMPLATE_NOT_FOUND: "Shablloni nuk u gjet.",
+  SUBJECT_MISMATCH: "Shablloni nuk përputhet me llojin e dokumentit.",
+  CONTEXT_FAILED: "Të dhënat e punonjësit nuk u lexuan për parapamjen.",
+  RENDER_FAILED: "Parapamja nuk u krijua nga ky shabllon.",
+};
+
+/**
+ * The composer's live preview: the document rendered in memory, as it will be
+ * generated, plus the required fields still missing. Writes nothing.
+ */
+export async function renderDocumentLivePreviewAction(
+  raw: unknown,
+): Promise<DocumentModuleActionResult<{ html: string; missing: { key: string; label: string }[] }>> {
+  const auth = await requireCapability("documents.write");
+  if (!auth.ok) {
+    return { ok: false, error: auth.error };
+  }
+  const { companyId } = auth.context;
+
+  const parsed = previewPlaceholderValuesSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, error: "Payload i pavlefshëm." };
+  }
+  const dates = resolvedSubjectIdAndDate({
+    documentTemplateId: "_",
+    subjectKind: parsed.data.subjectKind,
+    subjectId: parsed.data.subjectId,
+    documentDateIso: parsed.data.documentDateIso,
+    contractStartDateIso: parsed.data.contractStartDateIso,
+    contractEndDateIso: parsed.data.contractEndDateIso,
+  });
+
+  const { renderLiveDocumentPreview } = await import(
+    "@/modules/documents/services/document-live-preview-service"
+  );
+  const result = await renderLiveDocumentPreview(prisma, getCompanyAssetStorage(), {
+    companyId,
+    templateVersionId: parsed.data.templateVersionId,
+    subjectKind: parsed.data.subjectKind,
+    subjectId: dates.subjectId,
+    employeeId: parsed.data.employeeId,
+    documentDate: dates.documentDate,
+    contractStartDate: dates.contractStartDate,
+    contractEndDate: dates.contractEndDate,
+    manualOverrides: parsed.data.manualOverrides ?? {},
+    // Salary placeholders obey the viewer's tier for this employee, as in
+    // previewPlaceholderValuesAction.
+    redact: async (values, employeeId) => {
+      const employee = employeeId
+        ? await prisma.employee.findFirst({
+            where: { id: employeeId, companyId },
+            select: { salaryConfidential: true },
+          })
+        : null;
+      return redactPlaceholderValues(
+        values,
+        { salaryAccess: auth.context.salaryAccess },
+        employee ?? { salaryConfidential: true },
+      );
+    },
+  });
+
+  if (!result.ok) {
+    if (result.message) console.error("[pagapro] live document preview failed", result.code, result.message);
+    return { ok: false, error: LIVE_PREVIEW_ERRORS[result.code] ?? "Parapamja dështoi." };
+  }
+  return {
+    ok: true,
+    data: { html: result.html, missing: result.missing.map((m) => ({ key: m.key, label: m.label })) },
+  };
+}
+
 export async function setDocumentTemplateActiveAction(
   raw: unknown,
 ): Promise<DocumentModuleActionResult> {
@@ -850,6 +923,7 @@ export async function generateHrDocumentsBatchAction(
       contractStartDateIso: parsed.data.contractStartDateIso,
       contractEndDateIso: parsed.data.contractEndDateIso,
       title: parsed.data.title,
+      manualOverrides: parsed.data.manualOverrides,
     });
     if (!payload.success) {
       failed.push({ subjectLabel, error: "Payload i pavlefshëm." });

@@ -21,7 +21,7 @@ const DASHBOARD_ACTIONS = [
     icon: UserPlus,
   },
   {
-    href: "/dokumentet/generate?category=CONTRACT",
+    href: "/dokumentet?category=CONTRACT#dokument-i-ri",
     label: "Gjenero kontratë",
     capability: "documents.write" as Capability,
     icon: FileText,

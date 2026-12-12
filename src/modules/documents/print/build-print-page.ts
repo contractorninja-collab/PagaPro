@@ -42,12 +42,20 @@ function fontStack(family: string | null): string {
  * browser repeats on every page a document spills onto, so a contract's second and
  * third pages keep the same margins as its first.
  */
-export function buildPrintPageHtml(documents: PrintablePageDocument[], options?: { autoPrint?: boolean }): string {
+export function buildPrintPageHtml(
+  documents: PrintablePageDocument[],
+  options?: {
+    autoPrint?: boolean;
+    /** Off for an embedded preview: the sheets only, without the print bar and its button. */
+    toolbar?: boolean;
+  },
+): string {
   const geometry = documents.find((d) => d.render.geometry)?.render.geometry ?? A4;
   const first = documents[0]?.render;
   const bodyFont = fontStack(first?.fontFamily ?? null);
   const bodySize = first?.fontSizePt ?? 11;
   const autoPrint = options?.autoPrint ?? true;
+  const toolbar = options?.toolbar ?? true;
 
   const sheets = documents
     .map(
@@ -152,10 +160,14 @@ ${doc.render.html}
 </style>
 </head>
 <body>
-<div class="bar no-print">
+${
+  toolbar
+    ? `<div class="bar no-print">
   <span><strong>${label}</strong> <span class="hint">— dritarja e printimit hapet automatikisht.</span></span>
   <button type="button" onclick="window.print()">Printo</button>
-</div>
+</div>`
+    : ""
+}
 ${sheets}
 ${
   autoPrint

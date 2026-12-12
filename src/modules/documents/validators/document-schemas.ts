@@ -106,6 +106,8 @@ export const generateHrDocumentsBatchSchema = z
     contractStartDateIso: z.string().optional(),
     contractEndDateIso: z.string().optional().nullable(),
     title: z.string().optional(),
+    /** Values typed in the composer for fields the data left empty; applied to every subject. */
+    manualOverrides: z.record(z.string(), z.string().max(500)).optional(),
   })
   .superRefine((val, ctx) => {
     if (val.subjectKind === "CONTRACT" && !val.contractStartDateIso?.trim()) {

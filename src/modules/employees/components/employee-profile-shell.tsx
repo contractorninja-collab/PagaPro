@@ -505,7 +505,7 @@ function DocumentsCenterTab(bundle: EmployeeProfileDocumentsBundle) {
         action={
           bundle.employeeId && canWriteDocuments ? (
             <Button size="sm" asChild>
-              <Link href={`/dokumentet/generate?category=CONTRACT&employeeId=${bundle.employeeId}`}>
+              <Link href={`/dokumentet?category=CONTRACT&employeeId=${bundle.employeeId}#dokument-i-ri`}>
                 Gjenero dokument
               </Link>
             </Button>
@@ -522,7 +522,7 @@ function DocumentsCenterTab(bundle: EmployeeProfileDocumentsBundle) {
       {bundle.employeeId && canWriteDocuments ? (
         <div className="flex justify-end">
           <Button size="sm" asChild>
-            <Link href={`/dokumentet/generate?category=CONTRACT&employeeId=${bundle.employeeId}`}>
+            <Link href={`/dokumentet?category=CONTRACT&employeeId=${bundle.employeeId}#dokument-i-ri`}>
               Gjenero dokument për këtë punonjës
             </Link>
           </Button>
