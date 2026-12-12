@@ -1,6 +1,6 @@
 import type { DocumentCategory, DocumentTemplateVersion, TemplateDetectionMode } from "@prisma/client";
 import { composePlaceholderRegistry, isCanonicalPlaceholderKey } from "../engine/placeholders/registry";
-import { ISSUE_REQUIRED_KEYS } from "./issue-required-fields";
+import { ISSUE_REQUIRED_KEYS, templateRequiredKeys } from "./issue-required-fields";
 import type {
   PlaceholderValidationError,
   TemplateMappingJson,
@@ -87,22 +87,26 @@ export function validateMappingJson(
  * per key, labelled in Albanian, so a form can ask for each field once.
  *
  * `category` picks the registry (leave/termination/warning keys only exist in
- * theirs); without it the contract registry is used.
+ * theirs); without it the contract registry is used. `terminationWorkflowKey`
+ * adds what that termination template requires (an employer's decision must
+ * state its reason).
  */
 export function validateResolvedValues(
   mapping: TemplateMappingJson | null,
   values: Record<string, string>,
-  options: { category?: DocumentCategory } = {},
+  options: { category?: DocumentCategory; terminationWorkflowKey?: string | null } = {},
 ): PlaceholderValidationError[] {
   if (!mapping) return [];
   const registry = composePlaceholderRegistry([options.category ?? "CONTRACT"]);
+  const templateKeys = new Set(templateRequiredKeys(options.terminationWorkflowKey));
   const errors: PlaceholderValidationError[] = [];
   const seen = new Set<string>();
 
   const check = (key: string, mappedRequired: boolean, fallback: string | undefined, mappedLabel?: string) => {
     if (!key || seen.has(key)) return;
     const def = registry[key];
-    const required = mappedRequired || def?.requiredByDefault === true || ISSUE_REQUIRED_KEYS.has(key);
+    const required =
+      mappedRequired || def?.requiredByDefault === true || ISSUE_REQUIRED_KEYS.has(key) || templateKeys.has(key);
     if (!required) return;
     const raw = values[key]?.trim() || fallback?.trim() || "";
     if (raw) return;

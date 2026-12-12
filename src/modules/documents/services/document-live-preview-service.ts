@@ -82,7 +82,10 @@ export async function renderLiveDocumentPreview(
   }
 
   const values = await params.redact({ ...merged, ...params.manualOverrides }, resolvedEmployeeId);
-  const missing = validateResolvedValues(parseMappingJson(version.mappingJson), values, { category });
+  const missing = validateResolvedValues(parseMappingJson(version.mappingJson), values, {
+    category,
+    terminationWorkflowKey: version.template.terminationWorkflowKey,
+  });
 
   const shown = { ...values };
   for (const m of missing) {

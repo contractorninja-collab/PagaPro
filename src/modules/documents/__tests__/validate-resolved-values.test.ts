@@ -81,4 +81,42 @@ describe("validateResolvedValues", () => {
       "Turni",
     ]);
   });
+
+  describe("termination templates", () => {
+    const termination = placeholders(["termination_reason", "termination_details"]);
+    const empty = { termination_reason: "", termination_details: "" };
+    const missing = (terminationWorkflowKey: string | null) =>
+      validateResolvedValues(termination, empty, { category: "TERMINATION", terminationWorkflowKey }).map(
+        (e) => e.key,
+      );
+
+    it("requires the reason on an employer's decision", () => {
+      expect(missing("NGA_PUNEDHENESI")).toEqual(["termination_reason"]);
+      expect(missing("PA_PARALAJMERIM")).toEqual(["termination_reason"]);
+    });
+
+    it("does not ask a resignation or a mutual agreement for a reason", () => {
+      expect(missing("LARGIM_VULLNETAR")).toEqual([]);
+      expect(missing("MARREVESHJE_E_DYANSHME")).toEqual([]);
+      expect(missing(null)).toEqual([]);
+    });
+
+    it("requires the details on a manual decision, as the case form does", () => {
+      expect(missing("MANUAL")).toEqual(["termination_details"]);
+    });
+
+    it("labels the reason in Albanian and is satisfied once it is given", () => {
+      const [err] = validateResolvedValues(termination, empty, {
+        category: "TERMINATION",
+        terminationWorkflowKey: "NGA_PUNEDHENESI",
+      });
+      expect(err?.label).toBe("Arsyeja");
+      expect(
+        validateResolvedValues(termination, { termination_reason: "Shkelje e rëndë e detyrave" }, {
+          category: "TERMINATION",
+          terminationWorkflowKey: "NGA_PUNEDHENESI",
+        }),
+      ).toEqual([]);
+    });
+  });
 });

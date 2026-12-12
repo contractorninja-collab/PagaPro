@@ -44,3 +44,22 @@ export const ISSUE_REQUIRED_KEYS: ReadonlySet<string> = new Set([
   "leave_working_days",
   "warning_measure",
 ]);
+
+/**
+ * Fields a termination template must have filled, by the termination type it
+ * serves (`DocumentTemplate.terminationWorkflowKey`). An employer's decision has
+ * to state its grounds; a resignation or a mutual agreement need not.
+ *
+ * Mirrors `refineReasonDetails` in terminations/validators/termination-schemas.ts,
+ * which asks for the same fields when the case is opened. This catches cases
+ * saved before that rule, and a template issued against a case of another type.
+ */
+const TERMINATION_TEMPLATE_REQUIRED_KEYS: Readonly<Record<string, readonly string[]>> = {
+  NGA_PUNEDHENESI: ["termination_reason"],
+  PA_PARALAJMERIM: ["termination_reason"],
+  MANUAL: ["termination_details"],
+};
+
+export function templateRequiredKeys(terminationWorkflowKey: string | null | undefined): readonly string[] {
+  return terminationWorkflowKey ? (TERMINATION_TEMPLATE_REQUIRED_KEYS[terminationWorkflowKey] ?? []) : [];
+}
