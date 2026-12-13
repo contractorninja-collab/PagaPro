@@ -30,7 +30,8 @@ function artifactWhere(
   const where: Prisma.DocumentGenerationArtifactWhereInput = { companyId };
 
   if (filters.employeeId) where.employeeId = filters.employeeId;
-  if (filters.documentCategory) where.documentCategory = filters.documentCategory;
+  if (filters.documentCategory)
+    where.documentCategory = filters.documentCategory;
   if (filters.createdByUserId) where.createdByUserId = filters.createdByUserId;
 
   if (filters.archived === "yes") where.isArchived = true;
@@ -58,7 +59,10 @@ export interface ArtifactPage {
   pageCount: number;
 }
 
-function findArtifactPage(where: Prisma.DocumentGenerationArtifactWhereInput, skip: number) {
+function findArtifactPage(
+  where: Prisma.DocumentGenerationArtifactWhereInput,
+  skip: number,
+) {
   return prisma.documentGenerationArtifact.findMany({
     where,
     orderBy: { createdAt: "desc" },
@@ -106,7 +110,8 @@ function monthWindow(month?: string): { gte: Date; lt: Date } | null {
   const [ys, ms] = month.split("-");
   const y = Number(ys);
   const mo = Number(ms);
-  if (!Number.isFinite(y) || !Number.isFinite(mo) || mo < 1 || mo > 12) return null;
+  if (!Number.isFinite(y) || !Number.isFinite(mo) || mo < 1 || mo > 12)
+    return null;
   return {
     gte: new Date(Date.UTC(y, mo - 1, 1, 0, 0, 0, 0)),
     lt: new Date(Date.UTC(y, mo, 1, 0, 0, 0, 0)),
@@ -123,7 +128,10 @@ export interface WarningRegisterRow {
 }
 
 export type DocumentRegisterRow =
-  | { rowType: "artifact"; artifact: Awaited<ReturnType<typeof findArtifactPage>>[number] }
+  | {
+      rowType: "artifact";
+      artifact: Awaited<ReturnType<typeof findArtifactPage>>[number];
+    }
   | { rowType: "warning"; warning: WarningRegisterRow };
 
 export interface DocumentRegisterPage {
@@ -146,7 +154,8 @@ function warningRegisterWhere(
   companyId: string,
   filters: ArtifactListFilters,
 ): Prisma.DisciplinaryWarningWhereInput | null {
-  if (filters.documentCategory && filters.documentCategory !== "WARNING") return null;
+  if (filters.documentCategory && filters.documentCategory !== "WARNING")
+    return null;
   if (filters.archived === "yes") return null;
   if (filters.createdByUserId) return null;
 
@@ -198,7 +207,9 @@ export async function listDocumentRegisterPage(
         createdBy: { select: { id: true, displayName: true, email: true } },
       },
     }),
-    warningsWhere ? prisma.disciplinaryWarning.count({ where: warningsWhere }) : Promise.resolve(0),
+    warningsWhere
+      ? prisma.disciplinaryWarning.count({ where: warningsWhere })
+      : Promise.resolve(0),
     warningsWhere
       ? prisma.disciplinaryWarning.findMany({
           where: warningsWhere,
@@ -242,7 +253,9 @@ export async function listDocumentRegisterPage(
 
   const total = artifactTotal + warningTotal;
   return {
-    rows: merged.slice((safePage - 1) * DOCUMENTS_PAGE_SIZE, windowEnd).map((m) => m.row),
+    rows: merged
+      .slice((safePage - 1) * DOCUMENTS_PAGE_SIZE, windowEnd)
+      .map((m) => m.row),
     total,
     page: safePage,
     pageSize: DOCUMENTS_PAGE_SIZE,
@@ -278,37 +291,49 @@ export async function getDocumentRegisterCounts(
   companyId: string,
   now = new Date(),
 ): Promise<DocumentRegisterCounts> {
-  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  const monthStart = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
+  );
+  const monthEnd = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
+  );
 
-  const [byKind, archived, failed, byCategoryThisMonth, total, disciplinaryThisMonth] =
-    await Promise.all([
-      prisma.documentGenerationArtifact.groupBy({
-        by: ["kind"],
-        where: { companyId },
-        _count: { _all: true },
-      }),
-      prisma.documentGenerationArtifact.count({ where: { companyId, isArchived: true } }),
-      prisma.documentGenerationArtifact.count({
-        where: { companyId, generationStatus: "FAILED" },
-      }),
-      prisma.documentGenerationArtifact.groupBy({
-        by: ["documentCategory"],
-        where: { companyId, createdAt: { gte: monthStart, lt: monthEnd } },
-        _count: { _all: true },
-      }),
-      prisma.documentGenerationArtifact.count({ where: { companyId } }),
-      // "Lësho vërejtje" writes disciplinary_warnings and renders its document
-      // on demand — no artifact row exists, so counting artifacts alone showed
-      // 0 no matter how many warnings HR issued this month.
-      prisma.disciplinaryWarning.count({
-        where: {
-          companyId,
-          status: { not: "VOID" },
-          issuedAt: { gte: monthStart, lt: monthEnd },
-        },
-      }),
-    ]);
+  const [
+    byKind,
+    archived,
+    failed,
+    byCategoryThisMonth,
+    total,
+    disciplinaryThisMonth,
+  ] = await Promise.all([
+    prisma.documentGenerationArtifact.groupBy({
+      by: ["kind"],
+      where: { companyId },
+      _count: { _all: true },
+    }),
+    prisma.documentGenerationArtifact.count({
+      where: { companyId, isArchived: true },
+    }),
+    prisma.documentGenerationArtifact.count({
+      where: { companyId, generationStatus: "FAILED" },
+    }),
+    prisma.documentGenerationArtifact.groupBy({
+      by: ["documentCategory"],
+      where: { companyId, createdAt: { gte: monthStart, lt: monthEnd } },
+      _count: { _all: true },
+    }),
+    prisma.documentGenerationArtifact.count({ where: { companyId } }),
+    // "Lësho vërejtje" writes disciplinary_warnings and renders its document
+    // on demand — no artifact row exists, so counting artifacts alone showed
+    // 0 no matter how many warnings HR issued this month.
+    prisma.disciplinaryWarning.count({
+      where: {
+        companyId,
+        status: { not: "VOID" },
+        issuedAt: { gte: monthStart, lt: monthEnd },
+      },
+    }),
+  ]);
 
   const monthByCategory = { ...EMPTY_CATEGORY_COUNTS };
   for (const row of byCategoryThisMonth) {
@@ -331,10 +356,14 @@ export async function getDocumentArtifactDetail(companyId: string, id: string) {
     where: { id, companyId },
     include: {
       templateVersion: { include: { template: true } },
-      employee: { select: { id: true, firstName: true, lastName: true, personalId: true } },
+      employee: {
+        select: { id: true, firstName: true, lastName: true, personalId: true },
+      },
       payroll: { select: { id: true, year: true, month: true } },
       createdBy: { select: { id: true, displayName: true, email: true } },
-      supersedesArtifact: { select: { id: true, title: true, createdAt: true } },
+      supersedesArtifact: {
+        select: { id: true, title: true, createdAt: true },
+      },
     },
   });
 }
@@ -346,6 +375,26 @@ export async function listEmployeesForDocumentFilters(companyId: string) {
     orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
     take: 500,
   });
+}
+
+/**
+ * The register's employee filter: everyone, former employees included —
+ * their contracts, terminations and warnings stay in the register after they
+ * leave. Pickers that create something keep using the active-only list.
+ */
+export async function listEmployeesForRegisterFilter(companyId: string) {
+  const rows = await prisma.employee.findMany({
+    where: { companyId },
+    select: { id: true, firstName: true, lastName: true, status: true },
+    orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+    take: 2000,
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    firstName: r.firstName,
+    lastName: r.lastName,
+    isFormer: r.status === "TERMINATED",
+  }));
 }
 
 export async function listPayrollsForDocumentFilters(companyId: string) {
@@ -416,11 +465,17 @@ export async function listArtifactAuthorsForFilter(companyId: string) {
     take: 100,
   });
   return rows
-    .filter((r): r is typeof r & { createdByUserId: string } => r.createdByUserId != null)
+    .filter(
+      (r): r is typeof r & { createdByUserId: string } =>
+        r.createdByUserId != null,
+    )
     .map((r) => r.createdBy);
 }
 
-export async function listArtifactsForEmployee(companyId: string, employeeId: string) {
+export async function listArtifactsForEmployee(
+  companyId: string,
+  employeeId: string,
+) {
   /**
    * `artifact.employeeId` alone is not enough: rows written before it was
    * threaded through every generation path carry NULL there, while their
@@ -431,10 +486,22 @@ export async function listArtifactsForEmployee(companyId: string, employeeId: st
    * legacy one, so both are included.
    */
   const [leaves, terminations, warnings, contracts] = await Promise.all([
-    prisma.leaveRequest.findMany({ where: { companyId, employeeId }, select: { id: true } }),
-    prisma.termination.findMany({ where: { companyId, employeeId }, select: { id: true } }),
-    prisma.disciplinaryWarning.findMany({ where: { companyId, employeeId }, select: { id: true } }),
-    prisma.contract.findMany({ where: { companyId, employeeId }, select: { id: true } }),
+    prisma.leaveRequest.findMany({
+      where: { companyId, employeeId },
+      select: { id: true },
+    }),
+    prisma.termination.findMany({
+      where: { companyId, employeeId },
+      select: { id: true },
+    }),
+    prisma.disciplinaryWarning.findMany({
+      where: { companyId, employeeId },
+      select: { id: true },
+    }),
+    prisma.contract.findMany({
+      where: { companyId, employeeId },
+      select: { id: true },
+    }),
   ]);
   return prisma.documentGenerationArtifact.findMany({
     where: {
@@ -442,9 +509,18 @@ export async function listArtifactsForEmployee(companyId: string, employeeId: st
       OR: [
         { employeeId },
         { subjectKind: "LEAVE", subjectId: { in: leaves.map((r) => r.id) } },
-        { subjectKind: "TERMINATION", subjectId: { in: terminations.map((r) => r.id) } },
-        { subjectKind: "WARNING", subjectId: { in: warnings.map((r) => r.id) } },
-        { subjectKind: "CONTRACT", subjectId: { in: [employeeId, ...contracts.map((r) => r.id)] } },
+        {
+          subjectKind: "TERMINATION",
+          subjectId: { in: terminations.map((r) => r.id) },
+        },
+        {
+          subjectKind: "WARNING",
+          subjectId: { in: warnings.map((r) => r.id) },
+        },
+        {
+          subjectKind: "CONTRACT",
+          subjectId: { in: [employeeId, ...contracts.map((r) => r.id)] },
+        },
       ],
     },
     orderBy: { createdAt: "desc" },
@@ -463,7 +539,10 @@ export async function listArtifactsForEmployee(companyId: string, employeeId: st
  * show. An annex artifact is registered with `subjectId` = the annex row id
  * (see register-annex-artifact.ts); a contract's subject is the employee.
  */
-export async function listContractDocumentsForEmployee(companyId: string, employeeId: string) {
+export async function listContractDocumentsForEmployee(
+  companyId: string,
+  employeeId: string,
+) {
   const annexes = await prisma.employeeContractAnnex.findMany({
     where: { companyId, employeeId },
     select: { id: true },
@@ -495,16 +574,27 @@ export async function listContractDocumentsForEmployee(companyId: string, employ
  * a Contract row id — and because the dashboard's expiring-contract alert
  * counts this table, which is why that count is always zero.
  */
-export async function listContractsForEmployee(companyId: string, employeeId: string) {
+export async function listContractsForEmployee(
+  companyId: string,
+  employeeId: string,
+) {
   return prisma.contract.findMany({
     where: { companyId, employeeId },
     orderBy: { effectiveDate: "desc" },
-    select: { id: true, status: true, referenceCode: true, effectiveDate: true },
+    select: {
+      id: true,
+      status: true,
+      referenceCode: true,
+      effectiveDate: true,
+    },
     take: 50,
   });
 }
 
-export async function listPayrollGeneratedDocsForEmployee(companyId: string, employeeId: string) {
+export async function listPayrollGeneratedDocsForEmployee(
+  companyId: string,
+  employeeId: string,
+) {
   return prisma.payrollGeneratedDocument.findMany({
     where: { companyId, employeeId },
     orderBy: { generatedAt: "desc" },
@@ -513,7 +603,10 @@ export async function listPayrollGeneratedDocsForEmployee(companyId: string, emp
   });
 }
 
-export async function getDocumentTemplateDetail(companyId: string, templateId: string) {
+export async function getDocumentTemplateDetail(
+  companyId: string,
+  templateId: string,
+) {
   return prisma.documentTemplate.findFirst({
     where: { id: templateId, companyId },
     include: {
@@ -526,5 +619,148 @@ export async function listActivePlaceholderRegistry() {
   return prisma.placeholderRegistry.findMany({
     where: { isActive: true },
     orderBy: [{ category: "asc" }, { label: "asc" }],
+  });
+}
+
+export const PAYSLIPS_PAGE_SIZE = 50;
+
+export interface PayslipRegisterFilters {
+  employeeId?: string;
+  year?: number;
+}
+
+export interface PayslipRegisterRow {
+  id: string;
+  employeeId: string | null;
+  employeeLabel: string | null;
+  year: number;
+  month: number;
+  filename: string;
+  generatedAt: Date;
+}
+
+/**
+ * Payslips live with the payroll run (payroll_generated_documents), not in the
+ * template-artifact register, so the "Paga" view reads them from there. One
+ * slip per employee per run: regenerating a run replaces its documents.
+ */
+export async function listPayslipsPage(
+  companyId: string,
+  filters: PayslipRegisterFilters,
+  page = 1,
+): Promise<{
+  rows: PayslipRegisterRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  pageCount: number;
+}> {
+  const safePage = Number.isFinite(page) && page > 0 ? Math.floor(page) : 1;
+  const where: Prisma.PayrollGeneratedDocumentWhereInput = {
+    companyId,
+    kind: "EMPLOYEE_PAYSLIP",
+    ...(filters.employeeId ? { employeeId: filters.employeeId } : {}),
+    ...(filters.year ? { payroll: { year: filters.year } } : {}),
+  };
+  const [total, docs] = await Promise.all([
+    prisma.payrollGeneratedDocument.count({ where }),
+    prisma.payrollGeneratedDocument.findMany({
+      where,
+      orderBy: [
+        { payroll: { year: "desc" } },
+        { payroll: { month: "desc" } },
+        { employee: { lastName: "asc" } },
+        { employee: { firstName: "asc" } },
+      ],
+      skip: (safePage - 1) * PAYSLIPS_PAGE_SIZE,
+      take: PAYSLIPS_PAGE_SIZE,
+      select: {
+        id: true,
+        employeeId: true,
+        filename: true,
+        generatedAt: true,
+        payroll: { select: { year: true, month: true } },
+        employee: { select: { firstName: true, lastName: true } },
+      },
+    }),
+  ]);
+  return {
+    rows: docs.map((d) => ({
+      id: d.id,
+      employeeId: d.employeeId,
+      employeeLabel: d.employee
+        ? `${d.employee.firstName} ${d.employee.lastName}`.trim()
+        : null,
+      year: d.payroll.year,
+      month: d.payroll.month,
+      filename: d.filename,
+      generatedAt: d.generatedAt,
+    })),
+    total,
+    page: safePage,
+    pageSize: PAYSLIPS_PAGE_SIZE,
+    pageCount: Math.max(1, Math.ceil(total / PAYSLIPS_PAGE_SIZE)),
+  };
+}
+
+export interface PayslipEmployeeOption {
+  id: string;
+  label: string;
+  count: number;
+  isFormer: boolean;
+}
+
+/**
+ * Everyone who has at least one payslip, former employees included — a
+ * terminated employee's slips are exactly the ones people come looking for.
+ */
+export async function listPayslipEmployees(companyId: string): Promise<{
+  employees: PayslipEmployeeOption[];
+  years: number[];
+}> {
+  const [grouped, payrolls] = await Promise.all([
+    prisma.payrollGeneratedDocument.groupBy({
+      by: ["employeeId"],
+      where: { companyId, kind: "EMPLOYEE_PAYSLIP", employeeId: { not: null } },
+      _count: { _all: true },
+    }),
+    prisma.payroll.findMany({
+      where: {
+        companyId,
+        generatedDocuments: { some: { kind: "EMPLOYEE_PAYSLIP" } },
+      },
+      select: { year: true },
+      distinct: ["year"],
+      orderBy: { year: "desc" },
+    }),
+  ]);
+  const ids = grouped
+    .map((g) => g.employeeId)
+    .filter((id): id is string => Boolean(id));
+  const people = ids.length
+    ? await prisma.employee.findMany({
+        where: { companyId, id: { in: ids } },
+        select: { id: true, firstName: true, lastName: true, status: true },
+        orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+      })
+    : [];
+  const countById = new Map(grouped.map((g) => [g.employeeId, g._count._all]));
+  return {
+    employees: people.map((p) => ({
+      id: p.id,
+      label: `${p.lastName} ${p.firstName}`.trim(),
+      count: countById.get(p.id) ?? 0,
+      isFormer: p.status === "TERMINATED",
+    })),
+    years: payrolls.map((p) => p.year),
+  };
+}
+
+export async function countArtifactsInCategory(
+  companyId: string,
+  documentCategory: DocumentCategory,
+) {
+  return prisma.documentGenerationArtifact.count({
+    where: { companyId, documentCategory },
   });
 }

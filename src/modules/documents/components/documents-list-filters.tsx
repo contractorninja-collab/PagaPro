@@ -7,6 +7,8 @@ export interface FilterEmployeeOption {
   id: string;
   firstName: string;
   lastName: string;
+  /** Former employees are listed in their own group. */
+  isFormer?: boolean;
 }
 
 export interface FilterAuthorOption {
@@ -63,7 +65,10 @@ function monthOptions(selected: string): { value: string; label: string }[] {
   }
   const match = /^(\d{4})-(\d{2})$/.exec(selected);
   if (match && !out.some((o) => o.value === selected)) {
-    out.push({ value: selected, label: `${MONTHS[Number(match[2]) - 1] ?? match[2]} ${match[1]}` });
+    out.push({
+      value: selected,
+      label: `${MONTHS[Number(match[2]) - 1] ?? match[2]} ${match[1]}`,
+    });
   }
   return out;
 }
@@ -75,15 +80,24 @@ function monthOptions(selected: string): { value: string; label: string }[] {
  */
 export function DocumentsListFilters(props: DocumentsListFiltersProps) {
   const { defaults } = props;
-  const submitNow = (event: React.ChangeEvent<HTMLSelectElement | HTMLInputElement>) => {
+  const submitNow = (
+    event: React.ChangeEvent<HTMLSelectElement | HTMLInputElement>,
+  ) => {
     event.currentTarget.form?.requestSubmit();
   };
   const hasFilters = Boolean(
     defaults.q ||
-      defaults.employeeId ||
-      defaults.month ||
-      (defaults.archived && defaults.archived !== "all") ||
-      defaults.authorId,
+    defaults.employeeId ||
+    defaults.month ||
+    (defaults.archived && defaults.archived !== "all") ||
+    defaults.authorId,
+  );
+  const currentEmployees = props.employees.filter((e) => !e.isFormer);
+  const formerEmployees = props.employees.filter((e) => e.isFormer);
+  const employeeOption = (e: FilterEmployeeOption) => (
+    <option key={e.id} value={e.id}>
+      {e.lastName} {e.firstName}
+    </option>
   );
   const clearHref = defaults.documentCategory
     ? `/dokumentet?documentCategory=${encodeURIComponent(defaults.documentCategory)}`
@@ -96,13 +110,19 @@ export function DocumentsListFilters(props: DocumentsListFiltersProps) {
       className="z-10 border-b border-line bg-white px-4 py-2 md:sticky md:top-11 md:px-6"
     >
       {defaults.documentCategory ? (
-        <input type="hidden" name="documentCategory" value={defaults.documentCategory} />
+        <input
+          type="hidden"
+          name="documentCategory"
+          value={defaults.documentCategory}
+        />
       ) : null}
       <div className="flex flex-wrap items-center gap-1.5">
         <h2 className="mr-1.5 text-[13px] font-semibold text-ink-900">
           Regjistri
           {props.total != null ? (
-            <span className="ml-1.5 font-normal tabular-nums text-ink-400">{props.total}</span>
+            <span className="ml-1.5 font-normal tabular-nums text-ink-400">
+              {props.total}
+            </span>
           ) : null}
         </h2>
 
@@ -129,11 +149,18 @@ export function DocumentsListFilters(props: DocumentsListFiltersProps) {
           className={`${SELECT} max-w-[200px]`}
         >
           <option value="">Punonjësi: Të gjithë</option>
-          {props.employees.map((e) => (
-            <option key={e.id} value={e.id}>
-              {e.lastName} {e.firstName}
-            </option>
-          ))}
+          {currentEmployees.length > 0 && formerEmployees.length > 0 ? (
+            <>
+              <optgroup label="Aktivë">
+                {currentEmployees.map(employeeOption)}
+              </optgroup>
+              <optgroup label="Ish-punonjës">
+                {formerEmployees.map(employeeOption)}
+              </optgroup>
+            </>
+          ) : (
+            props.employees.map(employeeOption)
+          )}
         </select>
 
         <select
