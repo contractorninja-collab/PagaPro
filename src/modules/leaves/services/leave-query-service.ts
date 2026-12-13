@@ -168,6 +168,14 @@ export async function listLeaveRequestsPage(
   page = 1,
 ) {
   const where = leaveWhere(companyId, filters);
+  /**
+   * The queue ignores the period. A request waiting for a decision is open
+   * whatever month is on screen — filtering it by the month showed an approver
+   * an empty queue while a January request sat unseen in December. Person,
+   * department and type still narrow it, because those are choices about whose
+   * requests to look at, not when.
+   */
+  const pendingWhere = leaveWhere(companyId, { ...filters, year: undefined, month: undefined });
   const safePage = Number.isFinite(page) && page > 0 ? Math.floor(page) : 1;
 
   const restWhere: Prisma.LeaveRequestWhereInput = {
@@ -180,7 +188,7 @@ export async function listLeaveRequestsPage(
 
   const [pending, total, rows] = await Promise.all([
     prisma.leaveRequest.findMany({
-      where: { ...where, status: "PENDING" },
+      where: { ...pendingWhere, status: "PENDING" },
       orderBy: [{ startDate: "asc" }],
       take: 200,
       include: LEAVE_ROW_INCLUDE_WITH_DOCUMENTS,

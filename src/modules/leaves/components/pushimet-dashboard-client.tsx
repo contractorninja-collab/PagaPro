@@ -72,7 +72,7 @@ export function PushimetDashboardClient(props: {
   stats: { pending: number; approvedThisUtcMonth: number; draft: number };
   /** Everything that is not pending, paged. */
   rows: PushimetLeaveRowDto[];
-  /** Pinned to the top and never paged — see listLeaveRequestsPage. */
+  /** Pinned to the top, never paged, and not narrowed by the period — see listLeaveRequestsPage. */
   pendingRows: PushimetLeaveRowDto[];
   /** Balance, coverage, payroll state and waiting age, keyed by leave id. */
   queueDecisions: Record<string, LeaveQueueDecision>;
@@ -419,8 +419,9 @@ export function PushimetDashboardClient(props: {
 
   const todayNames = todayOff.map((r) => r.employeeName.split(/\s+/)[0]).slice(0, 3).join(", ");
   const showBulk = props.pendingRows.length > 1 && canWriteLeave;
-  // The queue follows the period filter; the company-wide count does not.
-  // Saying both keeps "0 in the queue" from reading as "nothing to decide".
+  // The queue ignores the period but follows the person/department/type
+  // filters; the company-wide count follows nothing. Saying both keeps
+  // "0 in the queue" from reading as "nothing to decide".
   const pendingTotal = Math.max(props.stats.pending, props.pendingRows.length);
   const pendingElsewhere = pendingTotal - props.pendingRows.length;
 
@@ -512,7 +513,7 @@ export function PushimetDashboardClient(props: {
             tone={pendingTotal > 0 ? "warning" : undefined}
             sub={
               pendingElsewhere > 0
-                ? `${pendingElsewhere} jashtë periudhës së zgjedhur`
+                ? `${pendingElsewhere} jashtë filtrave të zgjedhur`
                 : pendingTotal > 0
                   ? "Radha është më poshtë"
                   : "Asnjë kërkesë e hapur"
