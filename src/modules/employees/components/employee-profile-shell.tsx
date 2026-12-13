@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import type { DocumentCategory, EmploymentStatus } from "@prisma/client";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CalendarDays, Download, FileText, FolderOpen, TrendingUp } from "lucide-react";
+import { CalendarDays, Download, FileText, FolderOpen, TrendingUp } from "lucide-react";
 import { toast } from "sonner";
 import { AppSubBar, SubBarStatus } from "@/components/layout/app-sub-bar";
 import { EmptySection } from "@/components/patterns/empty-section";
@@ -14,9 +14,19 @@ import { Button } from "@/components/ui/button";
 import { useCan } from "@/components/layout/capability-provider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { getEmployeeDetailAction, rehireEmployeeAction } from "@/modules/employees/actions/employee-actions";
+import {
+  getEmployeeDetailAction,
+  rehireEmployeeAction,
+  updateEmployeeAction,
+} from "@/modules/employees/actions/employee-actions";
 import type { DepartmentOptionDto, EmployeeDetailDto, JobTitleOptionDto, SalaryChangeDto } from "@/modules/employees/types";
-import { EmployeeFormSheet } from "@/modules/employees/components/employee-form-sheet";
+import {
+  EmployeeFormSheet,
+  fromDetail,
+  payloadFromValues,
+  type EmployeeFormFocus,
+  type EmployeeFormValues,
+} from "@/modules/employees/components/employee-form-sheet";
 import {
   MaskedAmount,
   SalaryVisibilityProvider,
@@ -31,9 +41,9 @@ import {
   formatEur,
   formatSqDate,
   GENDER_LABELS,
+  GENDER_OPTIONS,
   WORK_ARRANGEMENT_LABELS,
 } from "@/modules/employees/components/employees-labels";
-import { EmployeeStatusBadge, EmployeeTypeBadge } from "@/modules/employees/components/employee-status-badge";
 import { DOCUMENT_CATEGORY_LABELS } from "@/modules/documents/components/document-labels";
 import { LeaveStatusBadge } from "@/modules/leaves/components/leave-status-badge";
 import { LEAVE_TYPE_LABELS_SQ, LEAVE_SUBTYPE_LABELS_SQ } from "@/modules/leaves/helpers/leave-type-metadata";
@@ -98,13 +108,24 @@ export interface EmployeeProfileDocumentsBundle {
 /* ---------------------------------- 1b design primitives (local) ---------------------------------- */
 
 const TH =
-  "h-9 whitespace-nowrap px-4 text-left align-middle text-[11px] font-bold uppercase tracking-[0.04em] text-ink-400";
-const TD = "px-4 py-2.5 align-middle text-[13px] text-ink-700";
+  "h-8 whitespace-nowrap px-4 text-left align-middle text-[11.5px] font-medium text-ink-500";
+const TD = "h-[34px] px-4 py-1.5 align-middle text-[13px] text-ink-700";
 
-const TAB_TRIGGER =
-  "rounded-lg px-3.5 py-1.5 text-[13px] font-medium text-ink-500 transition-colors hover:text-ink-900 data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-ink-900 data-[state=active]:shadow-[0_1px_3px_rgba(15,23,42,0.08)]";
+/** A small count beside a tab label. */
+function TabCount({ n, warn = false }: { n: number; warn?: boolean }) {
+  return (
+    <span
+      className={cn(
+        "ml-1.5 inline-flex h-[17px] min-w-[17px] items-center justify-center rounded-[4px] px-1 text-[11px] font-semibold tabular-nums",
+        warn ? "bg-tone-warning-bg text-tone-warning-fg" : "bg-fill text-ink-500",
+      )}
+    >
+      {n}
+    </span>
+  );
+}
 
-/** Kartë e stilit "1b": bardhë, kufi #e2e8f0, radius 12px, hije e sheshtë. */
+/** A white panel with a hairline border — the tabs' content blocks. */
 function SectionCard({
   title,
   description,
@@ -124,20 +145,20 @@ function SectionCard({
   return (
     <section
       className={cn(
-        "overflow-hidden rounded-xl border border-line bg-white shadow-card",
+        "overflow-hidden rounded-lg border border-line bg-white",
         className,
       )}
     >
       {title || action ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-soft px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-2.5">
           <div className="min-w-0">
-            <h3 className="text-[13.5px] font-semibold tracking-[-0.01em] text-ink-900">{title}</h3>
-            {description ? <p className="mt-0.5 text-[12px] text-ink-500">{description}</p> : null}
+            <h3 className="m-0 text-[13px] font-semibold text-ink-900">{title}</h3>
+            {description ? <p className="m-0 mt-0.5 text-[12px] text-ink-500">{description}</p> : null}
           </div>
           {action ? <div className="shrink-0">{action}</div> : null}
         </div>
       ) : null}
-      <div className={flush ? undefined : "px-5 py-4"}>{children}</div>
+      <div className={flush ? undefined : "px-4 py-3"}>{children}</div>
     </section>
   );
 }
@@ -179,28 +200,11 @@ function RehireControl({
         aria-label="Data e rikthimit"
         title="Data e rikthimit"
         onChange={(e) => setDate(e.target.value)}
-        className="h-9 rounded-[9px] border border-line bg-white px-3 text-[13px] text-ink-700 transition-colors focus-visible:border-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/25"
+        className="h-7 rounded-btn border border-line-strong bg-white px-2 text-[12.5px] text-ink-700 transition-colors focus-visible:border-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/25"
       />
       <Button type="button" variant="secondary" disabled={busy} onClick={() => void submit()}>
         Rikthe në punë
       </Button>
-    </div>
-  );
-}
-
-function Row({
-  label,
-  value,
-  className,
-}: {
-  label: string;
-  value: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className="flex flex-col gap-0.5 border-b border-fill pb-2.5 last:border-0 last:pb-0">
-      <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-ink-400">{label}</span>
-      <span className={cn("text-[13.5px] text-[#111827]", className)}>{value}</span>
     </div>
   );
 }
@@ -252,143 +256,612 @@ function SalaryHistoryCard({ rows }: { rows: SalaryChangeDto[] }) {
   );
 }
 
-function SummaryTab({ e, timeClockEnabled }: { e: EmployeeDetailDto; timeClockEnabled: boolean }) {
-  const ec = e.emergencyContact;
+/* ------------------------------- Përmbledhje: flat sections ------------------------------- */
+
+/** One label/value line of a profile section. */
+function Field({
+  label,
+  value,
+  className,
+  wide = false,
+}: {
+  label: string;
+  value: ReactNode;
+  className?: string;
+  /** Spans both columns — long text such as a job description. */
+  wide?: boolean;
+}) {
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
-      {/* Left rail */}
-      <div className="grid gap-4">
-        <SectionCard title="Pagat & banka">
-          <div className="mb-4 rounded-[10px] bg-fill-faint px-4 py-3">
-            {e.employmentType === "CONTRACTOR" ? (
-              <>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-ink-400">Tarifa orare</p>
-                <p className="mt-0.5 text-[22px] font-extrabold leading-tight tracking-[-0.02em] tabular-nums text-ink-900">
-                  <MaskedAmount value={e.hourlyRate ? `${formatEur(e.hourlyRate)}/orë` : "—"} />
-                </p>
-              </>
-            ) : e.compensationBasis === "HOURLY_GROSS" ? (
-              <>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-ink-400">Paga bruto orare</p>
-                <p className="mt-0.5 text-[22px] font-extrabold leading-tight tracking-[-0.02em] tabular-nums text-ink-900">
-                  <MaskedAmount value={e.hourlyRate ? `${formatEur(e.hourlyRate)}/orë` : "—"} />
-                </p>
-                <p className="mt-0.5 text-[11px] text-ink-400">
-                  ≈ <MaskedAmount value={formatEur(e.baseSalaryMonthly)} /> bruto/muaj referencë
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-ink-400">Paga bruto mujore</p>
-                <p className="mt-0.5 text-[22px] font-extrabold leading-tight tracking-[-0.02em] tabular-nums text-ink-900">
-                  {e.salaryPending ? (
-                    <span className="rounded-full bg-tone-warning-bg px-2.5 py-1 text-[12px] font-bold text-tone-warning-fg">
-                      Paga në pritje nga Financa
-                    </span>
-                  ) : (
-                    <MaskedAmount value={formatEur(e.baseSalaryMonthly)} />
-                  )}
-                </p>
-              </>
-            )}
-          </div>
-          <div className="grid gap-2.5">
-            <Row label="Orët javore" value={e.weeklyHours} className="tabular-nums" />
-            <Row label="Banka" value={e.bankName ?? "—"} />
-            <Row label="Numri i llogarisë" value={e.bankAccountIban ?? "—"} className="font-mono text-xs" />
-            <Row label="Apliko Trustin" value={e.applyTrust ? "Po" : "Jo"} />
-            <Row label="Apliko tatimin" value={e.applyTax ? "Po" : "Jo"} />
-            <Row
-              label="Punësim"
-              value={e.employerPrimacy === "SECONDARY" ? "Sekondar" : "Primar"}
-            />
-            <Row label="Shtetas i huaj" value={e.isForeignNational ? "Po" : "Jo"} />
-            {e.isForeignNational ? (
-              <Row
-                label="Leja e qëndrimit skadon"
-                value={
-                  e.residencePermitExpiryDate ? formatSqDate(e.residencePermitExpiryDate) : "—"
-                }
-                className={
-                  e.residencePermitExpiryDate &&
-                  new Date(e.residencePermitExpiryDate).getTime() - Date.now() <
-                    60 * 24 * 60 * 60 * 1000
-                    ? "font-semibold text-[#b45309]"
-                    : undefined
-                }
-              />
-            ) : null}
-          </div>
-        </SectionCard>
+    <div
+      className={cn(
+        "grid grid-cols-[148px_minmax(0,1fr)] gap-3 border-b border-line-soft py-1.5 text-[13px]",
+        wide && "sm:col-span-2",
+      )}
+    >
+      <dt className="text-ink-500">{label}</dt>
+      <dd className={cn("m-0 min-w-0 break-words text-ink-900", className)}>{value}</dd>
+    </div>
+  );
+}
 
-        <SectionCard title="Kontakti emergjent">
-          <div className="grid gap-2.5">
-            <Row label="Emri" value={ec?.fullName ?? "—"} />
-            <Row label="Telefoni" value={ec?.phone ?? "—"} />
-            <Row label="Raporti" value={ec?.relationship ?? "—"} />
-          </div>
-        </SectionCard>
-
-        <SectionCard title="Shtesë">
-          <div className="grid gap-2.5">
-            <Row label="Shënime të brendshme" value={e.internalNotes ?? "—"} />
-            <Row label="Dokumente mungojnë" value={e.documentsMissing ? "Po" : "Jo"} />
-          </div>
-        </SectionCard>
+function ProfileSection({
+  title,
+  onEdit,
+  editing = false,
+  children,
+}: {
+  title: string;
+  /** Shown as "Ndrysho" when the viewer may edit and the section is not already open. */
+  onEdit?: () => void;
+  editing?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      aria-label={title}
+      className={cn(
+        "px-4 py-3.5 md:px-5",
+        editing && "bg-fill-faint shadow-[inset_2px_0_0_theme(colors.brand.blue)]",
+      )}
+    >
+      <div className="mb-1 flex items-center justify-between gap-3">
+        <h3 className="m-0 text-[13px] font-semibold text-ink-900">{title}</h3>
+        {onEdit && !editing ? (
+          <button
+            type="button"
+            onClick={onEdit}
+            className="rounded-btn px-1.5 py-0.5 text-[12.5px] font-medium text-brand-blue transition-colors hover:bg-fill-faint"
+          >
+            Ndrysho
+          </button>
+        ) : null}
       </div>
+      {children}
+    </section>
+  );
+}
 
-      {/* Right column */}
-      <div className="grid gap-4">
-        <SectionCard title="Personale">
-          <div className="grid gap-2.5 sm:grid-cols-2 sm:gap-x-8">
-            <Row label="Emri" value={`${e.firstName} ${e.lastName}`} />
-            <Row label="Numri personal" value={e.personalId} className="tabular-nums" />
-            <Row label="Data e lindjes" value={formatSqDate(e.dateOfBirth)} className="tabular-nums" />
-            <Row label="Gjinia" value={e.gender ? GENDER_LABELS[e.gender] : "—"} />
-            <Row label="Telefoni" value={e.phone ?? "—"} className="tabular-nums" />
-            <Row label="Email" value={e.email ?? "—"} />
-            <Row label="Adresa" value={e.addressLine ?? "—"} />
-            <Row label="Qyteti" value={e.addressCity ?? "—"} />
-          </div>
-        </SectionCard>
+const FIELD_GRID = "m-0 grid gap-x-8 sm:grid-cols-2";
 
-        <SectionCard title="Punësimi">
-          <div className="grid gap-2.5 sm:grid-cols-2 sm:gap-x-8">
-            <Row
-              label="Statusi"
-              value={<EmployeeStatusBadge status={e.status} employmentType={e.employmentType} />}
-            />
-            <Row label="Lloji" value={<EmployeeTypeBadge employmentType={e.employmentType} />} />
-            <Row label="Lloji i punës" value={WORK_ARRANGEMENT_LABELS[e.workArrangement]} />
-            <Row label="Pozita" value={e.jobTitle ?? "—"} />
-            <Row label="Departamenti" value={e.departmentName ?? "—"} />
-            <Row label="Vendi i punës" value={e.workplace ?? "Selia e kompanisë"} />
-            {timeClockEnabled ? <Row label="Kodi i kartelës" value={e.badgeCode ?? "—"} /> : null}
-            <Row label="Kualifikimi" value={e.qualification ?? "—"} />
-            {/* The Neni 37 bonus itself is computed by the engine from total
-                experience (prior + this employment) — no arithmetic here. */}
-            <Row
-              label="Përvoja para kompanisë"
-              value={e.priorWorkExperienceYears > 0 ? `${e.priorWorkExperienceYears} vjet` : "—"}
-            />
-            <Row
-              label="Muaj pune praktike"
-              value={e.probationMonths && e.probationMonths > 0 ? `${e.probationMonths}` : "—"}
-            />
-            <Row label="Data e punësimit" value={formatSqDate(e.hireDate)} className="tabular-nums" />
-            <Row label="Data e largimit" value={formatSqDate(e.terminationDate)} className="tabular-nums" />
-            <Row label="Arsyeja e largimit" value={e.terminationReason ?? "—"} />
-            <Row
-              label="Përshkrimi i punës"
-              value={e.jobDescription ?? "—"}
-              className="whitespace-pre-wrap leading-relaxed"
-            />
-          </div>
-        </SectionCard>
+/** The sections HR edits in place; the rest open the full form at that section. */
+type InlineSection = "personal" | "emergency" | "extra";
 
-        <SalaryHistoryCard rows={e.salaryHistory} />
+const INLINE_FIELDS: Record<InlineSection, readonly string[]> = {
+  personal: ["firstName", "lastName", "personalId", "dateOfBirth", "gender", "phone", "email", "addressLine", "addressCity"],
+  emergency: ["emergencyContactName", "emergencyContactPhone", "emergencyContactRelationship"],
+  extra: ["internalNotes", "documentsMissing"],
+};
+
+/** Names for fields outside the open section that can still block a save. */
+const OTHER_FIELD_LABELS: Record<string, string> = {
+  jobTitleId: "Pozita",
+  departmentId: "Departamenti",
+  hireDate: "Data e punësimit",
+  baseSalaryMonthly: "Paga",
+  hourlyRate: "Tarifa orare",
+  weeklyHours: "Orët javore",
+  bankName: "Banka",
+  bankAccountIban: "Numri i llogarisë",
+  residencePermitExpiryDate: "Leja e qëndrimit",
+  probationMonths: "Puna praktike",
+  badgeCode: "Kodi i kartelës",
+};
+
+const EDIT_INPUT =
+  "h-7 w-full rounded-btn border border-line-strong bg-white px-2 text-[13px] text-ink-900 transition-colors focus-visible:border-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/25 disabled:opacity-60";
+
+function EditField({
+  label,
+  htmlFor,
+  error,
+  wide = false,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  error?: string;
+  wide?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className={cn("grid grid-cols-[148px_minmax(0,1fr)] items-start gap-3 py-1", wide && "sm:col-span-2")}>
+      <label htmlFor={htmlFor} className="pt-1 text-[13px] text-ink-500">
+        {label}
+      </label>
+      <div className="min-w-0">
+        {children}
+        {error ? <p className="mt-0.5 text-[11.5px] text-tone-danger-fg">{error}</p> : null}
       </div>
     </div>
+  );
+}
+
+/**
+ * Edits one section in place. It saves through the same action as the full
+ * form, with the employee's other fields unchanged, so validation, the
+ * salary-visibility rules and the audit trail are exactly those of the form.
+ */
+function InlineSectionEditor({
+  employee,
+  section,
+  onCancel,
+  onSaved,
+  onOpenForm,
+}: {
+  employee: EmployeeDetailDto;
+  section: InlineSection;
+  onCancel: () => void;
+  onSaved: () => void | Promise<void>;
+  onOpenForm: () => void;
+}) {
+  const [values, setValues] = useState<EmployeeFormValues>(() => fromDetail(employee));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const idp = `inline-${section}`;
+  const blockedBy = Object.keys(errors)
+    .filter((k) => !INLINE_FIELDS[section].includes(k))
+    .map((k) => OTHER_FIELD_LABELS[k] ?? errors[k]);
+
+  const text = (key: keyof EmployeeFormValues) => ({
+    id: `${idp}-${key}`,
+    value: String(values[key] ?? ""),
+    disabled: busy,
+    className: cn(EDIT_INPUT, errors[key] && "border-tone-danger-fg"),
+    onChange: (e: { target: { value: string } }) => setValues((s) => ({ ...s, [key]: e.target.value })),
+  });
+
+  async function save() {
+    setBusy(true);
+    setErrors({});
+    try {
+      const res = await updateEmployeeAction({ employeeId: employee.id, payload: payloadFromValues(values) });
+      if (!res.ok) {
+        const flat: Record<string, string> = {};
+        for (const [k, v] of Object.entries(res.fieldErrors ?? {})) if (v[0]) flat[k] = v[0];
+        setErrors(flat);
+        const outside = Object.keys(flat).filter((k) => !INLINE_FIELDS[section].includes(k));
+        if (outside.length === 0) toast.error(Object.values(flat)[0] ?? res.error);
+        return;
+      }
+      toast.success("Ndryshimet u ruajtën.");
+      await onSaved();
+    } catch {
+      toast.error("Ruajtja dështoi për një gabim rrjeti ose serveri. Provoni përsëri.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onCancel();
+      }}
+    >
+      <div className={FIELD_GRID}>
+        {section === "personal" ? (
+          <>
+            <EditField label="Emri" htmlFor={`${idp}-firstName`} error={errors.firstName}>
+              <input {...text("firstName")} autoFocus required />
+            </EditField>
+            <EditField label="Mbiemri" htmlFor={`${idp}-lastName`} error={errors.lastName}>
+              <input {...text("lastName")} required />
+            </EditField>
+            <EditField label="Numri personal" htmlFor={`${idp}-personalId`} error={errors.personalId}>
+              <input {...text("personalId")} required inputMode="numeric" className={cn(text("personalId").className, "tabular-nums")} />
+            </EditField>
+            <EditField label="Data e lindjes" htmlFor={`${idp}-dateOfBirth`} error={errors.dateOfBirth}>
+              <input {...text("dateOfBirth")} type="date" />
+            </EditField>
+            <EditField label="Gjinia" htmlFor={`${idp}-gender`} error={errors.gender}>
+              <select {...text("gender")}>
+                <option value="">—</option>
+                {GENDER_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </EditField>
+            <EditField label="Telefoni" htmlFor={`${idp}-phone`} error={errors.phone}>
+              <input {...text("phone")} type="tel" />
+            </EditField>
+            <EditField label="Email" htmlFor={`${idp}-email`} error={errors.email}>
+              <input {...text("email")} type="email" />
+            </EditField>
+            <EditField label="Qyteti" htmlFor={`${idp}-addressCity`} error={errors.addressCity}>
+              <input {...text("addressCity")} />
+            </EditField>
+            <EditField label="Adresa" htmlFor={`${idp}-addressLine`} error={errors.addressLine} wide>
+              <input {...text("addressLine")} />
+            </EditField>
+          </>
+        ) : section === "emergency" ? (
+          <>
+            <EditField label="Emri" htmlFor={`${idp}-emergencyContactName`} error={errors.emergencyContactName}>
+              <input {...text("emergencyContactName")} autoFocus />
+            </EditField>
+            <EditField label="Telefoni" htmlFor={`${idp}-emergencyContactPhone`} error={errors.emergencyContactPhone}>
+              <input {...text("emergencyContactPhone")} type="tel" />
+            </EditField>
+            <EditField
+              label="Raporti familjar"
+              htmlFor={`${idp}-emergencyContactRelationship`}
+              error={errors.emergencyContactRelationship}
+            >
+              <input {...text("emergencyContactRelationship")} />
+            </EditField>
+          </>
+        ) : (
+          <>
+            <EditField label="Shënime të brendshme" htmlFor={`${idp}-internalNotes`} error={errors.internalNotes} wide>
+              <textarea
+                {...text("internalNotes")}
+                autoFocus
+                rows={3}
+                className={cn(text("internalNotes").className, "h-auto min-h-[64px] py-1.5")}
+              />
+            </EditField>
+            <EditField label="Dokumente mungojnë" htmlFor={`${idp}-documentsMissing`} wide>
+              <label className="inline-flex items-center gap-2 pt-1 text-[13px] text-ink-700">
+                <input
+                  id={`${idp}-documentsMissing`}
+                  type="checkbox"
+                  checked={values.documentsMissing}
+                  disabled={busy}
+                  onChange={(e) => setValues((s) => ({ ...s, documentsMissing: e.target.checked }))}
+                  className="h-3.5 w-3.5 accent-brand-blue"
+                />
+                Dosja e punonjësit është e paplotë
+              </label>
+            </EditField>
+          </>
+        )}
+      </div>
+      {blockedBy.length > 0 ? (
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-btn border border-tone-warning-border bg-tone-warning-bg px-2.5 py-1.5 text-[12.5px] text-tone-warning-fg">
+          <span>
+            Profili nuk ruhet pa plotësuar: <strong className="font-semibold">{blockedBy.join(", ")}</strong>.
+          </span>
+          <button type="button" onClick={onOpenForm} className="font-semibold underline underline-offset-2">
+            Hap formularin e plotë
+          </button>
+        </div>
+      ) : null}
+      <div className="mt-2.5 flex items-center gap-1.5">
+        <Button type="submit" size="sm" disabled={busy}>
+          {busy ? "Duke ruajtur…" : "Ruaj"}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
+          Anulo
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function PayValue({ e }: { e: EmployeeDetailDto }) {
+  if (e.salaryPending) {
+    return <span className="font-medium text-tone-warning-fg">Në pritje nga Financa</span>;
+  }
+  if (e.employmentType === "CONTRACTOR" || e.compensationBasis === "HOURLY_GROSS") {
+    return <MaskedAmount value={e.hourlyRate ? `${formatEur(e.hourlyRate)}/orë` : "—"} />;
+  }
+  return <MaskedAmount value={formatEur(e.baseSalaryMonthly)} />;
+}
+
+function payLabel(e: EmployeeDetailDto): string {
+  if (e.employmentType === "CONTRACTOR") return "Tarifa";
+  return e.compensationBasis === "HOURLY_GROSS" ? "Paga bruto orare" : "Paga bruto";
+}
+
+/** Residence permits are flagged two months out — enough time to renew. */
+function permitExpiresSoon(e: EmployeeDetailDto): boolean {
+  return Boolean(
+    e.isForeignNational &&
+      e.residencePermitExpiryDate &&
+      new Date(e.residencePermitExpiryDate).getTime() - Date.now() < 60 * 24 * 60 * 60 * 1000,
+  );
+}
+
+function SummaryTab({
+  e,
+  timeClockEnabled,
+  mayEdit,
+  onOpenForm,
+  onSaved,
+  rail,
+}: {
+  e: EmployeeDetailDto;
+  timeClockEnabled: boolean;
+  mayEdit: boolean;
+  onOpenForm: (focus: EmployeeFormFocus | null) => void;
+  onSaved: () => Promise<void>;
+  rail: ReactNode;
+}) {
+  const ec = e.emergencyContact;
+  const [editing, setEditing] = useState<InlineSection | null>(null);
+  const edit = (section: InlineSection) => (mayEdit ? () => setEditing(section) : undefined);
+  const saved = async () => {
+    setEditing(null);
+    await onSaved();
+  };
+  const editor = (section: InlineSection) => (
+    <InlineSectionEditor
+      employee={e}
+      section={section}
+      onCancel={() => setEditing(null)}
+      onSaved={saved}
+      onOpenForm={() => {
+        setEditing(null);
+        onOpenForm(null);
+      }}
+    />
+  );
+
+  return (
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
+        <ProfileSection title="Personale" onEdit={edit("personal")} editing={editing === "personal"}>
+          {editing === "personal" ? (
+            editor("personal")
+          ) : (
+            <dl className={FIELD_GRID}>
+              <Field label="Emri" value={`${e.firstName} ${e.lastName}`} />
+              <Field label="Numri personal" value={e.personalId} className="tabular-nums" />
+              <Field label="Data e lindjes" value={formatSqDate(e.dateOfBirth)} className="tabular-nums" />
+              <Field label="Gjinia" value={e.gender ? GENDER_LABELS[e.gender] : "—"} />
+              <Field label="Telefoni" value={e.phone || "—"} className="tabular-nums" />
+              <Field label="Email" value={e.email || "—"} />
+              <Field
+                label="Adresa"
+                value={[e.addressLine, e.addressCity].filter(Boolean).join(", ") || "—"}
+                wide
+              />
+            </dl>
+          )}
+        </ProfileSection>
+
+        <ProfileSection title="Punësimi" onEdit={mayEdit ? () => onOpenForm(null) : undefined}>
+          <dl className={FIELD_GRID}>
+            <Field label="Pozita" value={e.jobTitle || "—"} />
+            <Field label="Departamenti" value={e.departmentName || "—"} />
+            <Field label="Lloji" value={EMPLOYMENT_TYPE_LABELS[e.employmentType]} />
+            <Field label="Mënyra e punës" value={WORK_ARRANGEMENT_LABELS[e.workArrangement]} />
+            <Field label="Data e punësimit" value={formatSqDate(e.hireDate)} className="tabular-nums" />
+            <Field
+              label="Puna praktike"
+              value={e.probationMonths && e.probationMonths > 0 ? `${e.probationMonths} muaj` : "—"}
+            />
+            <Field label="Vendi i punës" value={e.workplace ?? "Selia e kompanisë"} />
+            <Field label="Kualifikimi" value={e.qualification || "—"} />
+            {/* The Neni 37 bonus itself is computed by the engine from total
+                experience (prior + this employment) — no arithmetic here. */}
+            <Field
+              label="Përvoja më parë"
+              value={e.priorWorkExperienceYears > 0 ? `${e.priorWorkExperienceYears} vjet` : "—"}
+            />
+            {timeClockEnabled ? <Field label="Kodi i kartelës" value={e.badgeCode || "—"} /> : null}
+            {e.status === "TERMINATED" ? (
+              <>
+                <Field label="Data e largimit" value={formatSqDate(e.terminationDate)} className="tabular-nums" />
+                <Field label="Arsyeja e largimit" value={e.terminationReason || "—"} />
+              </>
+            ) : null}
+            {e.jobDescription ? (
+              <Field
+                label="Përshkrimi i punës"
+                value={e.jobDescription}
+                className="whitespace-pre-wrap leading-relaxed text-ink-700"
+                wide
+              />
+            ) : null}
+          </dl>
+        </ProfileSection>
+
+        <ProfileSection title="Paga, banka dhe tatimi" onEdit={mayEdit ? () => onOpenForm("pay") : undefined}>
+          <dl className={FIELD_GRID}>
+            <Field label={payLabel(e)} value={<PayValue e={e} />} className="font-semibold tabular-nums" />
+            <Field label="Orët javore" value={e.weeklyHours} className="tabular-nums" />
+            {e.compensationBasis === "HOURLY_GROSS" && e.employmentType !== "CONTRACTOR" ? (
+              <Field
+                label="Referencë mujore"
+                value={<MaskedAmount value={`≈ ${formatEur(e.baseSalaryMonthly)}`} />}
+                className="tabular-nums text-ink-600"
+              />
+            ) : null}
+            <Field label="Banka" value={e.bankName || "—"} />
+            <Field label="Llogaria" value={e.bankAccountIban || "—"} className="font-mono text-[12px]" />
+            <Field label="Trusti" value={e.applyTrust ? "Aplikohet" : "Nuk aplikohet"} />
+            <Field label="Tatimi" value={e.applyTax ? "Aplikohet" : "Nuk aplikohet"} />
+            <Field label="Punëdhënës" value={e.employerPrimacy === "SECONDARY" ? "Sekondar" : "Primar"} />
+            <Field label="Shtetas i huaj" value={e.isForeignNational ? "Po" : "Jo"} />
+            {e.isForeignNational ? (
+              <Field
+                label="Leja skadon"
+                value={e.residencePermitExpiryDate ? formatSqDate(e.residencePermitExpiryDate) : "—"}
+                className={cn("tabular-nums", permitExpiresSoon(e) && "font-semibold text-tone-warning-fg")}
+              />
+            ) : null}
+          </dl>
+        </ProfileSection>
+
+        <ProfileSection title="Kontakti emergjent" onEdit={edit("emergency")} editing={editing === "emergency"}>
+          {editing === "emergency" ? (
+            editor("emergency")
+          ) : (
+            <dl className={FIELD_GRID}>
+              <Field label="Emri" value={ec?.fullName || "—"} />
+              <Field label="Telefoni" value={ec?.phone || "—"} className="tabular-nums" />
+              <Field label="Raporti" value={ec?.relationship || "—"} />
+            </dl>
+          )}
+        </ProfileSection>
+
+        <ProfileSection title="Shtesë" onEdit={edit("extra")} editing={editing === "extra"}>
+          {editing === "extra" ? (
+            editor("extra")
+          ) : (
+            <dl className={FIELD_GRID}>
+              <Field
+                label="Shënime të brendshme"
+                value={e.internalNotes || "—"}
+                className="whitespace-pre-wrap"
+                wide
+              />
+              <Field
+                label="Dosja"
+                value={e.documentsMissing ? "E paplotë — mungojnë dokumente" : "E plotë"}
+                className={e.documentsMissing ? "text-tone-warning-fg" : undefined}
+                wide
+              />
+            </dl>
+          )}
+        </ProfileSection>
+      </div>
+
+      {rail}
+    </div>
+  );
+}
+
+/* ------------------------------------------ Right rail ------------------------------------------ */
+
+function RailBlock({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-label={title} className="px-4 py-3">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <h3 className="m-0 text-[11.5px] font-semibold uppercase tracking-[0.05em] text-ink-400">{title}</h3>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function RailLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className="text-[12px] font-medium text-brand-blue hover:underline">
+      {children}
+    </button>
+  );
+}
+
+interface AttentionItem {
+  key: string;
+  text: string;
+  action?: { label: string; onClick: () => void };
+}
+
+function ProfileRail({
+  attention,
+  leave,
+  documents,
+  activity,
+  goTo,
+}: {
+  attention: AttentionItem[];
+  leave?: EmployeeLeaveBundle;
+  documents: EmployeeGeneratedDocSummary[];
+  activity: EmployeeTimelineEntry[];
+  goTo: (tab: string) => void;
+}) {
+  const annual = leave?.balances.find((b) => b.leaveType === "PUSHIM_VJETOR");
+  const pendingRequests = leave?.requests.filter((r) => r.status === "PENDING").length ?? 0;
+
+  return (
+    <aside className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
+      <RailBlock title="Kërkon vëmendje">
+        {attention.length === 0 ? (
+          <p className="m-0 text-[12.5px] text-ink-500">Asgjë për momentin.</p>
+        ) : (
+          <ul className="m-0 list-none space-y-2 p-0">
+            {attention.map((a) => (
+              <li key={a.key} className="flex gap-2 text-[12.5px] leading-snug text-ink-700">
+                <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full bg-tone-warning-dot" aria-hidden />
+                <span className="min-w-0">
+                  {a.text}
+                  {a.action ? (
+                    <>
+                      {" "}
+                      <RailLink onClick={a.action.onClick}>{a.action.label}</RailLink>
+                    </>
+                  ) : null}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </RailBlock>
+
+      <RailBlock
+        title={`Pushimi ${leave?.year ?? ""}`.trim()}
+        action={<RailLink onClick={() => goTo("leave")}>Shiko</RailLink>}
+      >
+        {annual ? (
+          <>
+            <p className="m-0 font-display text-[20px] font-bold leading-tight tabular-nums text-ink-900">
+              {fmtDays(annual.remaining)} <span className="text-[12.5px] font-medium text-ink-500">ditë mbetur</span>
+            </p>
+            <p className="m-0 mt-0.5 text-[12px] tabular-nums text-ink-500">{balanceLineSegments(annual).join(" · ")}</p>
+          </>
+        ) : (
+          <p className="m-0 text-[12.5px] text-ink-500">Asnjë bilanc i llogaritur.</p>
+        )}
+        {pendingRequests > 0 ? (
+          <p className="m-0 mt-1 text-[12px] text-tone-warning-fg">
+            {pendingRequests === 1 ? "1 kërkesë në pritje" : `${pendingRequests} kërkesa në pritje`}
+          </p>
+        ) : null}
+      </RailBlock>
+
+      <RailBlock title="Dokumentet e fundit" action={<RailLink onClick={() => goTo("documents")}>Të gjitha</RailLink>}>
+        {documents.length === 0 ? (
+          <p className="m-0 text-[12.5px] text-ink-500">Asnjë dokument i gjeneruar.</p>
+        ) : (
+          <ul className="m-0 list-none space-y-1.5 p-0">
+            {documents.map((d) => (
+              <li key={d.id} className="flex items-baseline justify-between gap-3 text-[12.5px]">
+                <span className="min-w-0 truncate text-ink-800" title={d.title}>
+                  {d.title}
+                </span>
+                <span className="shrink-0 tabular-nums text-ink-400">{d.createdAtLabel.split(",")[0]}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </RailBlock>
+
+      <RailBlock title="Aktiviteti" action={<RailLink onClick={() => goTo("timeline")}>Të gjitha</RailLink>}>
+        {activity.length === 0 ? (
+          <p className="m-0 text-[12.5px] text-ink-500">Asnjë ngjarje ende.</p>
+        ) : (
+          <ol className="m-0 list-none space-y-2 p-0">
+            {activity.map((a) => (
+              <li key={a.id} className="text-[12.5px] leading-snug">
+                <span className="text-ink-800">{a.title}</span>
+                <span className="block text-[11.5px] tabular-nums text-ink-400">
+                  {a.occurredAtLabel}
+                  {a.actorName ? ` · ${a.actorName}` : ""}
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </RailBlock>
+    </aside>
   );
 }
 
@@ -832,9 +1305,9 @@ export interface EmployeeTimelineEntry {
 }
 
 const TIMELINE_DOT: Record<"INFO" | "WARNING" | "CRITICAL", string> = {
-  INFO: "bg-[#2563eb]",
-  WARNING: "bg-[#d97706]",
-  CRITICAL: "bg-[#dc2626]",
+  INFO: "bg-brand-blue",
+  WARNING: "bg-tone-warning-dot",
+  CRITICAL: "bg-tone-danger-fg",
 };
 
 function TimelineTab({ entries }: { entries?: EmployeeTimelineEntry[] }) {
@@ -947,13 +1420,13 @@ export function EmployeeProfileShell(props: {
     setSheetOpen(true);
   }, [openEditDocuments, mayEdit]);
 
-  useEffect(() => {
-    if (!sheetOpen || !openEditDocuments) return;
-    const timer = window.setTimeout(() => {
-      document.getElementById("documents-missing-flag")?.scrollIntoView({ behavior: "smooth", block: "center" });
-    }, 150);
-    return () => window.clearTimeout(timer);
-  }, [sheetOpen, openEditDocuments]);
+  const [tab, setTab] = useState("summary");
+  const [formFocus, setFormFocus] = useState<EmployeeFormFocus | null>(openEditDocuments ? "documents" : null);
+
+  const openForm = (focus: EmployeeFormFocus | null) => {
+    setFormFocus(focus);
+    setSheetOpen(true);
+  };
 
   const reload = async () => {
     const d = await getEmployeeDetailAction(employee.id);
@@ -980,94 +1453,172 @@ export function EmployeeProfileShell(props: {
     .filter((part): part is string => Boolean(part))
     .join(" · ");
 
+  const annualLeave = leaveCenter?.balances.find((b) => b.leaveType === "PUSHIM_VJETOR");
+  const latestContract = bundle.contracts[0];
+
+  const attention: AttentionItem[] = [];
+  if (employee.documentsMissing) {
+    attention.push({
+      key: "documents",
+      text: "Dosja është e paplotë — mungojnë dokumente.",
+      action: mayEdit ? { label: "Rregullo", onClick: () => openForm("documents") } : undefined,
+    });
+  }
+  if (permitExpiresSoon(employee)) {
+    attention.push({
+      key: "permit",
+      text: `Leja e qëndrimit skadon më ${formatSqDate(employee.residencePermitExpiryDate)}.`,
+      action: mayEdit ? { label: "Përditëso", onClick: () => openForm("bank") } : undefined,
+    });
+  }
+  if (employee.salaryPending) {
+    attention.push({ key: "salary", text: "Paga është në pritje nga Financa." });
+  }
+  if (!isTerminated && employee.employmentType === "EMPLOYEE" && bundle.contracts.length === 0) {
+    attention.push({
+      key: "contract",
+      text: "Nuk ka kontratë të gjeneruar.",
+      action: canWriteDocumentsTab
+        ? {
+            label: "Krijo kontratën",
+            onClick: () =>
+              router.push(`/dokumentet?category=CONTRACT&employeeId=${encodeURIComponent(employee.id)}#dokument-i-ri`),
+          }
+        : undefined,
+    });
+  }
+  const pendingLeave = leaveCenter?.requests.filter((r) => r.status === "PENDING").length ?? 0;
+  if (pendingLeave > 0) {
+    attention.push({
+      key: "leave",
+      text: pendingLeave === 1 ? "1 kërkesë pushimi pret aprovim." : `${pendingLeave} kërkesa pushimi presin aprovim.`,
+      action: { label: "Shiko", onClick: () => setTab("leave") },
+    });
+  }
+
+  const facts: { label: string; value: ReactNode; tone?: "warning"; onClick?: () => void }[] = [
+    { label: payLabel(employee), value: <PayValue e={employee} /> },
+    { label: "Orët javore", value: employee.weeklyHours },
+    {
+      label: "Kontrata",
+      value: latestContract ? latestContract.subtypeLabel ?? "E gjeneruar" : "Asnjë",
+      tone: latestContract || employee.employmentType === "CONTRACTOR" ? undefined : "warning",
+    },
+    {
+      label: `Pushim i mbetur`,
+      value: annualLeave ? `${fmtDays(annualLeave.remaining)} ditë` : "—",
+    },
+    {
+      label: "Dosja",
+      value: employee.documentsMissing ? "E paplotë" : "E plotë",
+      tone: employee.documentsMissing ? "warning" : undefined,
+      onClick: employee.documentsMissing && mayEdit ? () => openForm("documents") : undefined,
+    },
+  ];
+
+  const header = (
+    <>
+      <dl className="m-0 mt-3 flex flex-wrap gap-x-8 gap-y-2 border-t border-line-soft pt-2.5">
+        {facts.map((f) => (
+          <div key={f.label} className="min-w-0">
+            <dt className="text-[11px] text-ink-500">{f.label}</dt>
+            <dd
+              className={cn(
+                "m-0 font-display text-[15px] font-bold tabular-nums leading-tight",
+                f.tone === "warning" ? "text-tone-warning-fg" : "text-ink-900",
+              )}
+            >
+              {f.onClick ? (
+                <button type="button" onClick={f.onClick} className="underline decoration-dotted underline-offset-2">
+                  {f.value}
+                </button>
+              ) : (
+                f.value
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <TabsList className="mt-1.5 flex w-full border-b-0">
+        <TabsTrigger value="summary">Përmbledhje</TabsTrigger>
+        <TabsTrigger value="payroll">Pagat</TabsTrigger>
+        <TabsTrigger value="contracts">
+          Kontratat
+          {bundle.contracts.length > 0 ? <TabCount n={bundle.contracts.length} /> : null}
+        </TabsTrigger>
+        <TabsTrigger value="documents">Dokumentet</TabsTrigger>
+        <TabsTrigger value="leave">
+          Pushimet
+          {pendingLeave > 0 ? <TabCount n={pendingLeave} warn /> : null}
+        </TabsTrigger>
+        {timeClockEnabled ? <TabsTrigger value="prezenca">Prezenca</TabsTrigger> : null}
+        <TabsTrigger value="warnings">Vërejtjet</TabsTrigger>
+        <TabsTrigger value="timeline">Aktiviteti</TabsTrigger>
+      </TabsList>
+    </>
+  );
+
   return (
     <SalaryVisibilityProvider>
-      <AppSubBar
-        dense
-        backHref="/punonjesit"
-        backLabel="Punonjësit"
-        title={`${employee.firstName} ${employee.lastName}`}
-        status={
-          <>
-            <SubBarStatus tone={statusTone}>{EMPLOYMENT_STATUS_LABELS[employee.status]}</SubBarStatus>
-            <SubBarStatus tone="neutral">{EMPLOYMENT_TYPE_LABELS[employee.employmentType]}</SubBarStatus>
-          </>
-        }
-        description={isTerminated ? `${metaLine} — I larguar; statusi ndryshohet vetëm me rikthim në punë.` : metaLine}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <SalaryVisibilityToggle />
-            {mayEdit && isTerminated ? <RehireControl employeeId={employee.id} onDone={reload} /> : null}
-            {mayEdit ? (
-              <Button type="button" onClick={() => setSheetOpen(true)}>
-                Ndrysho profilin
-              </Button>
-            ) : null}
-          </div>
-        }
-      />
+      <Tabs value={tab} onValueChange={setTab} className="w-full">
+        <AppSubBar
+          dense
+          backHref="/punonjesit"
+          backLabel="Punonjësit"
+          title={`${employee.firstName} ${employee.lastName}`}
+          status={
+            <>
+              <SubBarStatus tone={statusTone}>{EMPLOYMENT_STATUS_LABELS[employee.status]}</SubBarStatus>
+              {employee.employmentType === "CONTRACTOR" ? (
+                <SubBarStatus tone="neutral">{EMPLOYMENT_TYPE_LABELS.CONTRACTOR}</SubBarStatus>
+              ) : null}
+            </>
+          }
+          description={
+            isTerminated ? `${metaLine} — I larguar; statusi ndryshohet vetëm me rikthim në punë.` : metaLine
+          }
+          actions={
+            <>
+              <SalaryVisibilityToggle />
+              {mayEdit && isTerminated ? <RehireControl employeeId={employee.id} onDone={reload} /> : null}
+              {canWriteDocumentsTab ? (
+                <Button asChild variant="secondary">
+                  <Link href={`/dokumentet?employeeId=${encodeURIComponent(employee.id)}#dokument-i-ri`}>
+                    <FileText aria-hidden />
+                    Gjenero dokument
+                  </Link>
+                </Button>
+              ) : null}
+              {mayEdit ? (
+                <Button type="button" onClick={() => openForm(null)}>
+                  Ndrysho profilin
+                </Button>
+              ) : null}
+            </>
+          }
+          tabs={header}
+        />
 
-      <div className="space-y-5 pb-24 md:pb-8">
-        {employee.documentsMissing ? (
-          <div className="flex flex-col gap-3 rounded-xl border border-[#fde68a] bg-[#fffbeb] px-4 py-3.5 shadow-[inset_3px_0_0_#d97706] sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 gap-3">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#d97706]" aria-hidden />
-              <div className="min-w-0 space-y-1">
-                <p className="text-sm font-semibold text-ink-900">Dokumentacion i paplotë</p>
-                <p className="text-xs text-ink-500">
-                  Ky punonjës është shënuar me dokumentacion të paplotë. Përditësoni statusin ose ngarkoni dokumentet
-                  e nevojshme.
-                </p>
-              </div>
-            </div>
-            {mayEdit ? (
-              <Button
-                type="button"
-                variant="outlinePrimary"
-                size="sm"
-                className="shrink-0"
-                onClick={() => setSheetOpen(true)}
-              >
-                Rregullo dokumentacionin
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-
-        <Tabs defaultValue="summary" className="w-full">
-          <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 rounded-[10px] border-line bg-fill-hover p-1">
-            <TabsTrigger className={TAB_TRIGGER} value="summary">
-              Përmbledhje
-            </TabsTrigger>
-            <TabsTrigger className={TAB_TRIGGER} value="payroll">
-              Pagat
-            </TabsTrigger>
-            <TabsTrigger className={TAB_TRIGGER} value="contracts">
-              Kontratat
-            </TabsTrigger>
-            <TabsTrigger className={TAB_TRIGGER} value="documents">
-              Dokumentet
-            </TabsTrigger>
-            <TabsTrigger className={TAB_TRIGGER} value="leave">
-              Pushimet
-            </TabsTrigger>
-            {timeClockEnabled ? (
-              <TabsTrigger className={TAB_TRIGGER} value="prezenca">
-                Prezenca
-              </TabsTrigger>
-            ) : null}
-            <TabsTrigger className={TAB_TRIGGER} value="warnings">
-              Vërejtjet
-            </TabsTrigger>
-            <TabsTrigger className={TAB_TRIGGER} value="timeline">
-              Timeline
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="summary" className="mt-5">
-            <SummaryTab e={employee} timeClockEnabled={timeClockEnabled} />
+        <div className="pb-24 md:pb-8">
+          <TabsContent value="summary" className="mt-0">
+            <SummaryTab
+              e={employee}
+              timeClockEnabled={timeClockEnabled}
+              mayEdit={mayEdit}
+              onOpenForm={openForm}
+              onSaved={reload}
+              rail={
+                <ProfileRail
+                  attention={attention}
+                  leave={leaveCenter}
+                  documents={bundle.generatedDocuments.filter((d) => !d.isArchived).slice(0, 4)}
+                  activity={(timelineEntries ?? []).slice(0, 4)}
+                  goTo={setTab}
+                />
+              }
+            />
           </TabsContent>
-          <TabsContent value="payroll" className="mt-5 space-y-5">
+          <TabsContent value="payroll" className="mt-0 space-y-5">
             <SalaryHistoryCard rows={employee.salaryHistory} />
             {canSeePayrollPdfsTab && taxStatementYears.length > 0 ? (
               <SectionCard
@@ -1079,7 +1630,7 @@ export function EmployeeProfileShell(props: {
                     <a
                       key={year}
                       href={`/api/punonjesit/${employee.id}/vertetim-tatimor?year=${year}`}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-btn border border-line bg-white px-3.5 text-[13px] font-semibold text-ink-700 transition-colors hover:bg-fill-hover"
+                      className="inline-flex h-7 items-center gap-1.5 rounded-btn border border-line-strong bg-white px-2.5 text-[12.5px] font-medium text-ink-700 transition-colors hover:bg-fill-faint"
                     >
                       <Download className="h-3.5 w-3.5" aria-hidden />
                       Vërtetimi {year}
@@ -1089,11 +1640,11 @@ export function EmployeeProfileShell(props: {
               </SectionCard>
             ) : null}
           </TabsContent>
-          <TabsContent value="contracts" className="mt-5 space-y-5">
+          <TabsContent value="contracts" className="mt-0 space-y-5">
             <AnnexPanel employeeId={employee.id} canEdit={mayEdit} />
             <ContractsTab rows={bundle.contracts} />
           </TabsContent>
-          <TabsContent value="documents" className="mt-5">
+          <TabsContent value="documents" className="mt-0">
             <div className="space-y-5">
               {dossier ? (
                 <SectionCard
@@ -1117,21 +1668,22 @@ export function EmployeeProfileShell(props: {
               <DocumentsCenterTab {...bundle} />
             </div>
           </TabsContent>
-          <TabsContent value="leave" className="mt-5">
+          <TabsContent value="leave" className="mt-0">
             <LeaveTab bundle={leaveCenter} />
           </TabsContent>
           {timeClockEnabled ? (
-            <TabsContent value="prezenca" className="mt-5">
+            <TabsContent value="prezenca" className="mt-0">
               <EmployeePresencePanel employeeId={employee.id} />
             </TabsContent>
           ) : null}
-          <TabsContent value="warnings" className="mt-5">
+          <TabsContent value="warnings" className="mt-0">
             <WarningsPanel employeeId={employee.id} canEdit={mayEdit} />
           </TabsContent>
-          <TabsContent value="timeline" className="mt-5">
+          <TabsContent value="timeline" className="mt-0">
             <TimelineTab entries={timelineEntries} />
           </TabsContent>
-        </Tabs>
+        </div>
+      </Tabs>
 
         {mayEdit ? (
           <EmployeeFormSheet
@@ -1144,9 +1696,9 @@ export function EmployeeProfileShell(props: {
             jobTitles={jobTitles}
             timeClockEnabled={timeClockEnabled}
             onSuccess={() => void reload()}
+            focus={formFocus}
           />
         ) : null}
-      </div>
     </SalaryVisibilityProvider>
   );
 }

@@ -35,6 +35,9 @@
 
     --radius: 0.375rem;
 
+    /* The wordmark draws in the UI face (Inter), loaded once as --font-sans. */
+    --font-brand: var(--font-sans);
+
     /* Sidebar — slate-900 (#0f172a), flat */
     --sidebar: 222 47% 11%;
     --sidebar-foreground: 0 0% 100%;

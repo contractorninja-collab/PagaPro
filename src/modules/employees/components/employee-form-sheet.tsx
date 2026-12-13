@@ -74,6 +74,9 @@ const FOLDED_FIELD_KEYS = new Set([
 
 export type EmployeeFormMode = "create" | "edit";
 
+/** Parts of the edit form a profile section can open straight onto. */
+export type EmployeeFormFocus = "employment" | "pay" | "bank" | "documents";
+
 export interface EmployeeFormValues {
   firstName: string;
   lastName: string;
@@ -160,7 +163,7 @@ function defaults(): EmployeeFormValues {
   };
 }
 
-function fromDetail(e: EmployeeDetailDto): EmployeeFormValues {
+export function fromDetail(e: EmployeeDetailDto): EmployeeFormValues {
   const ec = e.emergencyContact;
   return {
     firstName: e.firstName,
@@ -218,7 +221,7 @@ function flattenErrors(raw?: Record<string, string[]>): Record<string, string> {
   return o;
 }
 
-function payloadFromValues(v: EmployeeFormValues): Record<string, unknown> {
+export function payloadFromValues(v: EmployeeFormValues): Record<string, unknown> {
   return {
     firstName: v.firstName,
     lastName: v.lastName,
@@ -287,6 +290,8 @@ export function EmployeeFormSheet(props: {
   onSuccess?: (employeeId?: string) => void;
   /** Badge time-clock entitlement — hides the badge field for clients without it. */
   timeClockEnabled?: boolean;
+  /** Edit only: scroll to this part of the form on open (a profile section's "Ndrysho"). */
+  focus?: EmployeeFormFocus | null;
 }) {
   const {
     open,
@@ -298,6 +303,7 @@ export function EmployeeFormSheet(props: {
     jobTitles,
     onSuccess,
     timeClockEnabled = false,
+    focus = null,
   } = props;
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -369,6 +375,17 @@ export function EmployeeFormSheet(props: {
       setValues(defaults());
     }
   }, [open, mode, initialDetail]);
+
+  useEffect(() => {
+    if (!open || !focus) return;
+    const timer = window.setTimeout(() => {
+      const id = focus === "documents" ? "documents-missing-flag" : `employee-form-${focus}`;
+      document
+        .getElementById(id)
+        ?.scrollIntoView({ behavior: "smooth", block: focus === "documents" ? "center" : "start" });
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [open, focus]);
 
   const contractorLocks = values.employmentType === "CONTRACTOR";
 
@@ -651,6 +668,7 @@ export function EmployeeFormSheet(props: {
               {/* Compensation is FULL/STANDARD territory. A blind viewer's form
                   sends placeholder values and the server merge discards them —
                   these fields are hidden for honesty, not as the gate. */}
+              <div id="employee-form-pay" className="scroll-mt-4 md:col-span-2" aria-hidden />
               {canSeeAmounts ? (
               <>
               {values.employmentType === "CONTRACTOR" ? (
@@ -937,7 +955,7 @@ export function EmployeeFormSheet(props: {
                 </div>
               </section>
 
-              <section className="space-y-4">
+              <section id="employee-form-employment" className="scroll-mt-4 space-y-4">
                 <h3 className="text-sm font-semibold text-foreground">Punësimi</h3>
                 <div className={fieldGrid}>
                   <FormField label="Muaj pune praktike" error={fieldErrors.probationMonths}>
@@ -1071,7 +1089,7 @@ export function EmployeeFormSheet(props: {
                 </div>
               </section>
 
-              <section className="space-y-4">
+              <section id="employee-form-bank" className="scroll-mt-4 space-y-4">
                 <h3 className="text-sm font-semibold text-foreground">Banka dhe tatimi</h3>
                 <div className={fieldGrid}>
                   <FormField label="Banka" error={fieldErrors.bankName}>

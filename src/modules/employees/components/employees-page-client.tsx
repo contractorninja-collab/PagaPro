@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
-import { Upload } from "lucide-react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { Plus, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { AppSubBar } from "@/components/layout/app-sub-bar";
 import { useCan } from "@/components/layout/capability-provider";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
+import { SubNavTabs, type SubNavTab } from "@/components/layout/sub-nav-tabs";
 import { getEmployeeDetailAction } from "@/modules/employees/actions/employee-actions";
 import type {
   DepartmentOptionDto,
@@ -27,64 +27,17 @@ import {
   SalaryVisibilityToggle,
 } from "@/modules/employees/components/salary-visibility";
 
-export interface EmployeeStatCard {
-  key: string;
-  label: string;
-  value: number;
-  href: string;
-  active: boolean;
-  /** What clicking does from here — the unfiltered card is not "a filter to remove". */
-  hint: string;
-  tone?: "warning";
-}
-
-/**
- * The list's views, as tabs: a count and a filter in one control. The numbers
- * are company-wide totals, not a summary of the current query, so they read the
- * same whatever else is filtered. Clicking the active tab clears just that view.
- */
-function ViewTabs({ cards }: { cards: EmployeeStatCard[] }) {
-  return (
-    <nav aria-label="Pamjet e punonjësve" className="-mb-px flex gap-5 overflow-x-auto border-b border-line">
-      {cards.map((card) => {
-        const warning = card.tone === "warning" && card.value > 0;
-        return (
-          <Link
-            key={card.key}
-            href={card.href}
-            title={card.hint}
-            aria-current={card.active ? "page" : undefined}
-            className={cn(
-              "flex shrink-0 items-center gap-2 border-b-2 pb-2.5 pt-1 text-[13.5px] font-semibold transition-colors",
-              card.active
-                ? "border-brand-blue text-ink-900"
-                : "border-transparent text-ink-500 hover:border-line hover:text-ink-700",
-            )}
-          >
-            {card.label}
-            <span
-              className={cn(
-                "rounded-full px-1.5 py-px text-[11.5px] font-bold tabular-nums",
-                warning
-                  ? "bg-[#fef0c7] text-[#b54708]"
-                  : card.active
-                    ? "bg-[#dbe6fe] text-[#1d4ed8]"
-                    : "bg-fill text-ink-500",
-              )}
-            >
-              {card.value}
-            </span>
-          </Link>
-        );
-      })}
-    </nav>
-  );
+function rosterSummary(c: EmployeeCountsDto): string {
+  const parts = [`${c.active} aktivë`];
+  if (c.onLeave > 0) parts.push(`${c.onLeave} në pushim`);
+  if (c.contractors > 0) parts.push(`${c.contractors} kontraktorë`);
+  return parts.join(" · ");
 }
 
 export function EmployeesPageClient(props: {
   employees: EmployeeListRowDto[];
   counts: EmployeeCountsDto;
-  cards: EmployeeStatCard[];
+  tabs: SubNavTab[];
   departments: DepartmentOptionDto[];
   jobTitles: JobTitleOptionDto[];
   filters?: ReactNode;
@@ -96,7 +49,7 @@ export function EmployeesPageClient(props: {
 }) {
   const {
     employees,
-    cards,
+    tabs,
     departments,
     jobTitles,
     filters,
@@ -193,49 +146,52 @@ export function EmployeesPageClient(props: {
     <SalaryVisibilityProvider>
       <AppSubBar
         title="Punonjësit"
+        description={rosterSummary(props.counts)}
+        flush
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {loadingDetail ? <Skeleton className="h-9 w-36" /> : null}
+          <>
+            {loadingDetail ? <Skeleton className="h-7 w-28" /> : null}
             <SalaryVisibilityToggle />
             {canWriteEmployees ? (
               <>
-                <Button type="button" variant="outlinePrimary" onClick={() => setImportOpen(true)} disabled={loadingDetail}>
-                  <Upload className="h-4 w-4" aria-hidden />
+                <Button type="button" variant="secondary" onClick={() => setImportOpen(true)} disabled={loadingDetail}>
+                  <Upload aria-hidden />
                   Importo CSV
                 </Button>
                 <Button type="button" onClick={openCreate} disabled={loadingDetail}>
+                  <Plus aria-hidden />
                   Shto punonjës
                 </Button>
               </>
             ) : null}
-          </div>
+          </>
         }
+        tabs={<SubNavTabs tabs={tabs} label="Pamjet e punonjësve" />}
       />
 
-      <div className="space-y-4">
-        <ViewTabs cards={cards} />
-
-        {filters}
-
-        {hiddenTerminated > 0 ? (
-          <p className="text-[11.5px] text-ink-400">
-            {hiddenTerminated === 1
-              ? "1 punonjës i larguar nuk shfaqet në këtë listë."
-              : `${hiddenTerminated} punonjës të larguar nuk shfaqen në këtë listë.`}{" "}
-            <Link href={showAllHref} className="font-medium text-brand-blue hover:underline">
-              Shfaqi edhe ata
-            </Link>
-          </p>
-        ) : null}
-
+      {/* The page is the table: filters sit on its top edge, full width. */}
+      <section className="-mx-4 border-b border-line bg-white md:-mx-6">
+        <Fragment key="filters">{filters}</Fragment>
         <EmployeesTable
           rows={employees}
           onEdit={(row) => void openEdit(row)}
           highlightId={highlightId}
           onAdd={canWriteEmployees ? openCreate : undefined}
           filtered={filtered}
+          footerNote={
+            hiddenTerminated > 0 ? (
+              <>
+                {hiddenTerminated === 1
+                  ? "1 ish-punonjës nuk shfaqet."
+                  : `${hiddenTerminated} ish-punonjës nuk shfaqen.`}{" "}
+                <Link href={showAllHref} className="font-medium text-brand-blue hover:underline">
+                  Shfaqi
+                </Link>
+              </>
+            ) : null
+          }
         />
-      </div>
+      </section>
 
       <EmployeeFormSheet
         open={sheetOpen}

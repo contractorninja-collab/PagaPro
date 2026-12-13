@@ -5,35 +5,26 @@ import { cn } from "@/lib/utils";
 import "./globals.css";
 
 /**
- * Manrope is the single UI face. It ships as a variable font covering 200–800,
- * so every weight the app uses — 400 through 800 — comes from one file rather
- * than five static ones.
+ * Inter is the UI face: narrow, with tabular figures, so dense tables fit.
+ * latin-ext matters: the UI is Albanian, and ë/ç appear in almost every label.
  *
- * latin-ext matters here: the UI is Albanian, and ë/ç appear in almost every
- * label. Dropping it would fall back mid-word.
- *
- * Everything downstream reads --font-sans, which tailwind.config.ts maps to
- * `font-sans`; nothing else in the app names a UI font.
+ * Everything downstream reads --font-sans (`font-sans`). The PagaPRO wordmark
+ * also draws in Inter; it reads --font-brand, defined in globals.css as an alias
+ * of --font-sans so the font is loaded once.
  */
-const manrope = Manrope({
+const inter = Inter({
   subsets: ["latin", "latin-ext"],
   variable: "--font-sans",
   display: "swap",
 });
 
 /**
- * The PagaPRO wordmark stays on Inter — the logo is a fixed brand asset and does
- * not follow the UI face. Exposed as --font-brand (`font-brand` in Tailwind) and
- * applied only by the two components that draw the wordmark: `logo.tsx` and the
- * report letterhead. Loaded as a variable, never as a body className, so it
- * cannot leak onto ordinary text.
- *
- * latin only, unlike the UI face: the wordmark renders "PagaPRO" and the "PP"
- * mark, both pure ASCII, so latin-ext would preload a file nothing can use.
+ * Manrope is the display face: page titles and headline numbers only
+ * (`font-display`). It carries the brand voice; Inter does the work.
  */
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-brand",
+const manrope = Manrope({
+  subsets: ["latin", "latin-ext"],
+  variable: "--font-display",
   display: "swap",
 });
 
@@ -72,7 +63,7 @@ export default function RootLayout({
   return (
     <html
       lang="sq"
-      className={cn(manrope.variable, inter.variable, manrope.className)}
+      className={cn(inter.variable, manrope.variable, inter.className)}
       suppressHydrationWarning
     >
       <body className="min-h-screen bg-background font-sans antialiased">

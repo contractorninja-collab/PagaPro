@@ -13,8 +13,8 @@ export interface EmployeesFilterValues {
   documentsMissing: boolean;
 }
 
-const SELECT_PILL =
-  "h-10 shrink-0 rounded-[10px] border border-line bg-white px-3 text-[13px] font-medium text-ink-700 transition-colors hover:bg-fill-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30";
+const SELECT =
+  "h-7 shrink-0 rounded-btn border border-line-strong bg-white px-2 text-[12.5px] text-ink-700 transition-colors hover:bg-fill-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30";
 
 /**
  * Server-side filtering through a plain GET form — still works without
@@ -29,6 +29,9 @@ export function EmployeesFilters(props: {
   defaults: EmployeesFilterValues;
 }) {
   const { departments, defaults } = props;
+  const hasFilters = Boolean(
+    defaults.q || defaults.status || defaults.employmentType || defaults.departmentId || defaults.documentsMissing,
+  );
 
   const submitOnChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
     event.currentTarget.form?.requestSubmit();
@@ -38,16 +41,16 @@ export function EmployeesFilters(props: {
     <form
       action="/punonjesit"
       method="get"
-      className="rounded-xl border border-line bg-white p-3 shadow-card"
+      className="sticky top-11 z-10 border-b border-line bg-white px-4 py-2 md:px-6"
     >
       {defaults.documentsMissing ? (
         <input type="hidden" name="documentsMissing" value="1" />
       ) : null}
 
-      <div className="flex flex-col gap-2.5 lg:flex-row lg:flex-wrap lg:items-center">
-        <div className="relative min-w-0 flex-1 lg:min-w-[220px]">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <div className="relative w-full min-w-0 sm:w-[260px]">
           <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400"
+            className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-400"
             aria-hidden
           />
           <input
@@ -57,7 +60,7 @@ export function EmployeesFilters(props: {
             aria-label="Kërko punonjës"
             placeholder="Kërko: emër, numër personal, email…"
             defaultValue={defaults.q}
-            className="h-10 w-full rounded-[10px] border border-line bg-white pl-9 pr-3 text-[13.5px] text-[#111827] placeholder:text-ink-400 focus-visible:border-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30"
+            className="h-7 w-full rounded-btn border border-line-strong bg-white pl-8 pr-2.5 text-[12.5px] text-ink-900 placeholder:text-ink-400 focus-visible:border-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30"
           />
         </div>
 
@@ -67,7 +70,7 @@ export function EmployeesFilters(props: {
           aria-label="Statusi"
           defaultValue={defaults.status}
           onChange={submitOnChange}
-          className={SELECT_PILL}
+          className={SELECT}
         >
           <option value="">Statusi: Në listë</option>
           <option value="ACTIVE">Aktiv</option>
@@ -84,7 +87,7 @@ export function EmployeesFilters(props: {
           aria-label="Lloji"
           defaultValue={defaults.employmentType}
           onChange={submitOnChange}
-          className={SELECT_PILL}
+          className={SELECT}
         >
           <option value="">Lloji: Të gjitha</option>
           <option value="EMPLOYEE">Punonjës</option>
@@ -97,7 +100,7 @@ export function EmployeesFilters(props: {
           aria-label="Departamenti"
           defaultValue={defaults.departmentId}
           onChange={submitOnChange}
-          className={SELECT_PILL}
+          className={SELECT}
         >
           <option value="">Departamenti: Të gjitha</option>
           <option value={UNASSIGNED_DEPARTMENT_FILTER}>Pa departament</option>
@@ -113,17 +116,19 @@ export function EmployeesFilters(props: {
           <noscript>
             <button
               type="submit"
-              className="inline-flex h-10 items-center justify-center rounded-[10px] bg-brand-blue px-[18px] text-[13.5px] font-semibold text-white"
+              className="inline-flex h-7 items-center justify-center rounded-btn bg-brand-blue px-2.5 text-[12.5px] font-semibold text-white"
             >
               Filtro
             </button>
           </noscript>
-          <Link
-            href="/punonjesit"
-            className="inline-flex h-10 items-center justify-center rounded-[10px] border border-line bg-white px-4 text-[13.5px] font-semibold text-ink-700 transition-colors hover:bg-fill-hover"
-          >
-            Pastro
-          </Link>
+          {hasFilters ? (
+            <Link
+              href="/punonjesit"
+              className="inline-flex h-7 items-center justify-center rounded-btn px-2 text-[12.5px] font-medium text-ink-500 transition-colors hover:bg-fill hover:text-ink-900"
+            >
+              Pastro filtrat
+            </Link>
+          ) : null}
         </div>
       </div>
     </form>

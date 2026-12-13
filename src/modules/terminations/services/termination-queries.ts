@@ -238,3 +238,10 @@ export async function getUnusedAnnualLeaveForTermination(
     },
   };
 }
+
+/** Open termination cases (not completed or cancelled) — the Largimet tab count. */
+export async function countOpenTerminations(companyId: string): Promise<number> {
+  return prisma.termination.count({
+    where: { companyId, status: { in: ["DRAFT", "PENDING_REVIEW", "APPROVED"] } },
+  });
+}

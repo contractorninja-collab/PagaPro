@@ -32,19 +32,20 @@ import {
   formatEur,
   formatSqDate,
 } from "@/modules/employees/components/employees-labels";
-import { EmployeeStatusBadge, EmployeeTypeBadge } from "@/modules/employees/components/employee-status-badge";
+import { EmployeeStatusBadge } from "@/modules/employees/components/employee-status-badge";
 import { MaskedAmount } from "@/modules/employees/components/salary-visibility";
 import { TerminateEmployeeDialog } from "@/modules/employees/components/terminate-employee-dialog";
 
 const TH =
-  "h-10 whitespace-nowrap px-4 text-left align-middle text-[11px] font-bold uppercase tracking-[0.04em] text-ink-400";
+  "sticky top-[89px] z-[5] h-8 whitespace-nowrap border-b border-line bg-fill-faint px-3 text-left align-middle text-[11.5px] font-medium text-ink-500 first:pl-4 last:pr-4 md:first:pl-6 md:last:pr-6";
+const TD = "h-[34px] whitespace-nowrap px-3 align-middle text-[13px] first:pl-4 last:pr-4 md:first:pl-6 md:last:pr-6";
 
 function EmployeeAvatar({ row }: { row: EmployeeListRowDto }) {
   const initials = `${row.firstName.charAt(0)}${row.lastName.charAt(0)}`.toUpperCase();
   return (
     <span
       aria-hidden
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-navy text-[12px] font-semibold text-white"
+      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-navy text-[11px] font-semibold text-white"
     >
       {initials}
     </span>
@@ -115,8 +116,8 @@ function RowActions(props: {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label="Veprime">
-            <MoreHorizontal className="h-4 w-4" />
+          <Button type="button" variant="ghost" size="icon" className="h-6 w-6 text-ink-400" aria-label="Veprime">
+            <MoreHorizontal />
           </Button>
         </DropdownMenuTrigger>
         {/* No "Shiko profilin" here — the row and the name already open it. */}
@@ -208,8 +209,10 @@ export function EmployeesTable(props: {
   onAdd?: () => void;
   /** True when a search or filter is narrowing the list. */
   filtered?: boolean;
+  /** A line under the table, beside the count (e.g. hidden leavers). */
+  footerNote?: React.ReactNode;
 }) {
-  const { rows, onEdit, highlightId, onAdd, filtered = false } = props;
+  const { rows, onEdit, highlightId, onAdd, filtered = false, footerNote } = props;
   const router = useRouter();
 
   useEffect(() => {
@@ -223,11 +226,11 @@ export function EmployeesTable(props: {
 
   if (rows.length === 0) {
     return (
-      <div className="rounded-xl border border-line bg-white px-6 py-16 text-center shadow-card">
-        <p className="text-sm font-semibold text-ink-900">
+      <div className="px-6 py-16 text-center">
+        <p className="text-[13.5px] font-semibold text-ink-900">
           {filtered ? "Asnjë punonjës nuk përputhet me filtrat." : "Ende asnjë punonjës."}
         </p>
-        <p className="mt-2 text-[13px] text-ink-500">
+        <p className="mt-1.5 text-[13px] text-ink-500">
           {filtered
             ? "Ndryshoni kërkimin ose hiqni filtrat."
             : "Shtoni të parin. Mjaftojnë emri, numri personal, pozita dhe paga."}
@@ -245,22 +248,31 @@ export function EmployeesTable(props: {
     );
   }
 
+  const footer = (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-[12px] text-ink-500 md:px-6">
+      <span>
+        {rows.length === 1 ? "1 punonjës" : `${rows.length} punonjës`}
+      </span>
+      {footerNote ? <span className="text-ink-400">·</span> : null}
+      {footerNote ? <span>{footerNote}</span> : null}
+    </div>
+  );
+
   return (
     <>
-      <div className="hidden rounded-xl border border-line bg-white shadow-card md:block">
-        <div className="overflow-x-auto">
-          {/* Six columns rather than eight: Pozita sits under the name and the
-              status badge already carries the employment type, which kills the
-              horizontal scroll on a laptop. */}
-          <table className="w-full min-w-[720px] caption-bottom">
+      <div className="hidden md:block">
+        <div className="overflow-x-auto md:overflow-visible">
+          <table className="w-full min-w-[860px] border-separate border-spacing-0">
             <thead>
-              <tr className="border-b border-line-soft bg-fill-faint">
-                <th className={TH}>Punonjësi</th>
-                <th className={TH}>Pozita &amp; departamenti</th>
-                <th className={TH}>Statusi</th>
+              <tr>
+                <th className={TH}>Emri</th>
+                <th className={TH}>Pozita</th>
+                <th className={TH}>Departamenti</th>
+                <th className={TH}>Lloji</th>
                 <th className={cn(TH, "text-right")}>Paga bruto</th>
-                <th className={TH}>Punësimi</th>
-                <th className={cn(TH, "w-10 text-right")}>
+                <th className={TH}>Punësuar</th>
+                <th className={TH}>Statusi</th>
+                <th className={cn(TH, "w-10")}>
                   <span className="sr-only">Veprime</span>
                 </th>
               </tr>
@@ -272,41 +284,30 @@ export function EmployeesTable(props: {
                   data-employee-row={row.id}
                   onClick={() => router.push(`/punonjesit/${row.id}`)}
                   className={cn(
-                    "cursor-pointer border-b border-fill transition-colors last:border-0 hover:bg-fill-faint",
-                    row.id === highlightId && "bg-tone-info-bg shadow-[inset_3px_0_0_theme(colors.brand.blue.DEFAULT)] hover:bg-tone-info-bg",
+                    "group cursor-pointer transition-colors hover:bg-fill-faint [&>td]:border-b [&>td]:border-line-soft",
+                    row.id === highlightId &&
+                      "bg-tone-info-bg shadow-[inset_3px_0_0_theme(colors.brand.blue.DEFAULT)] hover:bg-tone-info-bg",
                   )}
                 >
-                  <td className="px-4 py-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <EmployeeAvatar row={row} />
-                      <div className="min-w-0">
-                        <Link
-                          href={`/punonjesit/${row.id}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="block truncate text-[13.5px] font-semibold text-ink-900 hover:text-brand-blue"
-                        >
-                          {row.firstName} {row.lastName}
-                        </Link>
-                        <p className="truncate text-xs tabular-nums text-ink-400">{row.personalId}</p>
-                      </div>
-                    </div>
+                  <td className={TD}>
+                    <Link
+                      href={`/punonjesit/${row.id}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="font-medium text-ink-900 hover:text-brand-blue hover:underline"
+                    >
+                      {row.firstName} {row.lastName}
+                    </Link>
+                    <span className="ml-2 text-[11.5px] tabular-nums text-ink-400">{row.personalId}</span>
                   </td>
-                  <td className="px-4 py-3">
-                    <p className="truncate text-[13px] text-ink-700">{row.jobTitle ?? "—"}</p>
-                    <p className="truncate text-xs text-ink-400">{row.departmentName ?? "—"}</p>
+                  <td className={cn(TD, "max-w-[220px] truncate text-ink-700")}>{row.jobTitle ?? "—"}</td>
+                  <td className={cn(TD, "text-ink-500")}>{row.departmentName ?? "—"}</td>
+                  <td className={cn(TD, "text-ink-500")}>
+                    {row.employmentType === "CONTRACTOR" ? "Kontraktor" : "Punonjës"}
                   </td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} />
-                      {row.employmentType === "CONTRACTOR" ? (
-                        <EmployeeTypeBadge employmentType={row.employmentType} />
-                      ) : null}
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right text-[13px] font-semibold tabular-nums text-ink-900">
+                  <td className={cn(TD, "text-right tabular-nums text-ink-900")}>
                     {row.salaryPending ? (
                       <span
-                        className="rounded-full bg-tone-warning-bg px-2 py-0.5 text-[11px] font-bold text-tone-warning-fg"
+                        className="text-[12px] font-medium text-tone-warning-fg"
                         title="Profili u krijua pa pagë — Financa duhet ta plotësojë."
                       >
                         Paga mungon
@@ -315,95 +316,54 @@ export function EmployeesTable(props: {
                       <MaskedAmount value={formatEur(row.baseSalaryMonthly)} />
                     )}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-[13px] tabular-nums text-ink-500">
-                    {formatSqDate(row.hireDate)}
+                  <td className={cn(TD, "tabular-nums text-ink-500")}>{formatSqDate(row.hireDate)}</td>
+                  <td className={TD}>
+                    <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} />
                   </td>
-                  <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
-                    <RowActions row={row} onEdit={onEdit} onRefresh={() => router.refresh()} />
+                  <td className={cn(TD, "w-10 text-right")} onClick={(e) => e.stopPropagation()}>
+                    <span className="inline-flex opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                      <RowActions row={row} onEdit={onEdit} onRefresh={() => router.refresh()} />
+                    </span>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <div className="flex items-center justify-between border-t border-line-soft px-4 py-3">
-          <p className="text-[12.5px] text-ink-500">
-            Shfaqen <span className="font-semibold text-ink-900">{rows.length}</span> punonjës
-          </p>
-        </div>
+        {footer}
       </div>
 
-      <div className="flex flex-col gap-3 md:hidden">
+      <ul className="divide-y divide-line-soft md:hidden">
         {rows.map((row) => (
-          <div
+          <li
             key={row.id}
             data-employee-row={row.id}
-            className={cn(
-              "rounded-xl border bg-white p-4 shadow-card",
-              row.id === highlightId ? "border-brand-blue bg-tone-info-bg" : "border-line",
-            )}
+            className={cn("flex items-center gap-3 px-4 py-2.5", row.id === highlightId && "bg-tone-info-bg")}
           >
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-3">
-                <EmployeeAvatar row={row} />
-                <div className="min-w-0">
-                  <Link
-                    href={`/punonjesit/${row.id}`}
-                    className="block truncate text-[15px] font-semibold text-ink-900 hover:text-brand-blue"
-                  >
-                    {row.firstName} {row.lastName}
-                  </Link>
-                  <p className="truncate text-xs tabular-nums text-ink-400">{row.personalId}</p>
-                </div>
-              </div>
-              <RowActions row={row} onEdit={onEdit} onRefresh={() => router.refresh()} />
+            <EmployeeAvatar row={row} />
+            <Link href={`/punonjesit/${row.id}`} className="min-w-0 flex-1">
+              <span className="block truncate text-[13.5px] font-medium text-ink-900">
+                {row.firstName} {row.lastName}
+              </span>
+              <span className="block truncate text-[12px] text-ink-500">
+                {[row.jobTitle, row.departmentName].filter(Boolean).join(" · ") || "—"}
+              </span>
+            </Link>
+            <div className="flex shrink-0 flex-col items-end gap-0.5">
+              <span className="text-[12.5px] tabular-nums text-ink-900">
+                {row.salaryPending ? (
+                  <span className="text-tone-warning-fg">Paga mungon</span>
+                ) : (
+                  <MaskedAmount value={formatEur(row.baseSalaryMonthly)} />
+                )}
+              </span>
+              <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} />
             </div>
-            <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2.5 border-t border-fill pt-3 text-sm">
-              <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-[0.05em] text-ink-400">Pozita</dt>
-                <dd className="text-[13px] text-ink-700">{row.jobTitle ?? "—"}</dd>
-              </div>
-              <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-[0.05em] text-ink-400">Departamenti</dt>
-                <dd className="text-[13px] text-ink-700">{row.departmentName ?? "—"}</dd>
-              </div>
-              <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-[0.05em] text-ink-400">Statusi</dt>
-                <dd className="mt-1">
-                  <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} />
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-[0.05em] text-ink-400">Lloji</dt>
-                <dd className="mt-1">
-                  <EmployeeTypeBadge employmentType={row.employmentType} />
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-[0.05em] text-ink-400">Paga bruto</dt>
-                <dd className="text-[13px] font-semibold tabular-nums text-ink-900">
-                  {row.salaryPending ? (
-                    <span className="rounded-full bg-tone-warning-bg px-2 py-0.5 text-[11px] font-bold text-tone-warning-fg">
-                      Paga mungon
-                    </span>
-                  ) : (
-                    <MaskedAmount value={formatEur(row.baseSalaryMonthly)} />
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-[0.05em] text-ink-400">
-                  Data e punësimit
-                </dt>
-                <dd className="text-[13px] tabular-nums text-ink-700">{formatSqDate(row.hireDate)}</dd>
-              </div>
-            </dl>
-          </div>
+            <RowActions row={row} onEdit={onEdit} onRefresh={() => router.refresh()} />
+          </li>
         ))}
-        <p className="px-1 text-[12.5px] text-ink-500">
-          Shfaqen <span className="font-semibold text-ink-900">{rows.length}</span> punonjës
-        </p>
-      </div>
+        <li className="list-none">{footer}</li>
+      </ul>
     </>
   );
 }

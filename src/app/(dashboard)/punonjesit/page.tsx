@@ -5,6 +5,8 @@ import type { EmployeeFiltersDto } from "@/modules/employees/types";
 import { getEmployeesPageData } from "@/modules/employees/services/employee-service";
 import { isTimeClockEnabled } from "@/modules/timeclock/services/timeclock-entitlement";
 import { requireCompanyContextPage } from "@/server/company-context";
+import type { SubNavTab } from "@/components/layout/sub-nav-tabs";
+import { countOpenTerminations } from "@/modules/terminations/services/termination-queries";
 
 export const metadata: Metadata = {
   title: "Punonjësit",
@@ -92,6 +94,66 @@ export default async function PunonjesitPage({
   const unfiltered = !activeStatus && !filters.employmentType && !documentsMissing;
   const hint = (active: boolean) =>
     active ? "Filtri aktiv — kliko për ta hequr" : "Kliko për të filtruar";
+  const openTerminations = await countOpenTerminations(companyId).catch(() => 0);
+
+  const tabs: SubNavTab[] = [
+    {
+      key: "total",
+      label: "Të gjithë",
+      count: data.counts.total,
+      href: cardHref({ status: "", employmentType: "", documentsMissing: false }),
+      active: unfiltered,
+      title: unfiltered ? "E gjithë lista" : "Kliko për të pastruar filtrat",
+    },
+    {
+      key: "active",
+      label: "Aktivë",
+      count: data.counts.active,
+      href: cardHref({ status: activeStatus === "ACTIVE" ? "" : "ACTIVE" }),
+      active: activeStatus === "ACTIVE",
+      title: hint(activeStatus === "ACTIVE"),
+    },
+    {
+      key: "onLeave",
+      label: "Në pushim",
+      count: data.counts.onLeave,
+      href: cardHref({ status: activeStatus === "ON_LEAVE" ? "" : "ON_LEAVE" }),
+      active: activeStatus === "ON_LEAVE",
+      title: hint(activeStatus === "ON_LEAVE"),
+    },
+    {
+      key: "contractors",
+      label: "Kontraktorët",
+      count: data.counts.contractors,
+      href: cardHref({ employmentType: filters.employmentType === "CONTRACTOR" ? "" : "CONTRACTOR" }),
+      active: filters.employmentType === "CONTRACTOR",
+      title: hint(filters.employmentType === "CONTRACTOR"),
+    },
+    {
+      key: "documentsMissing",
+      label: "Dokumente mungojnë",
+      count: data.counts.documentsMissing,
+      warn: data.counts.documentsMissing > 0,
+      href: cardHref({ documentsMissing: !documentsMissing }),
+      active: documentsMissing,
+      title: hint(documentsMissing),
+    },
+    {
+      key: "terminated",
+      label: "Ish-punonjësit",
+      count: data.counts.terminated,
+      href: cardHref({ status: activeStatus === "TERMINATED" ? "" : "TERMINATED" }),
+      active: activeStatus === "TERMINATED",
+      title: hint(activeStatus === "TERMINATED"),
+    },
+    {
+      key: "largimet",
+      label: "Largimet",
+      count: openTerminations > 0 ? `${openTerminations} hapur` : null,
+      href: "/largimet",
+      active: false,
+    },
+  ];
 
   return (
     <EmployeesPageClient
@@ -99,50 +161,7 @@ export default async function PunonjesitPage({
       counts={data.counts}
       departments={data.departments}
       jobTitles={data.jobTitles}
-      cards={[
-        {
-          key: "total",
-          label: "Të gjithë",
-          value: data.counts.total,
-          href: cardHref({ status: "", employmentType: "", documentsMissing: false }),
-          active: unfiltered,
-          // The cleared state is not "a filter to remove" — say what it is.
-          hint: unfiltered ? "E gjithë lista" : "Kliko për të pastruar filtrat",
-        },
-        {
-          key: "active",
-          label: "Aktivë",
-          value: data.counts.active,
-          href: cardHref({ status: activeStatus === "ACTIVE" ? "" : "ACTIVE" }),
-          active: activeStatus === "ACTIVE",
-          hint: hint(activeStatus === "ACTIVE"),
-        },
-        {
-          key: "onLeave",
-          label: "Në pushim",
-          value: data.counts.onLeave,
-          href: cardHref({ status: activeStatus === "ON_LEAVE" ? "" : "ON_LEAVE" }),
-          active: activeStatus === "ON_LEAVE",
-          hint: hint(activeStatus === "ON_LEAVE"),
-        },
-        {
-          key: "contractors",
-          label: "Kontraktorë",
-          value: data.counts.contractors,
-          href: cardHref({ employmentType: filters.employmentType === "CONTRACTOR" ? "" : "CONTRACTOR" }),
-          active: filters.employmentType === "CONTRACTOR",
-          hint: hint(filters.employmentType === "CONTRACTOR"),
-        },
-        {
-          key: "documentsMissing",
-          label: "Dokumente mungojnë",
-          value: data.counts.documentsMissing,
-          href: cardHref({ documentsMissing: !documentsMissing }),
-          active: documentsMissing,
-          hint: hint(documentsMissing),
-          tone: "warning",
-        },
-      ]}
+      tabs={tabs}
       hiddenTerminated={
         activeStatus === "" && data.counts.terminated > 0 ? data.counts.terminated : 0
       }

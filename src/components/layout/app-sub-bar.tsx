@@ -21,6 +21,8 @@ export function AppSubBar({
   backLabel,
   status,
   actions,
+  tabs,
+  flush = false,
   dense = false,
 }: {
   eyebrow?: string;
@@ -30,36 +32,41 @@ export function AppSubBar({
   backLabel?: string;
   status?: ReactNode;
   actions?: ReactNode;
+  /** A module's sub-navigation, drawn as the bar's bottom edge. */
+  tabs?: ReactNode;
+  /** No gap below: the content (usually a full-width table) starts at the bar's edge. */
+  flush?: boolean;
   dense?: boolean;
 }) {
   return (
     <div
       className={cn(
-        "-mx-4 -mt-4 mb-6 border-b border-line bg-white px-4 md:-mx-10 md:-mt-6 md:px-10",
-        dense ? "pb-[18px] pt-4" : "py-[22px]",
+        "-mx-4 -mt-4 border-b border-line bg-white px-4 md:-mx-6 md:-mt-5 md:px-6",
+        flush ? "mb-0" : "mb-5",
+        tabs ? (dense ? "pt-3" : "pt-4") : dense ? "pb-3.5 pt-3" : "py-4",
       )}
     >
       {backHref ? (
         <Link
           href={backHref}
-          className="mb-2.5 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink-400 transition-colors hover:text-ink-600"
+          className="mb-1.5 inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-500 transition-colors hover:text-brand-blue"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
           {backLabel ?? "Kthehu"}
         </Link>
       ) : eyebrow ? (
-        <p className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-400">
+        <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-400">
           {eyebrow}
         </p>
       ) : null}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <h1
               className={cn(
-                "m-0 font-extrabold tracking-[-0.025em] text-brand-navy",
-                dense ? "text-[26px] leading-tight" : "text-[30px] leading-tight",
+                "m-0 font-display font-extrabold tracking-[-0.02em] text-brand-navy",
+                dense ? "text-[19px] leading-tight" : "text-[21px] leading-tight",
               )}
             >
               {title}
@@ -67,12 +74,13 @@ export function AppSubBar({
             {status}
           </div>
           {description ? (
-            <p className="mt-1.5 max-w-3xl text-[13px] leading-relaxed text-ink-500">{description}</p>
+            <p className="mt-0.5 max-w-3xl text-[12.5px] leading-relaxed text-ink-500">{description}</p>
           ) : null}
         </div>
 
-        {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2.5">{actions}</div> : null}
+        {actions ? <div className="flex shrink-0 flex-wrap items-center gap-1.5">{actions}</div> : null}
       </div>
+      {tabs ? <div className="mt-2.5">{tabs}</div> : null}
     </div>
   );
 }

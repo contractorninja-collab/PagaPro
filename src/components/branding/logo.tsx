@@ -7,7 +7,7 @@ export type LogoVariant = "default" | "compact" | "onDark";
 const sizeClasses: Record<LogoVariant, string> = {
   default: "text-[1.375rem] leading-none sm:text-2xl",
   compact: "text-base leading-none",
-  onDark: "text-lg leading-none sm:text-xl",
+  onDark: "text-[17px] leading-none",
 };
 
 interface PagaProLogoProps {
@@ -25,8 +25,8 @@ interface PagaProLogoProps {
  * Wordmark: **Paga** (navy / light-on-dark) + **PRO** (professional blue).
  * Tight tracking, bold Inter — operational enterprise tone.
  *
- * `font-brand` pins this to Inter deliberately: the logo is a fixed brand asset
- * and does not follow the UI face, which is Manrope everywhere else.
+ * `font-brand` pins this to Inter deliberately: the logo is a fixed brand asset.
+ * Inter is also the UI face; Manrope is used for page titles (`font-display`).
  */
 export function PagaProLogo({
   variant = "default",
