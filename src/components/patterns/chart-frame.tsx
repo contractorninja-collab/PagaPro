@@ -14,18 +14,18 @@ import { cn } from "@/lib/utils";
  * the chart serves both.
  */
 
-import { CARD } from "@/components/patterns/surface";
+const BOX = "rounded-lg border border-line bg-white";
 
 /** Placeholder with the same footprint as the chart, so nothing jumps on load. */
 export function ChartSkeleton({ height }: { height: number }) {
   return (
     <div
-      className="flex animate-pulse items-end gap-2 rounded-lg bg-[#f8fafc] p-4"
+      className="flex animate-pulse items-end gap-2 rounded-lg bg-fill-faint p-4"
       style={{ height }}
       aria-hidden
     >
       {[45, 70, 35, 85, 55, 75, 40].map((h, i) => (
-        <div key={i} className="flex-1 rounded-t bg-[#e2e8f0]" style={{ height: `${h}%` }} />
+        <div key={i} className="flex-1 rounded-t bg-line" style={{ height: `${h}%` }} />
       ))}
     </div>
   );
@@ -47,11 +47,11 @@ export function ChartFrame({
   children: ReactNode;
 }) {
   return (
-    <div className={cn("overflow-hidden p-4", CARD, className)}>
+    <div className={cn("overflow-hidden px-4 pb-3 pt-4", BOX, className)}>
       <div role="img" aria-label={summary} className="min-w-0">
         {children}
       </div>
-      <p className="mt-2 border-t border-[#eef2f7] pt-2.5 text-[12.5px] leading-relaxed text-[#64748b]">
+      <p className="mt-2 border-t border-line-soft pt-2 text-[12.5px] leading-relaxed text-ink-500">
         {fallback}
       </p>
     </div>
