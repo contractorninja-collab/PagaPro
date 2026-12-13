@@ -9,6 +9,7 @@ import {
   createDraftLeaveRequest,
   InsufficientLeaveBalanceError,
   rejectLeaveRequest,
+  type LeaveApprovalDocumentOutcome,
   revokeApprovedLeaveRequest,
   submitLeaveRequest,
 } from "@/modules/leaves/services/leave-workflow-service";
@@ -119,7 +120,9 @@ export async function createLeaveRequestAction(
   }
 }
 
-export async function approveLeaveRequestAction(raw: unknown): Promise<LeaveModuleActionResult> {
+export async function approveLeaveRequestAction(
+  raw: unknown,
+): Promise<LeaveModuleActionResult<{ document: LeaveApprovalDocumentOutcome }>> {
   const ctx = await requireCapability("leave.write");
   if (!ctx.ok) return { ok: false, error: ctx.error };
   const { companyId, user } = ctx.context;
@@ -129,7 +132,7 @@ export async function approveLeaveRequestAction(raw: unknown): Promise<LeaveModu
       : leaveRequestIdSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: "ID e pavlefshme." };
   try {
-    await approveLeaveRequest({
+    const document = await approveLeaveRequest({
       companyId,
       leaveId: parsed.data.leaveId,
       decidedByMembershipId: await activeMembershipId(user.id, companyId),
@@ -138,7 +141,8 @@ export async function approveLeaveRequestAction(raw: unknown): Promise<LeaveModu
     safeRev("/pushimet");
     safeRev("/paneli");
     safeRev("/pagat");
-    return { ok: true };
+    safeRev("/dokumentet");
+    return { ok: true, data: { document } };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Miratimi dështoi." };
   }
@@ -387,7 +391,10 @@ export async function previewLeaveRangeAction(
             where: {
               companyId,
               isActive: true,
-              observedOn: { in: metrics.weekdayHolidayDatesInRange },
+              // The engine hands back YYYY-MM-DD; the column is a DateTime.
+              observedOn: {
+                in: metrics.weekdayHolidayDatesInRange.map((iso) => new Date(`${iso}T00:00:00.000Z`)),
+              },
             },
             select: { name: true },
           })

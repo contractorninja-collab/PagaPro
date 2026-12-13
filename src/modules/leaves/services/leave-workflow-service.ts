@@ -341,12 +341,21 @@ export async function submitLeaveRequest(params: { companyId: string; leaveId: s
   });
 }
 
+/**
+ * What happened to the decision document. The approval itself never depends on
+ * it, but the person approving should hear whether the paperwork exists rather
+ * than be told it does.
+ */
+export type LeaveApprovalDocumentOutcome =
+  | { generated: true }
+  | { generated: false; reason: string };
+
 export async function approveLeaveRequest(params: {
   companyId: string;
   leaveId: string;
   decidedByMembershipId?: string | null;
   actorUserId?: string | null;
-}): Promise<void> {
+}): Promise<LeaveApprovalDocumentOutcome> {
   const lr = await prisma.leaveRequest.findFirst({
     where: { id: params.leaveId, companyId: params.companyId },
   });
@@ -448,7 +457,9 @@ export async function approveLeaveRequest(params: {
       leaveType: lr.type,
       actorUserId: params.actorUserId,
     });
-    if (!doc.generated && doc.reason === "no-leave-templates") {
+    // A document kept from an earlier approval still counts: the paperwork exists.
+    if (doc.generated || doc.reason === "already-documented") return { generated: true };
+    if (doc.reason === "no-leave-templates") {
       await appendLeaveTimeline({
         companyId: params.companyId,
         employeeId: lr.employeeId,
@@ -477,7 +488,12 @@ export async function approveLeaveRequest(params: {
     } catch {
       /* the console line above is the record of last resort */
     }
+    return {
+      generated: false,
+      reason: e instanceof Error ? e.message : "Gjenerimi automatik dështoi.",
+    };
   }
+  return { generated: false, reason: "Kompania nuk ka shabllon për këtë lloj pushimi." };
 }
 
 export async function rejectLeaveRequest(params: {

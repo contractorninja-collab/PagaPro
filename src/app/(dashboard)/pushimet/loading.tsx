@@ -1,43 +1,35 @@
 /**
- * Band-for-band skeleton of the real page.
- *
- * The old fallback drew four stat tiles and a 340px right rail for a page that
- * has three tiles and full-width balance panels — it described a layout that no
- * longer existed, so every load flashed the wrong shape before settling.
+ * Band-for-band skeleton of the real page: sub-bar, tab strip, then the
+ * Kërkesat tab — queue, upcoming and history on the left, the register form and
+ * "Sot në pushim" on the right.
  */
 export default function Loading() {
   return (
     <div className="animate-pulse space-y-6 pb-24 md:pb-8" aria-hidden>
       {/* Sub-bar */}
       <div className="-mx-4 border-b border-line bg-white px-4 py-4 md:-mx-8 md:px-8">
-        <div className="h-3 w-40 rounded bg-fill-hover" />
-        <div className="mt-2 h-6 w-44 rounded bg-line" />
+        <div className="h-6 w-44 rounded bg-line" />
       </div>
 
-      {/* Three stat tiles — three, not four. */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="h-[78px] rounded-xl border border-line bg-white" />
+      {/* Tabs */}
+      <div className="flex gap-6 border-b border-line pb-2.5">
+        {[72, 70, 64, 72].map((w, i) => (
+          <div key={i} className="h-4 rounded bg-fill-hover" style={{ width: w }} />
         ))}
       </div>
 
-      {/* Filter form */}
-      <div className="h-[104px] rounded-xl border border-line bg-white" />
-
-      {/* Queue + calendar on the left, "Sot në pushim" on the right */}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-6">
-          <div className="h-56 rounded-xl border border-line bg-white" />
-          <div className="h-[380px] rounded-xl border border-line bg-white" />
+          <div className="h-48 rounded-xl border border-line bg-white" />
+          <div className="h-40 rounded-xl border border-line bg-white" />
+          <div className="h-[76px] rounded-xl border border-line bg-white" />
+          <div className="h-[320px] rounded-xl border border-line bg-white" />
         </div>
-        <div className="h-64 rounded-xl border border-line bg-white" />
+        <div className="space-y-6">
+          <div className="h-[460px] rounded-xl border border-line bg-white" />
+          <div className="h-40 rounded-xl border border-line bg-white" />
+        </div>
       </div>
-
-      {/* Balance panels, full width under the calendar. Both were roughly twice
-          this tall when each employee had a card; a skeleton that keeps drawing
-          the old shape reintroduces the layout shift it exists to prevent. */}
-      <div className="h-[260px] rounded-xl border border-line bg-white" />
-      <div className="h-[150px] rounded-xl border border-line bg-white" />
     </div>
   );
 }

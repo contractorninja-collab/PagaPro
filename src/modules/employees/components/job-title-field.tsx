@@ -119,8 +119,8 @@ export function JobTitleField(props: {
       {showCreate ? (
         <div
           className={cn(
-            "space-y-3 rounded-md border bg-[#f5f8ff] p-3",
-            invalid ? "border-destructive" : "border-[#c7d7fe]",
+            "space-y-3 rounded-md border bg-tone-info-bg p-3",
+            invalid ? "border-destructive" : "border-brand-blue/25",
           )}
         >
           <p className="text-[12.5px] font-semibold text-ink-700">

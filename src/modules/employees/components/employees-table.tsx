@@ -273,7 +273,7 @@ export function EmployeesTable(props: {
                   onClick={() => router.push(`/punonjesit/${row.id}`)}
                   className={cn(
                     "cursor-pointer border-b border-fill transition-colors last:border-0 hover:bg-fill-faint",
-                    row.id === highlightId && "bg-[#f5f8ff] shadow-[inset_3px_0_0_#2563eb] hover:bg-[#eef3ff]",
+                    row.id === highlightId && "bg-tone-info-bg shadow-[inset_3px_0_0_theme(colors.brand.blue.DEFAULT)] hover:bg-tone-info-bg",
                   )}
                 >
                   <td className="px-4 py-3">
@@ -340,7 +340,7 @@ export function EmployeesTable(props: {
             data-employee-row={row.id}
             className={cn(
               "rounded-xl border bg-white p-4 shadow-card",
-              row.id === highlightId ? "border-brand-blue bg-[#f5f8ff]" : "border-line",
+              row.id === highlightId ? "border-brand-blue bg-tone-info-bg" : "border-line",
             )}
           >
             <div className="flex items-start justify-between gap-2">
