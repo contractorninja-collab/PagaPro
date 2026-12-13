@@ -38,6 +38,8 @@ describe("transaction-local tenant context", () => {
     expect(tx.queryRaw.mock.calls[0]![0].sql).toContain("$1, true");
     expect(tx.queryRaw.mock.calls[1]![0]).toBe(query);
     expect(tx.commit).toHaveBeenCalledOnce();
+    expect(tx.executeRaw).toHaveBeenCalledExactlyOnceWith({ sql: "COMMIT", args: [], argTypes: [] });
+    expect(tx.executeRaw.mock.invocationCallOrder[0]).toBeLessThan(tx.commit.mock.invocationCallOrder[0]!);
     expect(f.inner.queryRaw).not.toHaveBeenCalled();
   });
 
@@ -63,6 +65,7 @@ describe("transaction-local tenant context", () => {
     });
     await expect(connection.queryRaw(query)).rejects.toThrow("RLS rejected");
     expect(f.transactions[0]!.commit).not.toHaveBeenCalled();
+    expect(f.transactions[0]!.executeRaw).toHaveBeenCalledWith({ sql: "ROLLBACK", args: [], argTypes: [] });
     expect(f.transactions[0]!.rollback).toHaveBeenCalledTimes(2);
   });
 
@@ -86,6 +89,17 @@ describe("transaction-local tenant context", () => {
     const connection = await scopedAdapter(f.base, async () => { throw new Error("missing key"); }).connect();
     await expect(connection.executeRaw(query)).rejects.toThrow("missing key");
     expect(f.inner.startTransaction).not.toHaveBeenCalled();
+  });
+
+  it("rolls back SQL before releasing a client when context setup fails", async () => {
+    const f = fixture();
+    const initial = await f.inner.startTransaction();
+    initial.queryRaw.mockRejectedValueOnce(new Error("context setup failed"));
+    f.inner.startTransaction.mockResolvedValueOnce(initial);
+    const connection = await scopedAdapter(f.base, async () => ({ payload: "A", signature: "sig" })).connect();
+    await expect(connection.queryRaw(query)).rejects.toThrow("context setup failed");
+    expect(initial.executeRaw).toHaveBeenCalledWith({ sql: "ROLLBACK", args: [], argTypes: [] });
+    expect(initial.executeRaw.mock.invocationCallOrder[0]).toBeLessThan(initial.rollback.mock.invocationCallOrder[0]!);
   });
 });
 

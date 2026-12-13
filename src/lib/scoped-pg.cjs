@@ -42,6 +42,7 @@ function scopedAdapter(base, getContext) {
           });
           return tx;
         } catch (error) {
+          await tx.executeRaw({ sql: "ROLLBACK", args: [], argTypes: [] }).catch(() => {});
           await tx.rollback().catch(() => {});
           throw error;
         }
@@ -51,9 +52,14 @@ function scopedAdapter(base, getContext) {
         const tx = await start();
         try {
           const result = await query(tx);
+          // Prisma's transaction commit()/rollback() methods release the pg
+          // client only; the query engine normally sends the SQL terminator.
+          // We own standalone transactions, so terminate them before release.
+          await tx.executeRaw({ sql: "COMMIT", args: [], argTypes: [] });
           await tx.commit();
           return result;
         } catch (error) {
+          await tx.executeRaw({ sql: "ROLLBACK", args: [], argTypes: [] }).catch(() => {});
           await tx.rollback().catch(() => {});
           throw error;
         }
