@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { Fragment, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { useCan } from "@/components/layout/capability-provider";
 import type { DocumentCategory } from "@prisma/client";
@@ -29,18 +29,18 @@ import {
   updateDocumentTemplateTerminationKeyAction,
 } from "@/modules/documents/actions/documents-actions";
 import { DOCUMENT_CATEGORY_LABELS } from "@/modules/documents/components/document-labels";
-import {
-  DocChip,
-  docBtnPrimary,
-  docBtnSecondaryDense,
-  docCard,
-  docSelect,
-  docTableCell,
-  docTableHead,
-} from "@/modules/documents/components/doc-ui";
+import { buttonVariants } from "@/components/ui/button";
+import { DocChip, docBtnPrimary, docSelect } from "@/modules/documents/components/doc-ui";
 
-const selectClass =
-  "flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const selectClass = cn(docSelect, "w-full");
+
+const CATEGORY_ORDER: DocumentCategory[] = ["CONTRACT", "LEAVE", "TERMINATION", "WARNING", "PAYROLL", "OTHER"];
+
+const TH =
+  "sticky top-0 z-[5] h-8 whitespace-nowrap border-b border-line bg-white px-3 text-left align-middle text-[11.5px] font-medium text-ink-500 first:pl-4 last:pr-4 md:first:pl-6 md:last:pr-6";
+const TD =
+  "h-[34px] whitespace-nowrap border-b border-line-soft px-3 py-1 align-middle text-[13px] first:pl-4 last:pr-4 md:first:pl-6 md:last:pr-6";
+const ROW_BTN = buttonVariants({ variant: "secondary", size: "sm" });
 
 export interface TemplateVersionRow {
   id: string;
@@ -94,131 +94,198 @@ export function TemplatesLibraryClient(props: { templates: TemplateLibraryRow[] 
     });
   }
 
+  const total = props.templates.length;
+  const ready = props.templates.filter((t) => t.versions.some((v) => v.isPublished && v.isMapped)).length;
+  const groups = CATEGORY_ORDER.map((category) => ({
+    category,
+    templates: props.templates.filter((t) => t.documentCategory === category),
+  })).filter((g) => g.templates.length > 0);
+
   return (
     <>
       <AppSubBar
-        dense
         backHref="/dokumentet"
         backLabel="Dokumentet"
-        title="Shabllonet DOCX"
-        description="Ngarkoni versione të rij, inspektoni placeholderët dhe publikoni një version për gjenerim."
+        title="Shabllonet"
+        description={`${total} shabllone DOCX · ${ready} gati për gjenerim. Ngarkoni versione, maponi fushat bosh dhe publikoni versionin që përdoret.`}
+        flush
         actions={
           <UploadTemplateDialog onUploaded={() => refresh()} pending={pending} startTransition={startTransition} />
         }
       />
-      <div className="space-y-5">
-        {props.templates.length === 0 ? (
-          <div className={cn(docCard, "p-8 text-center text-[13px] text-ink-500")}>
+      <div className="-mx-4 bg-white pb-2 md:-mx-6">
+        {total === 0 ? (
+          <p className="border-b border-line-soft px-6 py-12 text-center text-[13px] text-ink-500">
             Nuk ka shabllon ende — ngarkoni një DOCX.
-          </div>
+          </p>
         ) : (
-          props.templates.map((t) => (
-            <div key={t.id} className={cn(docCard, "overflow-hidden")}>
-              <div className="flex flex-col gap-3 border-b border-line-soft p-4 md:flex-row md:items-center md:justify-between">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <Link
-                    href={`/dokumentet/templates/${t.id}`}
-                    className="text-[14px] font-bold text-ink-900 hover:text-brand-blue"
-                  >
-                    {t.name}
-                  </Link>
-                  <DocChip tone="info">{DOCUMENT_CATEGORY_LABELS[t.documentCategory]}</DocChip>
-                  <DocChip tone={t.isActive ? "success" : "neutral"}>
-                    {t.isActive ? "Aktiv" : "Jo aktiv"}
-                  </DocChip>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="text-[12px] font-medium text-ink-500">Aktiv</span>
-                  <Switch
-                    checked={t.isActive}
-                    disabled={pending || !canWriteDocuments}
-                    onCheckedChange={(v) => setActive(t.id, v)}
-                  />
-                </div>
-              </div>
-              {t.documentCategory === "TERMINATION" ? (
-                <TerminationWorkflowKeyRow templateId={t.id} initialKey={t.terminationWorkflowKey} />
-              ) : null}
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] border-collapse text-left">
-                  <thead>
-                    <tr className="border-b border-line-soft bg-fill-faint">
-                      <th className={docTableHead}>Ver.</th>
-                      <th className={docTableHead}>Skedari</th>
-                      <th className={cn(docTableHead, "text-right")}>Placeholderë</th>
-                      <th className={cn(docTableHead, "text-right")}>Fusha bosh</th>
-                      <th className={docTableHead}>Mapping</th>
-                      <th className={docTableHead}>Ngarkuar</th>
-                      <th className={cn(docTableHead, "text-right")}>Veprime</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {t.versions.map((v) => (
-                      <tr
-                        key={v.id}
-                        className="border-b border-fill transition-colors last:border-0 hover:bg-fill-faint"
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[900px] border-separate border-spacing-0 text-left">
+              <thead>
+                <tr>
+                  <th className={TH}>Shablloni</th>
+                  <th className={TH}>Versioni</th>
+                  <th className={cn(TH, "text-right")}>Placeholderë</th>
+                  <th className={cn(TH, "text-right")}>Fusha bosh</th>
+                  <th className={TH}>Mapimi</th>
+                  <th className={TH}>Ngarkuar</th>
+                  <th className={TH}>Aktiv</th>
+                  <th className={cn(TH, "text-right")}>
+                    <span className="sr-only">Veprime</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {groups.map((g) => (
+                  <Fragment key={g.category}>
+                    <tr>
+                      <td
+                        colSpan={8}
+                        className="h-7 border-b border-line-soft bg-fill-faint px-4 align-middle text-[11.5px] font-semibold uppercase tracking-[0.04em] text-ink-500 md:px-6"
                       >
-                        <td className={cn(docTableCell, "text-[13px] font-semibold tabular-nums text-ink-900")}>
-                          v{v.versionNumber}
-                        </td>
-                        <td className={cn(docTableCell, "max-w-[220px] truncate text-[13px] text-ink-700")}>
-                          {v.originalFilename ?? "—"}
-                        </td>
-                        <td className={cn(docTableCell, "text-right text-[13px] tabular-nums text-ink-700")}>
-                          {v.placeholderCount}
-                        </td>
-                        <td className={cn(docTableCell, "text-right text-[13px] tabular-nums text-ink-700")}>
-                          {v.blankCount}
-                        </td>
-                        <td className={docTableCell}>
-                          {v.isMapped ? (
-                            <DocChip tone="success">Gati</DocChip>
-                          ) : v.blankCount > 0 || v.detectionMode === "MIXED" ? (
-                            <DocChip tone="warning">Duhet mapping</DocChip>
-                          ) : (
-                            <span className="text-[12px] text-ink-400">—</span>
-                          )}
-                        </td>
-                        <td className={cn(docTableCell, "whitespace-nowrap text-[12.5px] tabular-nums text-ink-500")}>
-                          {new Date(v.uploadedAt).toLocaleString("sq-AL", {
-                            dateStyle: "short",
-                            timeStyle: "short",
-                          })}
-                        </td>
-                        <td className={cn(docTableCell, "text-right")}>
-                          <div className="flex flex-wrap items-center justify-end gap-2">
-                            {!v.isMapped && v.blankCount > 0 && canWriteDocuments ? (
-                              <Link
-                                href={`/dokumentet/templates/${t.id}/mapping?versionId=${v.id}`}
-                                className={docBtnSecondaryDense}
-                              >
-                                Mapo fushat
-                              </Link>
-                            ) : null}
-                            {v.isPublished ? (
-                              <DocChip tone="success">Publikuar</DocChip>
-                            ) : (
-                              <button
-                                type="button"
-                                className={docBtnSecondaryDense}
-                                disabled={pending || !canWriteDocuments}
-                                onClick={() => publish(t.id, v.id)}
-                              >
-                                Publiko
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          ))
+                        {DOCUMENT_CATEGORY_LABELS[g.category]}
+                        <span className="ml-1.5 font-normal tabular-nums text-ink-400">{g.templates.length}</span>
+                      </td>
+                    </tr>
+                    {g.templates.map((t) =>
+                      t.versions.length === 0 ? (
+                        <tr key={t.id} className="hover:bg-fill-faint">
+                          <td className={TD}>
+                            <TemplateName t={t} />
+                          </td>
+                          <td colSpan={5} className={cn(TD, "text-ink-400")}>
+                            Pa version
+                          </td>
+                          <td className={TD}>
+                            <ActiveSwitch t={t} disabled={pending || !canWriteDocuments} onChange={setActive} />
+                          </td>
+                          <td className={TD} />
+                        </tr>
+                      ) : (
+                        t.versions.map((v, index) => (
+                          <tr key={v.id} className={cn("hover:bg-fill-faint", index > 0 && "text-ink-500")}>
+                            <td className={cn(TD, "w-[34%] min-w-[280px] max-w-[420px]")}>
+                              {index === 0 ? (
+                                <TemplateName t={t} />
+                              ) : (
+                                <span className="block truncate pl-4 text-[12px] text-ink-400">
+                                  Version i mëparshëm
+                                </span>
+                              )}
+                            </td>
+                            <td className={TD}>
+                              <span className="inline-flex items-center gap-2">
+                                <span className="font-medium tabular-nums text-ink-900">v{v.versionNumber}</span>
+                                <span
+                                  className="max-w-[200px] truncate text-[12px] text-ink-400"
+                                  title={v.originalFilename ?? undefined}
+                                >
+                                  {v.originalFilename ?? "—"}
+                                </span>
+                              </span>
+                            </td>
+                            <td className={cn(TD, "text-right tabular-nums")}>{v.placeholderCount}</td>
+                            <td className={cn(TD, "text-right tabular-nums")}>{v.blankCount}</td>
+                            <td className={TD}>
+                              {v.isMapped ? (
+                                <DocChip tone="success" className="text-[12px]">
+                                  Gati
+                                </DocChip>
+                              ) : v.blankCount > 0 || v.detectionMode === "MIXED" ? (
+                                <DocChip tone="warning" className="text-[12px]">
+                                  Duhet mapim
+                                </DocChip>
+                              ) : (
+                                <span className="text-ink-400">—</span>
+                              )}
+                            </td>
+                            <td className={cn(TD, "tabular-nums text-ink-500")}>
+                              {new Date(v.uploadedAt).toLocaleString("sq-AL", {
+                                dateStyle: "short",
+                                timeStyle: "short",
+                              })}
+                            </td>
+                            <td className={TD}>
+                              {index === 0 ? (
+                                <ActiveSwitch t={t} disabled={pending || !canWriteDocuments} onChange={setActive} />
+                              ) : null}
+                            </td>
+                            <td className={cn(TD, "text-right")}>
+                              <div className="flex items-center justify-end gap-1.5">
+                                {!v.isMapped && v.blankCount > 0 && canWriteDocuments ? (
+                                  <Link
+                                    href={`/dokumentet/templates/${t.id}/mapping?versionId=${v.id}`}
+                                    className={ROW_BTN}
+                                  >
+                                    Mapo fushat
+                                  </Link>
+                                ) : null}
+                                {v.isPublished ? (
+                                  <DocChip tone="success" className="text-[12px]">
+                                    Publikuar
+                                  </DocChip>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className={ROW_BTN}
+                                    disabled={pending || !canWriteDocuments}
+                                    onClick={() => publish(t.id, v.id)}
+                                  >
+                                    Publiko
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      ),
+                    )}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </>
+  );
+}
+
+function TemplateName({ t }: { t: TemplateLibraryRow }) {
+  return (
+    <div className="min-w-0">
+      <Link
+        href={`/dokumentet/templates/${t.id}`}
+        className={cn(
+          "block truncate font-medium hover:text-brand-blue",
+          t.isActive ? "text-ink-900" : "text-ink-400",
+        )}
+      >
+        {t.name}
+      </Link>
+      {t.documentCategory === "TERMINATION" ? (
+        <TerminationWorkflowKeyRow templateId={t.id} initialKey={t.terminationWorkflowKey} />
+      ) : null}
+    </div>
+  );
+}
+
+function ActiveSwitch({
+  t,
+  disabled,
+  onChange,
+}: {
+  t: TemplateLibraryRow;
+  disabled: boolean;
+  onChange: (templateId: string, isActive: boolean) => void;
+}) {
+  return (
+    <Switch
+      checked={t.isActive}
+      disabled={disabled}
+      onCheckedChange={(v) => onChange(t.id, v)}
+      aria-label={t.isActive ? `Çaktivizo ${t.name}` : `Aktivizo ${t.name}`}
+    />
   );
 }
 
@@ -234,7 +301,7 @@ function UploadTemplateDialog(props: {
     <Dialog>
       <DialogTrigger asChild>
         <button type="button" className={docBtnPrimary}>
-          <Upload className="h-4 w-4" aria-hidden />
+          <Upload className="h-3.5 w-3.5" aria-hidden />
           Ngarko DOCX
         </button>
       </DialogTrigger>
@@ -333,29 +400,29 @@ function TerminationWorkflowKeyRow(props: { templateId: string; initialKey: stri
     });
   }
 
+  const dirty = value !== (props.initialKey ?? "");
   return (
-    <div className="flex flex-col gap-2 border-b border-line-soft bg-fill-faint px-4 py-3 md:flex-row md:items-end md:gap-4">
-      <div className="flex-1 space-y-1">
-        <Label className="text-[11px] font-bold uppercase tracking-[0.04em] text-ink-400">
-          Çelësi Largimet (workflow)
-        </Label>
-        <select
-          className={cn(docSelect, "w-full")}
-          value={value}
-          disabled={pending}
-          onChange={(e) => setValue(e.target.value)}
-        >
-          <option value="">(pa çelës)</option>
-          <option value="LARGIM_VULLNETAR">LARGIM_VULLNETAR</option>
-          <option value="PA_PARALAJMERIM">PA_PARALAJMERIM</option>
-          <option value="MARREVESHJE_E_DYANSHME">MARREVESHJE_E_DYANSHME</option>
-          <option value="NGA_PUNEDHENESI">NGA_PUNEDHENESI</option>
-          <option value="MANUAL">MANUAL</option>
-        </select>
-      </div>
-      <button type="button" className={docBtnSecondaryDense} disabled={pending || !canWriteDocuments} onClick={save}>
-        Ruaj çelësin
-      </button>
+    <div className="mt-0.5 flex items-center gap-1.5 pb-1">
+      <span className="text-[11.5px] text-ink-400">Rasti i largimit</span>
+      <select
+        aria-label="Çelësi i largimit"
+        className="h-6 rounded-[5px] border border-line-strong bg-white px-1.5 font-mono text-[11px] text-ink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30"
+        value={value}
+        disabled={pending || !canWriteDocuments}
+        onChange={(e) => setValue(e.target.value)}
+      >
+        <option value="">(pa çelës)</option>
+        <option value="LARGIM_VULLNETAR">LARGIM_VULLNETAR</option>
+        <option value="PA_PARALAJMERIM">PA_PARALAJMERIM</option>
+        <option value="MARREVESHJE_E_DYANSHME">MARREVESHJE_E_DYANSHME</option>
+        <option value="NGA_PUNEDHENESI">NGA_PUNEDHENESI</option>
+        <option value="MANUAL">MANUAL</option>
+      </select>
+      {dirty ? (
+        <button type="button" className={ROW_BTN} disabled={pending || !canWriteDocuments} onClick={save}>
+          Ruaj
+        </button>
+      ) : null}
     </div>
   );
 }

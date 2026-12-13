@@ -3,7 +3,12 @@ import Link from "next/link";
 import type { DocumentCategory } from "@prisma/client";
 import { AppSubBar } from "@/components/layout/app-sub-bar";
 import { Button } from "@/components/ui/button";
-import { DocumentComposer } from "@/modules/documents/components/document-composer";
+import { SubNavTabs } from "@/components/layout/sub-nav-tabs";
+import {
+  DocumentComposerPanel,
+  OpenComposerButton,
+} from "@/modules/documents/components/composer-disclosure";
+import { DOCUMENT_CATEGORY_LABELS } from "@/modules/documents/components/document-labels";
 import { DocumentsDashboardClient } from "@/modules/documents/components/documents-dashboard-client";
 import { DocumentsListFilters } from "@/modules/documents/components/documents-list-filters";
 import { WarningIssueTrigger } from "@/modules/documents/components/warning-issue-trigger";
@@ -94,16 +99,12 @@ export default async function DokumentetPage({
     console.error("[pagapro] DokumentetPage load failed", err);
     return (
       <>
-        <AppSubBar
-          eyebrow="Menaxhimi i dokumenteve"
-          title="Dokumentet"
-          description="Regjistri i dokumenteve të lëshuara nga kompania."
-        />
-        <div className="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-5 py-6">
-          <p className="text-sm font-semibold text-[#7f1d1d]">
+        <AppSubBar title="Dokumentet" />
+        <div className="rounded-lg border border-tone-danger-border bg-tone-danger-bg px-4 py-3">
+          <p className="text-[13px] font-semibold text-tone-danger-fg">
             Dokumentet nuk mund të lexohen për momentin.
           </p>
-          <p className="mt-1 text-[13px] text-[#991b1b]">
+          <p className="mt-0.5 text-[12.5px] text-tone-danger-fg">
             Rifreskoni faqen. Nëse problemi vazhdon, njoftoni mbështetjen.
           </p>
         </div>
@@ -162,15 +163,39 @@ export default async function DokumentetPage({
 
   const filtersActive = Boolean(q || employeeId || catRaw || month || archivedRaw || authorId);
 
+  /** Category tabs keep the other filters; the active tab is a link back to all. */
+  const tabHref = (category: DocumentCategory | "") => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(sp)) {
+      const v = Array.isArray(value) ? value[0] : value;
+      if (!v || key === "documentCategory" || key === "page" || key === "shiko") continue;
+      if (key === "category") continue;
+      params.set(key, v);
+    }
+    if (category) params.set("documentCategory", category);
+    const qs = params.toString();
+    return qs ? `/dokumentet?${qs}` : "/dokumentet";
+  };
+  const categoryTabs = [
+    { key: "all", label: "Të gjitha", href: tabHref(""), active: !documentCategory },
+    ...[...CATEGORIES].map((c) => ({
+      key: c,
+      label: DOCUMENT_CATEGORY_LABELS[c],
+      href: tabHref(c),
+      active: documentCategory === c,
+    })),
+  ];
+
   return (
     <>
       <AppSubBar
-        eyebrow="Menaxhimi i dokumenteve"
         title="Dokumentet"
-        description="Kontrata, anekse, vendime pushimi dhe largimi, vërejtje. Lëshohen këtu dhe ruhen në regjistër."
+        description={`${counts.total} dokumente në regjistër · ${templateSummary.ready} shabllone gati`}
+        flush
+        tabs={<SubNavTabs label="Llojet e dokumenteve" tabs={categoryTabs} />}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" size="sm" asChild>
+          <>
+            <Button variant="secondary" asChild>
               <Link href="/dokumentet/templates">Shabllonet</Link>
             </Button>
             <WarningIssueTrigger>
@@ -181,14 +206,16 @@ export default async function DokumentetPage({
                 }))}
               />
             </WarningIssueTrigger>
-          </div>
+            {composerOptions ? <OpenComposerButton key="open-composer" /> : null}
+          </>
         }
       />
       {composerOptions ? (
-        <DocumentComposer
+        <DocumentComposerPanel
           options={composerOptions}
           initialCategory={composeCategory || undefined}
           initialEmployeeId={composeEmployeeId || undefined}
+          defaultOpen={Boolean(composeCategory)}
         />
       ) : null}
       <DocumentsDashboardClient
@@ -205,6 +232,9 @@ export default async function DokumentetPage({
         templateSummary={templateSummary}
         filtersSlot={
           <DocumentsListFilters
+            key="document-filters"
+            total={registerPage.total}
+            summary={`${counts.final} finale · ${counts.preview} parapamje · ${counts.archived} në arkiv`}
             defaults={{
               q,
               employeeId,

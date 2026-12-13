@@ -11,15 +11,8 @@ import {
   DOCUMENT_CATEGORY_LABELS,
   formatArtifactKind,
 } from "@/modules/documents/components/document-labels";
-import {
-  DocChip,
-  type DocChipTone,
-  docBtnPrimaryDense,
-  docBtnSecondaryDense,
-  docCard,
-  docTableCell,
-  docTableHead,
-} from "@/modules/documents/components/doc-ui";
+import { buttonVariants } from "@/components/ui/button";
+import { DocChip, type DocChipTone, docBtnPrimaryDense } from "@/modules/documents/components/doc-ui";
 import { openBulkPrintPreview } from "@/modules/documents/components/open-bulk-print-preview";
 import { DocumentPreviewSheet } from "@/modules/documents/components/document-preview-sheet";
 import type { DocumentRegisterCounts } from "@/modules/documents/services/document-queries";
@@ -71,7 +64,7 @@ export interface DocumentsDashboardClientProps {
     needsMapping: number;
     missingPublished: number;
   };
-  /** Filter toolbar (server-rendered GET form) — still works without JavaScript. */
+  /** Filter toolbar (a GET form) — still works without JavaScript. */
   filtersSlot?: ReactNode;
   /** The "Dokument i ri" composer is on this page, so an empty register points to it. */
   canCompose?: boolean;
@@ -92,13 +85,15 @@ const CATEGORY_CHIP_TONES: Record<DocumentCategory, DocChipTone> = {
 
 function CategoryChip({ category }: { category: DocumentCategory }) {
   return (
-    <DocChip tone={CATEGORY_CHIP_TONES[category]}>{DOCUMENT_CATEGORY_LABELS[category]}</DocChip>
+    <DocChip tone={CATEGORY_CHIP_TONES[category]} className="text-[12px]">
+      {DOCUMENT_CATEGORY_LABELS[category]}
+    </DocChip>
   );
 }
 
 function KindChip({ kind }: { kind: string }) {
   return (
-    <DocChip tone={kind === "PREVIEW" ? "warning" : "success"} className="uppercase tracking-[0.03em]">
+    <DocChip tone={kind === "PREVIEW" ? "warning" : "success"} className="text-[12px]">
       {formatArtifactKind(kind)}
     </DocChip>
   );
@@ -108,20 +103,20 @@ function KindChip({ kind }: { kind: string }) {
 function FileFormatIcon({ hasPdf }: { hasPdf: boolean }) {
   return (
     <FileText
-      className={cn("h-4 w-4 shrink-0", hasPdf ? "text-[#dc2626]" : "text-brand-blue")}
+      className={cn("h-3.5 w-3.5 shrink-0", hasPdf ? "text-tone-danger-fg" : "text-brand-blue")}
       aria-hidden
     />
   );
 }
 
-const CATEGORY_ORDER: DocumentCategory[] = [
-  "CONTRACT",
-  "LEAVE",
-  "TERMINATION",
-  "WARNING",
-  "PAYROLL",
-  "OTHER",
-];
+const TH =
+  "sticky top-0 z-[5] h-8 whitespace-nowrap border-b border-line bg-fill-faint px-3 text-left align-middle text-[11.5px] font-medium text-ink-500 first:pl-4 last:pr-4 md:top-[89px] md:first:pl-6 md:last:pr-6";
+const TD =
+  "h-[34px] whitespace-nowrap border-b border-line-soft px-3 align-middle text-[13px] first:pl-4 last:pr-4 md:first:pl-6 md:last:pr-6";
+const ICON_BTN = buttonVariants({ variant: "ghost", size: "sm" });
+const BAR_BTN = buttonVariants({ variant: "secondary", size: "sm" });
+const BAR_BTN_PRIMARY = buttonVariants({ size: "sm" });
+const CHECKBOX = "h-3.5 w-3.5 accent-brand-blue";
 
 export function DocumentsDashboardClient(props: DocumentsDashboardClientProps) {
   const searchParams = useSearchParams();
@@ -186,69 +181,22 @@ export function DocumentsDashboardClient(props: DocumentsDashboardClientProps) {
     return `?${params.toString()}`;
   };
 
-  const activeCategory = searchParams.get("documentCategory") ?? "";
-
-  /** Clicking an already-active tile clears it — a filter toggle, not a one-way door. */
-  function categoryHref(category: DocumentCategory): string {
-    const params = new URLSearchParams(searchParams.toString());
-    if (activeCategory === category) params.delete("documentCategory");
-    else params.set("documentCategory", category);
-    params.delete("page");
-    const qs = params.toString();
-    return qs ? `/dokumentet?${qs}` : "/dokumentet";
-  }
-
-  function allCategoriesHref(): string {
-    const params = new URLSearchParams(searchParams.toString());
-    params.delete("documentCategory");
-    params.delete("page");
-    const qs = params.toString();
-    return qs ? `/dokumentet?${qs}` : "/dokumentet";
-  }
-
   const templateNeedsAttention =
     props.templateSummary.needsMapping > 0 ||
     props.templateSummary.missingPublished > 0 ||
     props.counts.failed > 0;
 
   return (
-    <div className="space-y-5">
-      {/* Category tabs filter the register; the active one clears back to all. */}
-      <nav aria-label="Llojet e dokumenteve" className="flex flex-wrap gap-x-6 border-b border-line-soft">
-        {[{ key: "", label: "Të gjitha" }, ...CATEGORY_ORDER.map((c) => ({ key: c, label: DOCUMENT_CATEGORY_LABELS[c] }))].map(
-          (tab) => {
-            const active = activeCategory === tab.key;
-            return (
-              <Link
-                key={tab.key || "all"}
-                href={tab.key ? categoryHref(tab.key as DocumentCategory) : allCategoriesHref()}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "-mb-px inline-flex h-10 items-center border-b-2 text-[13.5px] font-semibold transition-colors",
-                  active
-                    ? "border-brand-blue text-brand-blue"
-                    : "border-transparent text-ink-500 hover:text-ink-900",
-                )}
-              >
-                {tab.label}
-              </Link>
-            );
-          },
-        )}
-      </nav>
-
+    <div className="-mx-4 md:-mx-6">
       {/* Template health — only shown when something actually needs attention. */}
       {templateNeedsAttention ? (
         <Link
           href="/dokumentet/templates"
-          className={cn(
-            docCard,
-            "flex flex-wrap items-center gap-x-3 gap-y-1.5 border-[#fde68a] bg-[#fffbeb] px-4 py-3 text-[13px] transition-colors hover:border-[#fcd34d]",
-          )}
+          className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-tone-warning-border bg-tone-warning-bg px-4 py-1.5 text-[12.5px] transition-colors hover:brightness-[0.98] md:px-6"
         >
-          <AlertTriangle className="h-4 w-4 shrink-0 text-[#b45309]" aria-hidden />
-          <span className="font-semibold text-[#78350f]">Shabllonet kërkojnë vëmendje:</span>
-          <span className="text-[#92400e]">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-tone-warning-fg" aria-hidden />
+          <span className="font-medium text-ink-900">Shabllonet kërkojnë vëmendje:</span>
+          <span className="text-ink-700">
             {[
               props.templateSummary.needsMapping > 0
                 ? `${props.templateSummary.needsMapping} pa mapim`
@@ -261,33 +209,31 @@ export function DocumentsDashboardClient(props: DocumentsDashboardClientProps) {
               .filter(Boolean)
               .join(" · ")}
           </span>
-          <ArrowUpRight className="ml-auto h-4 w-4 shrink-0 text-[#b45309]" aria-hidden />
+          <span className="ml-auto inline-flex items-center gap-1 font-medium text-tone-warning-fg">
+            Shabllonet
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          </span>
         </Link>
       ) : null}
 
       {props.filtersSlot}
 
-      {/* Bulk toolbar — only present when there is a selection to act on. */}
+      {/* Bulk bar — only present when there is a selection to act on. */}
       {count > 0 ? (
-        <div className="sticky top-2 z-30 flex flex-wrap items-center gap-2 rounded-[11px] border border-[#bfdbfe] bg-[#eff6ff] px-4 py-2.5 shadow-[0_1px_3px_rgba(15,23,42,0.06)]">
-          <span className="text-[13px] font-semibold text-[#1e40af]">
-            {count} të zgjedhura
-          </span>
+        <div className="sticky top-11 z-20 flex flex-wrap items-center gap-2 border-b border-line bg-tone-info-bg px-4 py-1.5 md:top-[89px] md:px-6">
+          <span className="text-[12.5px] font-semibold text-tone-info-fg">{count} të zgjedhura</span>
           <button
             type="button"
             onClick={() => setSelected(new Set())}
-            className="text-[12.5px] font-medium text-[#1e40af] underline-offset-2 hover:underline"
+            className="text-[12.5px] font-medium text-tone-info-fg underline-offset-2 hover:underline"
           >
             Pastro zgjedhjen
           </button>
 
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
             {/* Plain GET — the HTML print sheet, one page per document. */}
             <a
-              className={cn(
-                docBtnSecondaryDense,
-                count > PRINT_CAP && "pointer-events-none opacity-50",
-              )}
+              className={cn(BAR_BTN, count > PRINT_CAP && "pointer-events-none opacity-50")}
               href={`/api/dokumentet/print?ids=${encodeURIComponent(selectedIds.join(","))}`}
               target="_blank"
               rel="noreferrer"
@@ -300,10 +246,7 @@ export function DocumentsDashboardClient(props: DocumentsDashboardClientProps) {
                 has no DOCX→PDF converter. */}
             <button
               type="button"
-              className={cn(
-                docBtnSecondaryDense,
-                count > BUNDLE_CAP && "pointer-events-none opacity-50",
-              )}
+              className={cn(BAR_BTN, count > BUNDLE_CAP && "pointer-events-none opacity-50")}
               onClick={async () => {
                 const res = await openBulkPrintPreview(selectedIds);
                 if (!res.ok) toast.error(res.error);
@@ -315,17 +258,9 @@ export function DocumentsDashboardClient(props: DocumentsDashboardClientProps) {
 
             {/* The ZIP endpoint is POST-only, so this is a real form submit —
                 which also gives a native download rather than a blob dance. */}
-            <form
-              method="post"
-              action="/api/dokumentet/contracts/bulk-pdf"
-              className="contents"
-            >
+            <form method="post" action="/api/dokumentet/contracts/bulk-pdf" className="contents">
               <input type="hidden" name="artifactIds" value={selectedIds.join(",")} />
-              <button
-                type="submit"
-                className={docBtnPrimaryDense}
-                disabled={count > BUNDLE_CAP}
-              >
+              <button type="submit" className={BAR_BTN_PRIMARY} disabled={count > BUNDLE_CAP}>
                 <Download className="h-3.5 w-3.5" aria-hidden />
                 Shkarko ZIP
               </button>
@@ -333,7 +268,7 @@ export function DocumentsDashboardClient(props: DocumentsDashboardClientProps) {
           </div>
 
           {count > PRINT_CAP ? (
-            <p className="w-full text-[12px] text-[#1e40af]">
+            <p className="w-full text-[12px] text-tone-info-fg">
               Printimi mbulon deri në {PRINT_CAP} dokumente dhe shkarkimi deri në {BUNDLE_CAP}.
               Ngushtoni zgjedhjen për të vazhduar.
             </p>
@@ -341,16 +276,13 @@ export function DocumentsDashboardClient(props: DocumentsDashboardClientProps) {
         </div>
       ) : null}
 
-      {/* Register — mobile cards */}
-      <div className="space-y-3 md:hidden">
+      {/* Register — mobile list */}
+      <div className="bg-white md:hidden">
         {artifacts.length > 0 ? (
-          <div className="flex items-center justify-end">
+          <div className="flex items-center justify-end border-b border-line-soft px-4 py-1.5">
             <button
               type="button"
-              className={cn(
-                docBtnSecondaryDense,
-                mobileSelectMode && "border-brand-blue text-brand-blue",
-              )}
+              className={cn(BAR_BTN, mobileSelectMode && "border-brand-blue text-brand-blue")}
               onClick={() => {
                 setMobileSelectMode((v) => !v);
                 if (mobileSelectMode) setSelected(new Set());
@@ -362,280 +294,262 @@ export function DocumentsDashboardClient(props: DocumentsDashboardClientProps) {
         ) : null}
 
         {props.rows.length === 0 ? (
-          <EmptyRegister filtersActive={props.filtersActive} canCompose={props.canCompose} />
+          <div className="px-4 py-10">
+            <EmptyRegister filtersActive={props.filtersActive} canCompose={props.canCompose} />
+          </div>
         ) : (
-          props.rows.map((row) => {
-            if (row.rowType === "warning") {
-              return <WarningCardMobile key={`w-${row.id}`} row={row} />;
-            }
-            const a = row;
-            const isSelected = selected.has(a.id);
-            return (
-              <div
-                key={a.id}
-                role={mobileSelectMode ? "button" : undefined}
-                tabIndex={mobileSelectMode ? 0 : undefined}
-                onClick={mobileSelectMode ? () => toggle(a.id) : undefined}
-                onKeyDown={
-                  mobileSelectMode
-                    ? (e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          toggle(a.id);
+          <ul className="m-0 list-none divide-y divide-line-soft p-0">
+            {props.rows.map((row) => {
+              if (row.rowType === "warning") {
+                return <WarningItemMobile key={`w-${row.id}`} row={row} />;
+              }
+              const a = row;
+              const isSelected = selected.has(a.id);
+              return (
+                <li
+                  key={a.id}
+                  role={mobileSelectMode ? "button" : undefined}
+                  tabIndex={mobileSelectMode ? 0 : undefined}
+                  onClick={mobileSelectMode ? () => toggle(a.id) : undefined}
+                  onKeyDown={
+                    mobileSelectMode
+                      ? (e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            toggle(a.id);
+                          }
                         }
-                      }
-                    : undefined
-                }
-                className={cn(
-                  docCard,
-                  "p-4",
-                  mobileSelectMode && "cursor-pointer",
-                  isSelected && "border-brand-blue bg-[#f5f8ff]",
-                )}
-              >
-                <div className="flex items-start gap-2.5">
-                  {mobileSelectMode ? (
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 h-4 w-4 shrink-0 accent-[#2563EB]"
-                      checked={isSelected}
-                      onChange={() => toggle(a.id)}
-                      onClick={(e) => e.stopPropagation()}
-                      aria-label={`Zgjidh ${a.title}`}
-                    />
-                  ) : (
-                    <FileFormatIcon hasPdf={a.hasPdf} />
+                      : undefined
+                  }
+                  className={cn(
+                    "px-4 py-2.5",
+                    mobileSelectMode && "cursor-pointer",
+                    isSelected && "bg-tone-info-bg",
                   )}
-                  <div className="min-w-0 flex-1">
+                >
+                  <div className="flex items-start gap-2">
                     {mobileSelectMode ? (
-                      <p className="truncate text-[13.5px] font-semibold text-ink-900">{a.title}</p>
+                      <input
+                        type="checkbox"
+                        className={cn(CHECKBOX, "mt-0.5 shrink-0")}
+                        checked={isSelected}
+                        onChange={() => toggle(a.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        aria-label={`Zgjidh ${a.title}`}
+                      />
                     ) : (
-                      <Link
-                        href={`/dokumentet/${a.id}`}
-                        className="block truncate text-[13.5px] font-semibold text-ink-900"
-                      >
-                        {a.title}
-                      </Link>
+                      <span className="mt-0.5">
+                        <FileFormatIcon hasPdf={a.hasPdf} />
+                      </span>
                     )}
-                    <p className="mt-0.5 truncate text-[12px] text-ink-400">{a.displayFilename}</p>
+                    <div className="min-w-0 flex-1">
+                      {mobileSelectMode ? (
+                        <p className="truncate text-[13px] font-medium text-ink-900">{a.title}</p>
+                      ) : (
+                        <Link
+                          href={`/dokumentet/${a.id}`}
+                          className="block truncate text-[13px] font-medium text-ink-900"
+                        >
+                          {a.title}
+                        </Link>
+                      )}
+                      <p className="truncate text-[12px] text-ink-500">
+                        {[a.employeeLabel, a.createdAtLabel].filter(Boolean).join(" · ")}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                        <CategoryChip category={a.documentCategory} />
+                        <KindChip kind={a.kind} />
+                        {a.generationStatus === "FAILED" ? (
+                          <DocChip tone="destructive" className="text-[12px]">
+                            Dështoi
+                          </DocChip>
+                        ) : null}
+                        {a.isArchived ? (
+                          <DocChip tone="locked" className="text-[12px]">
+                            Arkiv
+                          </DocChip>
+                        ) : null}
+                      </div>
+                    </div>
+                    {mobileSelectMode ? null : (
+                      <div className="flex shrink-0 items-center">
+                        <ArtifactActions row={a} onPreview={() => setPreviewId(a.id)} />
+                      </div>
+                    )}
                   </div>
-                  <CategoryChip category={a.documentCategory} />
-                </div>
-                <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                  <KindChip kind={a.kind} />
-                  {a.generationStatus === "FAILED" ? (
-                    <DocChip tone="destructive">Dështoi</DocChip>
-                  ) : null}
-                  {a.isArchived ? <DocChip tone="locked">Arkiv</DocChip> : null}
-                  {a.employeeLabel ? (
-                    <span className="text-[12px] text-ink-500">{a.employeeLabel}</span>
-                  ) : null}
-                </div>
-                <div className="mt-3 flex items-center justify-between gap-2 border-t border-line-soft pt-3">
-                  <div className="min-w-0">
-                    <span className="block text-[11.5px] tabular-nums text-ink-500">
-                      {a.createdAtLabel}
-                    </span>
-                    {a.authorLabel ? (
-                      <span className="block text-[11px] text-ink-400">{a.authorLabel}</span>
-                    ) : null}
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      className={docBtnSecondaryDense}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setPreviewId(a.id);
-                      }}
-                      aria-label={`Shiko ${a.title}`}
-                      title="Shiko"
-                    >
-                      <Eye className="h-3.5 w-3.5" aria-hidden />
-                    </button>
-                    <a
-                      className={docBtnSecondaryDense}
-                      href={`/api/dokumentet/artifacts/${a.id}/${a.hasPdf ? "pdf" : "docx"}`}
-                      onClick={(e) => e.stopPropagation()}
-                      aria-label="Shkarko"
-                      title="Shkarko"
-                    >
-                      <Download className="h-3.5 w-3.5" aria-hidden />
-                    </a>
-                  </div>
-                </div>
-              </div>
-            );
-          })
+                </li>
+              );
+            })}
+          </ul>
         )}
       </div>
 
       {/* Register — desktop table */}
-      <div className={cn(docCard, "hidden overflow-hidden md:block")}>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-soft px-4 py-3">
-          <h2 className="text-[13.5px] font-bold text-ink-900">Regjistri i dokumenteve</h2>
-          <p className="text-[12px] text-ink-400">
-            {props.counts.total} gjithsej · {props.counts.final} finale ·{" "}
-            {props.counts.preview} parapamje · {props.counts.archived} në arkiv
-          </p>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] border-collapse text-left">
-            <thead>
-              <tr className="border-b border-line-soft bg-fill-faint">
-                <th className={cn(docTableHead, "w-10")}>
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 accent-[#2563EB]"
-                    checked={allOnPageSelected}
-                    onChange={toggleAllOnPage}
-                    aria-label="Zgjidh të gjitha në këtë faqe"
-                    disabled={ids.length === 0}
-                  />
-                </th>
-                <th className={docTableHead}>Dokumenti</th>
-                <th className={docTableHead}>Punonjësi</th>
-                <th className={docTableHead}>Gjeneruar</th>
-                <th className={cn(docTableHead, "text-right")}>Veprime</th>
+      <div className="hidden bg-white md:block">
+        <table className="w-full border-separate border-spacing-0 text-left">
+          <thead>
+            <tr>
+              <th className={cn(TH, "w-10")}>
+                <input
+                  type="checkbox"
+                  className={CHECKBOX}
+                  checked={allOnPageSelected}
+                  onChange={toggleAllOnPage}
+                  aria-label="Zgjidh të gjitha në këtë faqe"
+                  disabled={ids.length === 0}
+                />
+              </th>
+              <th className={TH}>Dokumenti</th>
+              <th className={TH}>Lloji</th>
+              <th className={TH}>Statusi</th>
+              <th className={TH}>Punonjësi</th>
+              <th className={TH}>Gjeneruar</th>
+              <th className={cn(TH, "hidden xl:table-cell")}>Nga</th>
+              <th className={cn(TH, "w-[72px]")}>
+                <span className="sr-only">Veprime</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {props.rows.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="border-b border-line-soft px-6 py-12">
+                  <EmptyRegister filtersActive={props.filtersActive} canCompose={props.canCompose} />
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {props.rows.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-4 py-10">
-                    <EmptyRegister filtersActive={props.filtersActive} canCompose={props.canCompose} bare />
-                  </td>
-                </tr>
-              ) : (
-                props.rows.map((row) => {
-                  if (row.rowType === "warning") {
-                    return <WarningRowDesktop key={`w-${row.id}`} row={row} />;
-                  }
-                  const a = row;
-                  const templateDiffersFromTitle = a.templateName.trim() !== a.title.trim();
-                  return (
-                    <tr
-                      key={a.id}
-                      className={cn(
-                        "border-b border-fill transition-colors last:border-0 hover:bg-fill-faint",
-                        selected.has(a.id) && "bg-[#f5f8ff]",
-                      )}
-                    >
-                      <td className={docTableCell}>
-                        <input
-                          type="checkbox"
-                          className="h-4 w-4 accent-[#2563EB]"
-                          checked={selected.has(a.id)}
-                          onChange={() => toggle(a.id)}
-                          aria-label={`Zgjidh ${a.title}`}
-                        />
-                      </td>
-                      <td className={docTableCell}>
-                        <div className="flex items-start gap-2.5">
-                          <FileFormatIcon hasPdf={a.hasPdf} />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <Link
-                                href={`/dokumentet/${a.id}`}
-                                className="text-[13.5px] font-semibold text-ink-900 hover:text-brand-blue"
-                              >
-                                {a.title}
-                              </Link>
-                              <CategoryChip category={a.documentCategory} />
-                              <KindChip kind={a.kind} />
-                              {a.generationStatus === "FAILED" ? (
-                                <DocChip tone="destructive">Dështoi</DocChip>
-                              ) : null}
-                              {a.isArchived ? <DocChip tone="locked">Arkiv</DocChip> : null}
-                            </div>
-                            <span className="block truncate text-[12px] text-ink-400">
-                              {a.displayFilename}
-                            </span>
-                            {templateDiffersFromTitle ? (
-                              <span className="block truncate text-[11px] text-ink-300">
-                                Shablloni: {a.templateName}
-                              </span>
-                            ) : null}
-                          </div>
-                        </div>
-                      </td>
-                      <td className={cn(docTableCell, "text-[13px] text-ink-700")}>
-                        {a.employeeLabel ?? "—"}
-                      </td>
-                      <td className={cn(docTableCell, "whitespace-nowrap")}>
-                        <span className="block text-[12.5px] tabular-nums text-ink-500">
-                          {a.createdAtLabel}
+            ) : (
+              props.rows.map((row) => {
+                if (row.rowType === "warning") {
+                  return <WarningRowDesktop key={`w-${row.id}`} row={row} />;
+                }
+                const a = row;
+                const templateDiffersFromTitle = a.templateName.trim() !== a.title.trim();
+                const isSelected = selected.has(a.id);
+                return (
+                  <tr
+                    key={a.id}
+                    className={cn(
+                      "group transition-colors",
+                      isSelected ? "bg-tone-info-bg" : "hover:bg-fill-faint",
+                    )}
+                  >
+                    <td className={TD}>
+                      <input
+                        type="checkbox"
+                        className={CHECKBOX}
+                        checked={isSelected}
+                        onChange={() => toggle(a.id)}
+                        aria-label={`Zgjidh ${a.title}`}
+                      />
+                    </td>
+                    <td className={cn(TD, "max-w-0 w-[40%]")}>
+                      <div className="flex min-w-0 items-center gap-2">
+                        <FileFormatIcon hasPdf={a.hasPdf} />
+                        <Link
+                          href={`/dokumentet/${a.id}`}
+                          className="shrink-0 font-medium text-ink-900 hover:text-brand-blue"
+                          title={templateDiffersFromTitle ? `Shablloni: ${a.templateName}` : undefined}
+                        >
+                          {a.title}
+                        </Link>
+                        <span className="min-w-0 truncate text-[12px] text-ink-400">
+                          {a.displayFilename}
                         </span>
-                        {a.authorLabel ? (
-                          <span className="mt-0.5 block text-[11.5px] text-ink-400">
-                            {a.authorLabel}
-                          </span>
+                      </div>
+                    </td>
+                    <td className={TD}>
+                      <CategoryChip category={a.documentCategory} />
+                    </td>
+                    <td className={TD}>
+                      <div className="flex items-center gap-3">
+                        {a.generationStatus === "FAILED" ? (
+                          <DocChip tone="destructive" className="text-[12px]">
+                            Dështoi
+                          </DocChip>
+                        ) : (
+                          <KindChip kind={a.kind} />
+                        )}
+                        {a.isArchived ? (
+                          <DocChip tone="locked" className="text-[12px]">
+                            Arkiv
+                          </DocChip>
                         ) : null}
-                      </td>
-                      <td className={cn(docTableCell, "text-right")}>
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            className={docBtnSecondaryDense}
-                            onClick={() => setPreviewId(a.id)}
-                            aria-label={`Shiko ${a.title}`}
-                            title="Shiko"
-                          >
-                            <Eye className="h-3.5 w-3.5" aria-hidden />
-                          </button>
-                          <a
-                            className={docBtnSecondaryDense}
-                            href={`/api/dokumentet/artifacts/${a.id}/${a.hasPdf ? "pdf" : "docx"}`}
-                            aria-label={`Shkarko ${a.hasPdf ? "PDF" : "DOCX"}`}
-                            title="Shkarko"
-                          >
-                            <Download className="h-3.5 w-3.5" aria-hidden />
-                          </a>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {props.page.pageCount > 1 ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft px-4 py-3">
-            <p className="text-[12px] text-ink-400">
-              Faqja {props.page.page} nga {props.page.pageCount} · {props.page.total} dokumente
-            </p>
-            <div className="flex items-center gap-2">
-              <Link
-                href={pageHref(Math.max(1, props.page.page - 1))}
-                aria-disabled={props.page.page <= 1}
-                className={cn(
-                  docBtnSecondaryDense,
-                  props.page.page <= 1 && "pointer-events-none opacity-50",
-                )}
-              >
-                E mëparshmja
-              </Link>
-              <Link
-                href={pageHref(Math.min(props.page.pageCount, props.page.page + 1))}
-                aria-disabled={props.page.page >= props.page.pageCount}
-                className={cn(
-                  docBtnSecondaryDense,
-                  props.page.page >= props.page.pageCount && "pointer-events-none opacity-50",
-                )}
-              >
-                Tjetra
-              </Link>
-            </div>
-          </div>
-        ) : null}
+                      </div>
+                    </td>
+                    <td className={cn(TD, "text-ink-700")}>{a.employeeLabel ?? "—"}</td>
+                    <td className={cn(TD, "tabular-nums text-ink-500")}>{a.createdAtLabel}</td>
+                    <td className={cn(TD, "hidden max-w-[180px] truncate text-ink-500 xl:table-cell")}>
+                      {a.authorLabel ?? "—"}
+                    </td>
+                    <td className={cn(TD, "text-right")}>
+                      <ArtifactActions row={a} onPreview={() => setPreviewId(a.id)} />
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
       </div>
 
-      <DocumentPreviewSheet
-        artifact={previewArtifact}
-        onOpenChange={(o) => !o && closePreview()}
-      />
+      {props.page.pageCount > 1 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-white px-4 py-2 md:px-6">
+          <p className="text-[12px] tabular-nums text-ink-500">
+            Faqja {props.page.page} nga {props.page.pageCount} · {props.page.total} dokumente
+          </p>
+          <div className="flex items-center gap-1.5">
+            <Link
+              href={pageHref(Math.max(1, props.page.page - 1))}
+              aria-disabled={props.page.page <= 1}
+              className={cn(BAR_BTN, props.page.page <= 1 && "pointer-events-none opacity-50")}
+            >
+              E mëparshmja
+            </Link>
+            <Link
+              href={pageHref(Math.min(props.page.pageCount, props.page.page + 1))}
+              aria-disabled={props.page.page >= props.page.pageCount}
+              className={cn(
+                BAR_BTN,
+                props.page.page >= props.page.pageCount && "pointer-events-none opacity-50",
+              )}
+            >
+              Tjetra
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="h-6" aria-hidden />
+
+      <DocumentPreviewSheet artifact={previewArtifact} onOpenChange={(o) => !o && closePreview()} />
+    </div>
+  );
+}
+
+function ArtifactActions({ row, onPreview }: { row: ArtifactRow; onPreview: () => void }) {
+  return (
+    <div className="inline-flex items-center gap-0.5">
+      <button
+        type="button"
+        className={cn(ICON_BTN, "w-6 px-0")}
+        onClick={(e) => {
+          e.stopPropagation();
+          onPreview();
+        }}
+        aria-label={`Shiko ${row.title}`}
+        title="Shiko"
+      >
+        <Eye className="h-3.5 w-3.5" aria-hidden />
+      </button>
+      <a
+        className={cn(ICON_BTN, "w-6 px-0")}
+        href={`/api/dokumentet/artifacts/${row.id}/${row.hasPdf ? "pdf" : "docx"}`}
+        onClick={(e) => e.stopPropagation()}
+        aria-label={`Shkarko ${row.hasPdf ? "PDF" : "DOCX"}`}
+        title="Shkarko"
+      >
+        <Download className="h-3.5 w-3.5" aria-hidden />
+      </a>
     </div>
   );
 }
@@ -650,9 +564,9 @@ function warningDocxHref(row: WarningRow): string {
 
 function WarningActions({ row }: { row: WarningRow }) {
   return (
-    <>
+    <div className="inline-flex items-center gap-0.5">
       <a
-        className={docBtnSecondaryDense}
+        className={cn(ICON_BTN, "w-6 px-0")}
         href={warningPrintHref(row)}
         target="_blank"
         rel="noreferrer"
@@ -662,80 +576,68 @@ function WarningActions({ row }: { row: WarningRow }) {
         <Eye className="h-3.5 w-3.5" aria-hidden />
       </a>
       <a
-        className={docBtnSecondaryDense}
+        className={cn(ICON_BTN, "w-6 px-0")}
         href={warningDocxHref(row)}
         aria-label="Shkarko DOCX"
         title="Shkarko"
       >
         <Download className="h-3.5 w-3.5" aria-hidden />
       </a>
-    </>
+    </div>
   );
 }
 
 function WarningRowDesktop({ row }: { row: WarningRow }) {
   return (
-    <tr className="border-b border-fill transition-colors last:border-0 hover:bg-fill-faint">
+    <tr className="transition-colors hover:bg-fill-faint">
       {/* No checkbox: bulk print/ZIP act on stored artifacts only. */}
-      <td className={docTableCell} />
-      <td className={docTableCell}>
-        <div className="flex items-start gap-2.5">
-          <AlertTriangle className="h-4 w-4 shrink-0 text-tone-warning-fg" aria-hidden />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Link
-                href={`/punonjesit/${row.employeeId}`}
-                className="text-[13.5px] font-semibold text-ink-900 hover:text-brand-blue"
-              >
-                {row.title}
-              </Link>
-              <CategoryChip category="WARNING" />
-            </div>
-            <span className="block truncate text-[12px] text-ink-400">{row.summary}</span>
-          </div>
+      <td className={TD} />
+      <td className={cn(TD, "max-w-0 w-[40%]")}>
+        <div className="flex min-w-0 items-center gap-2">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-tone-warning-fg" aria-hidden />
+          <Link
+            href={`/punonjesit/${row.employeeId}`}
+            className="shrink-0 font-medium text-ink-900 hover:text-brand-blue"
+          >
+            {row.title}
+          </Link>
+          <span className="min-w-0 truncate text-[12px] text-ink-400">{row.summary}</span>
         </div>
       </td>
-      <td className={cn(docTableCell, "text-[13px] text-ink-700")}>{row.employeeLabel ?? "—"}</td>
-      <td className={cn(docTableCell, "whitespace-nowrap")}>
-        <span className="block text-[12.5px] tabular-nums text-ink-500">{row.createdAtLabel}</span>
+      <td className={TD}>
+        <CategoryChip category="WARNING" />
       </td>
-      <td className={cn(docTableCell, "text-right")}>
-        <div className="flex items-center justify-end gap-1.5">
-          <WarningActions row={row} />
-        </div>
+      <td className={cn(TD, "text-[12px] text-ink-400")}>Lëshuar</td>
+      <td className={cn(TD, "text-ink-700")}>{row.employeeLabel ?? "—"}</td>
+      <td className={cn(TD, "tabular-nums text-ink-500")}>{row.createdAtLabel}</td>
+      <td className={cn(TD, "hidden text-ink-500 xl:table-cell")}>—</td>
+      <td className={cn(TD, "text-right")}>
+        <WarningActions row={row} />
       </td>
     </tr>
   );
 }
 
-function WarningCardMobile({ row }: { row: WarningRow }) {
+function WarningItemMobile({ row }: { row: WarningRow }) {
   return (
-    <div className={cn(docCard, "p-4")}>
-      <div className="flex items-start gap-2.5">
-        <AlertTriangle className="h-4 w-4 shrink-0 text-tone-warning-fg" aria-hidden />
+    <li className="px-4 py-2.5">
+      <div className="flex items-start gap-2">
+        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-tone-warning-fg" aria-hidden />
         <div className="min-w-0 flex-1">
           <Link
             href={`/punonjesit/${row.employeeId}`}
-            className="block truncate text-[13.5px] font-semibold text-ink-900"
+            className="block truncate text-[13px] font-medium text-ink-900"
           >
             {row.title}
           </Link>
-          <p className="mt-0.5 truncate text-[12px] text-ink-400">{row.summary}</p>
+          <p className="truncate text-[12px] text-ink-500">
+            {[row.employeeLabel, row.createdAtLabel].filter(Boolean).join(" · ")}
+          </p>
+          <p className="truncate text-[12px] text-ink-400">{row.summary}</p>
         </div>
-        <CategoryChip category="WARNING" />
+        <WarningActions row={row} />
       </div>
-      {row.employeeLabel ? (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          <span className="text-[12px] text-ink-500">{row.employeeLabel}</span>
-        </div>
-      ) : null}
-      <div className="mt-3 flex items-center justify-between gap-2 border-t border-line-soft pt-3">
-        <span className="block text-[11.5px] tabular-nums text-ink-500">{row.createdAtLabel}</span>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <WarningActions row={row} />
-        </div>
-      </div>
-    </div>
+    </li>
   );
 }
 
@@ -747,33 +649,28 @@ function WarningCardMobile({ row }: { row: WarningRow }) {
 function EmptyRegister({
   filtersActive,
   canCompose,
-  bare,
 }: {
   filtersActive: boolean;
   canCompose?: boolean;
-  bare?: boolean;
 }) {
-  const body = (
+  return (
     <div className="text-center">
-      <FileText className="mx-auto h-6 w-6 text-ink-300" aria-hidden />
-      <p className="mt-3 text-[13.5px] font-semibold text-ink-900">
+      <FileText className="mx-auto h-5 w-5 text-ink-300" aria-hidden />
+      <p className="mt-2 text-[13px] font-semibold text-ink-900">
         {filtersActive ? "Nuk ka dokumente për filtrat aktualë." : "Ende asnjë dokument."}
       </p>
-      <p className="mx-auto mt-1.5 max-w-md text-[13px] text-ink-500">
+      <p className="mx-auto mt-1 max-w-md text-[12.5px] text-ink-500">
         {filtersActive
           ? "Ndryshoni kriteret ose pastroni filtrat."
           : canCompose
-            ? "Çdo dokument që lëshoni te «Dokument i ri» më lart ruhet këtu."
+            ? "Çdo dokument që lëshoni me «Krijo dokument» ruhet këtu."
             : "Dokumentet e lëshuara nga kompania shfaqen këtu."}
       </p>
       {filtersActive || !canCompose ? null : (
-        <a href="#dokument-i-ri" className={cn(docBtnPrimaryDense, "mt-4")}>
+        <a href="#dokument-i-ri" className={cn(docBtnPrimaryDense, "mt-3")}>
           Lësho dokumentin e parë
         </a>
       )}
     </div>
   );
-
-  if (bare) return body;
-  return <div className={cn(docCard, "p-6")}>{body}</div>;
 }

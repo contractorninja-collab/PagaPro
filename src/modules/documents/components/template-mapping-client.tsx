@@ -104,24 +104,34 @@ export function TemplateMappingClient(props: {
         backLabel="Shablloni"
         title="Mapimi i fushave"
         description={`${props.templateName} — v${props.versionNumber} (${props.detectionMode ?? "—"})`}
+        actions={
+          <button
+            type="button"
+            className={docBtnPrimary}
+            disabled={pending || !canWriteDocuments}
+            onClick={save}
+          >
+            {pending ? "Duke ruajtur…" : "Ruaj mapimin"}
+          </button>
+        }
       />
-      <div className="space-y-5">
+      <div className="max-w-5xl space-y-4 pb-8">
       {blankFields.length > 0 ? (
         <section className={docCard}>
-          <div className="border-b border-line-soft px-4 py-3">
-            <h2 className="text-[13.5px] font-bold text-ink-900">
+          <div className="border-b border-line px-4 py-2.5">
+            <h2 className="text-[13px] font-semibold text-ink-900">
               Fushat bosh ({blankFields.length})
             </h2>
             <p className="mt-0.5 text-[12px] text-ink-400">
               Çdo vijë (_) mapohet me një çelës të dhënash nga regjistri — pa hamendësime automatike.
             </p>
           </div>
-          <div className="space-y-4 p-4">
+          <div className="divide-y divide-line-soft">
             {props.detectedBlanks.map((detected, i) => (
-              <div key={detected.index} className="space-y-3 rounded-[10px] border border-line-soft p-4">
+              <div key={detected.index} className="space-y-2.5 px-4 py-3">
                 <div>
-                  <p className="text-[13px] font-bold text-ink-900">Fusha {detected.index}</p>
-                  <p className="mt-1 rounded-md bg-fill-faint px-2.5 py-1.5 text-[12px] italic text-ink-500">
+                  <p className="text-[13px] font-semibold text-ink-900">Fusha {detected.index}</p>
+                  <p className="mt-1 rounded-btn bg-fill-faint px-2 py-1 text-[12px] italic text-ink-500">
                     {detected.paragraphPreview}
                   </p>
                 </div>
@@ -183,7 +193,7 @@ export function TemplateMappingClient(props: {
                   <label className="flex items-center gap-2 self-end pb-2 text-[13px] font-medium text-ink-700">
                     <input
                       type="checkbox"
-                      className="h-4 w-4 accent-[#2563EB]"
+                      className="h-3.5 w-3.5 accent-brand-blue"
                       checked={blankFields[i]?.required !== false}
                       onChange={(e) =>
                         setBlankFields((prev) =>
@@ -204,24 +214,24 @@ export function TemplateMappingClient(props: {
 
       {placeholders.length > 0 ? (
         <section className={docCard}>
-          <div className="border-b border-line-soft px-4 py-3">
-            <h2 className="text-[13.5px] font-bold text-ink-900">
+          <div className="border-b border-line px-4 py-2.5">
+            <h2 className="text-[13px] font-semibold text-ink-900">
               Placeholder {"{{tags}}"} ({placeholders.length})
             </h2>
           </div>
-          <div className="space-y-2.5 p-4">
+          <div className="divide-y divide-line-soft">
             {placeholders.map((ph, i) => (
               <div
                 key={ph.key}
-                className="flex flex-wrap items-center gap-3 rounded-[10px] border border-line-soft px-3 py-2.5 transition-colors hover:bg-fill-faint"
+                className="flex min-h-[36px] flex-wrap items-center gap-3 px-4 py-1.5 transition-colors hover:bg-fill-faint"
               >
-                <code className="rounded-md bg-[#eff6ff] px-2 py-0.5 font-mono text-[12px] font-semibold text-brand-blue">
+                <code className="rounded-[4px] bg-tone-info-bg px-1.5 py-0.5 font-mono text-[11.5px] font-medium text-brand-blue">
                   {`{{${ph.key}}}`}
                 </code>
                 <label className="ml-auto flex items-center gap-2 text-[13px] font-medium text-ink-700">
                   <input
                     type="checkbox"
-                    className="h-4 w-4 accent-[#2563EB]"
+                    className="h-3.5 w-3.5 accent-brand-blue"
                     checked={ph.required !== false}
                     onChange={(e) =>
                       setPlaceholders((prev) =>
