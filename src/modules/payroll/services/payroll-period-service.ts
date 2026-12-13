@@ -1850,3 +1850,23 @@ export async function getPayrollDetailDto(
 }
 
 export type PayrollDetailDto = NonNullable<Awaited<ReturnType<typeof getPayrollDetailDto>>>;
+
+/**
+ * The payroll "Muaji aktual" opens: this calendar month's period if it exists,
+ * otherwise the newest one still being worked on, otherwise none.
+ */
+export async function findCurrentPayrollId(companyId: string, now = new Date()): Promise<string | null> {
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth() + 1;
+  const thisMonth = await prisma.payroll.findFirst({
+    where: { companyId, year, month },
+    select: { id: true },
+  });
+  if (thisMonth) return thisMonth.id;
+  const open = await prisma.payroll.findFirst({
+    where: { companyId, status: { in: ["DRAFT", "REVIEWED", "APPROVED"] } },
+    orderBy: [{ year: "desc" }, { month: "desc" }],
+    select: { id: true },
+  });
+  return open?.id ?? null;
+}

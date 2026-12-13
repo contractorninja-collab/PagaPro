@@ -82,7 +82,33 @@ export const SIDEBAR_MODULES: SidebarModule[] = [
     icon: AlarmClock,
     requiresTimeClock: true,
   },
-  { href: "/pagat", label: "Pagat", icon: Landmark },
+  {
+    href: "/pagat",
+    label: "Pagat",
+    icon: Landmark,
+    children: [
+      {
+        href: "/pagat/aktual",
+        label: "Muaji aktual",
+        description: "Hap pagën e muajit në punë",
+      },
+      {
+        href: "/pagat",
+        label: "Të gjitha periudhat",
+        description: "Historiku i muajve",
+      },
+      {
+        href: "/pagat/kontraktor",
+        label: "Kontraktorët",
+        description: "Pagesat me orë, pa TAP e pension",
+      },
+      {
+        href: "/pagat/atk",
+        label: "Deklarimet ATK",
+        description: "Afatet dhe skedarët për çdo muaj",
+      },
+    ],
+  },
   {
     href: "/dokumentet",
     label: "Dokumentet",
