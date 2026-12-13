@@ -32,9 +32,9 @@ interface FeedItem {
 }
 
 const TONE_STYLES: Record<PayrollTimelineTone, { dot: string; icon: typeof Circle }> = {
-  status: { dot: "border-[#86efac] bg-[#dcfce7] text-[#166534]", icon: CheckCircle2 },
-  document: { dot: "border-[#bfdbfe] bg-[#dbeafe] text-[#1e40af]", icon: FileText },
-  atk: { dot: "border-[#fde68a] bg-[#fef3c7] text-[#92400e]", icon: Sheet },
+  status: { dot: "border-tone-success-border bg-tone-success-bg text-tone-success-fg", icon: CheckCircle2 },
+  document: { dot: "border-line-strong bg-[#dbeafe] text-brand-blue", icon: FileText },
+  atk: { dot: "border-tone-warning-border bg-tone-warning-bg text-tone-warning-fg", icon: Sheet },
   neutral: { dot: "border-line bg-fill text-ink-500", icon: Circle },
 };
 
@@ -106,17 +106,17 @@ export function PayrollHistoryTab(props: {
     <section className={CARD}>
       <div className={cn(CARD_TITLE, "flex flex-wrap items-center justify-between gap-3")}>
         <span>Historia</span>
-        <div className="flex gap-1">
+        <div className="inline-flex h-7 items-center rounded-btn bg-fill p-0.5">
           {chips.map((c) => (
             <button
               key={c.key}
               type="button"
               onClick={() => setFilter(c.key)}
               className={cn(
-                "rounded-full px-3 py-1 text-[11.5px] font-semibold transition-colors",
+                "h-6 rounded-[5px] px-2.5 text-[12px] transition-colors",
                 filter === c.key
-                  ? "bg-ink-900 text-white"
-                  : "bg-fill text-ink-500 hover:bg-line",
+                  ? "bg-white font-medium text-ink-900 shadow-[0_1px_2px_rgba(15,23,42,0.08)]"
+                  : "text-ink-500 hover:text-ink-900",
               )}
             >
               {c.label} {c.count}

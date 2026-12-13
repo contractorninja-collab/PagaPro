@@ -33,10 +33,30 @@ export interface EmployeeListRowDto {
   employmentType: EmploymentType;
   /** Null when redacted for the viewer. */
   baseSalaryMonthly: string | null;
+  /** Null when redacted, or when the pay is not hourly. */
+  hourlyRate: string | null;
+  compensationBasis: "GROSS_MONTHLY" | "HOURLY_GROSS" | string;
   salaryConfidential: boolean;
   salaryPending: boolean;
   hireDate: string;
+  /** A fixed-term contract's last day; null when indefinite. */
+  contractEndDate: string | null;
+  terminationDate: string | null;
 }
+
+/** Hours from Prezenca this month — contractors tab only, when the time clock is on. */
+export type ContractorHoursMap = Record<string, number>;
+
+/** The latest completed termination behind each leaver — Ish-punonjësit tab only. */
+export interface LeaverCaseDto {
+  terminationId: string;
+  type: string;
+  typeLabel: string;
+  terminationDate: string;
+  documentId: string | null;
+  documentTitle: string | null;
+}
+export type LeaverCaseMap = Record<string, LeaverCaseDto>;
 
 export interface EmployeeEmergencyContactDto {
   fullName: string;
@@ -67,6 +87,8 @@ export interface EmployeeDetailDto {
   jobTitleStatus: "ACTIVE" | "ARCHIVED" | null;
   probationMonths: number | null;
   hireDate: string;
+  /** A fixed-term contract's last day; null when indefinite. Changed through the annex flow. */
+  contractEndDate: string | null;
   status: EmploymentStatus;
   employmentType: EmploymentType;
   workArrangement: WorkArrangement;

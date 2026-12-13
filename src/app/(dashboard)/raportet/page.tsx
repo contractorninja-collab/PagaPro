@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AppSubBar } from "@/components/layout/app-sub-bar";
+import { SubNavTabs } from "@/components/layout/sub-nav-tabs";
 import { RaportetChartsClient } from "@/modules/reports/components/raportet-charts-client";
 import { ReportYearSelect } from "@/modules/reports/components/report-year-select";
 import {
@@ -53,27 +54,54 @@ export default async function RaportetPage({
       leavePressure(companyId, year),
     ]);
 
+    // One question per tab; the cost tab exists only for full salary visibility.
+    const sections: { key: "kostoja" | "fuqia" | "pushimet"; label: string }[] = [
+      ...(canSeeCost ? [{ key: "kostoja" as const, label: "Kostoja e pagave" }] : []),
+      { key: "fuqia", label: "Fuqia punëtore" },
+      { key: "pushimet", label: "Pushimet" },
+    ];
+    const requestedSection = first(sp, "seksioni");
+    const section = sections.find((s) => s.key === requestedSection)?.key ?? sections[0]?.key ?? "fuqia";
+
     return (
       <>
         <AppSubBar
-          eyebrow="Analitika"
           title="Raportet"
-          description="Kostoja e pagave, forma e fuqisë punëtore dhe presioni i pushimeve — të gjitha për vitin e zgjedhur."
-          actions={<ReportYearSelect year={year} years={years} />}
+          flush
+          description={`Kostoja e pagave, fuqia punëtore dhe pushimet për vitin ${year}.`}
+          actions={<ReportYearSelect year={year} years={years} section={section} />}
+          tabs={
+            <SubNavTabs
+              label="Seksionet e raporteve"
+              tabs={sections.map((s) => ({
+                key: s.key,
+                label: s.label,
+                href: `/raportet?year=${year}&seksioni=${s.key}`,
+                active: s.key === section,
+              }))}
+            />
+          }
         />
-        <RaportetChartsClient year={year} cost={cost} workforce={workforce} leave={leave} showCost={canSeeCost} />
+        <RaportetChartsClient
+          year={year}
+          section={section}
+          cost={cost}
+          workforce={workforce}
+          leave={leave}
+          showCost={canSeeCost}
+        />
       </>
     );
   } catch (err) {
     console.error("[pagapro] RaportetPage: query failed", err);
     return (
       <>
-        <AppSubBar eyebrow="Analitika" title="Raportet" />
-        <div className="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-5 py-6">
-          <p className="text-sm font-semibold text-[#7f1d1d]">
+        <AppSubBar title="Raportet" />
+        <div className="rounded-lg border border-tone-danger-border bg-tone-danger-bg px-4 py-3">
+          <p className="text-[13px] font-semibold text-tone-danger-fg">
             Të dhënat e raporteve nuk mund të lexohen për momentin.
           </p>
-          <p className="mt-1 text-[13px] text-[#991b1b]">
+          <p className="mt-0.5 text-[12.5px] text-tone-danger-fg">
             Rifreskoni faqen. Nëse problemi vazhdon, njoftoni mbështetjen.
           </p>
         </div>

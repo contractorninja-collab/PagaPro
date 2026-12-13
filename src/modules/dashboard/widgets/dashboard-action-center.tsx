@@ -41,27 +41,11 @@ export interface AtkDeadlineItem {
 
 type QueueTone = "critical" | "warning" | "info" | "neutral";
 
-const TONE_STYLES: Record<QueueTone, { rail: string; tile: string; chip: string }> = {
-  critical: {
-    rail: "border-l-[#dc2626]",
-    tile: "bg-[#fef2f2] text-[#dc2626]",
-    chip: "bg-[#fef2f2] text-[#dc2626]",
-  },
-  warning: {
-    rail: "border-l-[#d97706]",
-    tile: "bg-[#fffbeb] text-[#d97706]",
-    chip: "bg-[#fffbeb] text-[#b45309]",
-  },
-  info: {
-    rail: "border-l-brand-blue",
-    tile: "bg-[#eff6ff] text-brand-blue",
-    chip: "bg-[#eff6ff] text-brand-blue",
-  },
-  neutral: {
-    rail: "border-l-[#cbd5e1]",
-    tile: "bg-fill text-ink-600",
-    chip: "bg-fill text-ink-500",
-  },
+const TONE_STYLES: Record<QueueTone, { tile: string }> = {
+  critical: { tile: "text-tone-danger-fg" },
+  warning: { tile: "text-tone-warning-fg" },
+  info: { tile: "text-brand-blue" },
+  neutral: { tile: "text-ink-400" },
 };
 
 const TONE_RANK: Record<QueueTone, number> = { critical: 0, warning: 1, info: 2, neutral: 3 };
@@ -81,11 +65,12 @@ const ALERT_ICONS: Record<OperationalAlert["severity"], LucideIcon> = {
   info: Info,
 };
 
-const BTN_PRIMARY = buttonVariants({ size: "default" });
-const BTN_SECONDARY = buttonVariants({ variant: "secondary", size: "default" });
+const BTN_PRIMARY = buttonVariants({ size: "sm" });
+const BTN_SECONDARY = buttonVariants({ variant: "secondary", size: "sm" });
 const BTN_APPROVE =
-  "inline-flex h-9 items-center justify-center whitespace-nowrap rounded-btn border border-[#dcfce7] bg-[#f0fdf4] px-3.5 text-[13px] font-semibold text-tone-success-dot transition-colors hover:bg-[#dcfce7]";
-const BTN_REJECT = buttonVariants({ variant: "destructiveOutline", size: "default" });
+  "inline-flex h-6 items-center justify-center whitespace-nowrap rounded-btn border border-tone-success-border bg-tone-success-bg px-2.5 text-[12px] font-medium text-tone-success-fg transition-colors hover:brightness-95 disabled:opacity-50";
+const BTN_REJECT = buttonVariants({ variant: "destructiveOutline", size: "sm" });
+const LINK_ACTION = "text-[12px] font-medium text-brand-blue hover:underline";
 
 interface QueueItem {
   key: string;
@@ -106,23 +91,15 @@ function QueueRow({ item }: { item: QueueItem }) {
     <li
       id={item.anchorId}
       className={cn(
-        "flex flex-col gap-3 rounded-xl border border-line border-l-[3px] bg-white px-[18px] py-4 shadow-card sm:flex-row sm:items-center sm:gap-[15px]",
-        t.rail,
+        "flex flex-col gap-1.5 px-4 py-2 sm:min-h-[44px] sm:flex-row sm:items-center sm:gap-3",
         item.anchorId ? "scroll-mt-24" : undefined,
       )}
     >
-      <div className="flex min-w-0 flex-1 items-start gap-[15px] sm:items-center">
-        <div
-          className={cn(
-            "flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[10px]",
-            t.tile,
-          )}
-        >
-          <Icon className="h-[18px] w-[18px]" aria-hidden />
-        </div>
+      <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
+        <Icon className={cn("mt-0.5 h-4 w-4 flex-none sm:mt-0", t.tile)} aria-hidden />
         <div className="min-w-0 flex-1">
-          <div className="mb-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span className="text-[14.5px] font-bold leading-snug text-ink-900">{item.title}</span>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="text-[13px] font-medium leading-snug text-ink-900">{item.title}</span>
             {item.chip ? (
               <StatusPill
                 tone={item.chip.tone === "critical" ? "destructive" : item.chip.tone}
@@ -133,13 +110,13 @@ function QueueRow({ item }: { item: QueueItem }) {
             ) : null}
           </div>
           {item.detail ? (
-            <p className="text-[12.5px] leading-relaxed text-ink-500">{item.detail}</p>
+            <p className="truncate text-[12px] text-ink-500">{item.detail}</p>
           ) : null}
         </div>
       </div>
 
       {item.action ? (
-        <div className="flex flex-none flex-wrap items-center gap-2 pl-[53px] sm:pl-0">
+        <div className="flex flex-none flex-wrap items-center gap-1.5 pl-[26px] sm:pl-0">
           {item.action}
         </div>
       ) : null}
@@ -232,10 +209,7 @@ export function DashboardActionCenter(props: {
           <Link href="/dokumentet" className={tone === "critical" ? BTN_PRIMARY : BTN_SECONDARY}>
             Rinovo
           </Link>
-          <Link
-            href={`/punonjesit/${c.employeeId}`}
-            className="text-[13px] font-semibold text-brand-blue hover:underline"
-          >
+          <Link href={`/punonjesit/${c.employeeId}`} className={LINK_ACTION}>
             Hap profilin
           </Link>
         </>
@@ -292,10 +266,7 @@ export function DashboardActionCenter(props: {
       chip: { label: "Afati ATK", tone: props.atkDeadline.severity },
       detail: props.atkDeadline.detail,
       action: (
-        <Link
-          href={props.atkDeadline.href}
-          className="text-[13px] font-semibold text-brand-blue hover:underline"
-        >
+        <Link href={props.atkDeadline.href} className={LINK_ACTION}>
           Shiko →
         </Link>
       ),
@@ -310,14 +281,14 @@ export function DashboardActionCenter(props: {
   const hidden = items.length - visible.length;
 
   return (
-    <section aria-label="Qendra e veprimeve">
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-[17px] font-bold tracking-[-0.01em] text-brand-navy">
+    <section aria-label="Qendra e veprimeve" className="rounded-lg border border-line bg-white">
+      <header className="flex min-h-10 flex-wrap items-center justify-between gap-x-4 gap-y-0.5 border-b border-line px-4 py-1.5">
+        <h2 className="text-[13px] font-semibold text-ink-900">
           Qendra e veprimeve
+          <span className="ml-1.5 font-normal text-ink-500 tabular-nums">{items.length}</span>
         </h2>
-        <p className="text-[12.5px] text-ink-500">
-          Renditur sipas urgjencës ·{" "}
-          <span className="font-semibold text-ink-900">{items.length} gjithsej</span>
+        <p className="text-[11.5px] text-ink-500">
+          Renditur sipas urgjencës
           {props.today.approved + props.today.rejected > 0 ? (
             <>
               <span className="mx-1.5 text-ink-300" aria-hidden>
@@ -327,35 +298,31 @@ export function DashboardActionCenter(props: {
             </>
           ) : null}
         </p>
-      </div>
+      </header>
 
       {items.length === 0 ? (
-        <div className="flex items-center gap-[15px] rounded-xl border border-line bg-white px-[18px] py-5 shadow-card">
-          <div className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[10px] bg-[#ecfdf5] text-[#16a34a]">
-            <CheckCircle2 className="h-[18px] w-[18px]" aria-hidden />
-          </div>
-          <div>
-            <p className="text-[14.5px] font-bold text-ink-900">Gjithçka në rregull</p>
-            <p className="text-[12.5px] text-ink-500">
-              Nuk ka çështje që kërkojnë vëmendje për momentin.
-            </p>
-          </div>
+        <div className="flex items-center gap-2.5 px-4 py-3">
+          <CheckCircle2 className="h-4 w-4 flex-none text-tone-success-fg" aria-hidden />
+          <p className="text-[13px] text-ink-900">
+            <span className="font-medium">Gjithçka në rregull</span>
+            <span className="text-ink-500"> — nuk ka çështje që kërkojnë vëmendje.</span>
+          </p>
         </div>
       ) : (
         <>
-          <ul className="flex flex-col gap-[11px]">
+          <ul className="divide-y divide-line-soft">
             {visible.map((item) => (
               <QueueRow key={item.key} item={item} />
             ))}
           </ul>
           {hidden > 0 ? (
-            <p className="mt-3 text-[12.5px] text-ink-500">
+            <p className="border-t border-line-soft bg-fill-faint px-4 py-1.5 text-[12px] text-ink-500">
               edhe {hidden} çështje të tjera me përparësi më të ulët —{" "}
-              <Link href="/pushimet" className="font-semibold text-brand-blue hover:underline">
+              <Link href="/pushimet" className="font-medium text-brand-blue hover:underline">
                 Pushimet
               </Link>{" "}
               dhe{" "}
-              <Link href="/punonjesit" className="font-semibold text-brand-blue hover:underline">
+              <Link href="/punonjesit" className="font-medium text-brand-blue hover:underline">
                 Punonjësit
               </Link>{" "}
               i listojnë të plota.

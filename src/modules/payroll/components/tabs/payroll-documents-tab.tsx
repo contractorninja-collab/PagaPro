@@ -108,7 +108,7 @@ export function PayrollDocumentsTab(props: {
   // tab produces is a sheet of amounts. Explain rather than render dead ends.
   if (!canSeeMoneyDocs) {
     return (
-      <div className="rounded-xl border border-line bg-white px-6 py-12 text-center shadow-card">
+      <div className="rounded-lg border border-line bg-white px-6 py-12 text-center">
         <p className="text-sm font-semibold text-ink-900">Dokumentet e pagave kërkojnë qasje të plotë në paga.</p>
         <p className="mx-auto mt-1.5 max-w-md text-[13px] text-ink-500">
           Fletëpagesat, regjistrat dhe listat përmbajnë shumat e çdo punonjësi. Kërkojini
@@ -121,9 +121,9 @@ export function PayrollDocumentsTab(props: {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-2xl text-[13px] leading-relaxed text-ink-500">
-          Fletëpagesat përfshijnë të ardhurat, zbritjet, neton dhe të dhënat bankare.
-          <details className="mt-1 inline-block align-middle">
+        <div className="max-w-2xl text-[13px] leading-relaxed text-ink-500">
+          Fletëpagesat përfshijnë të ardhurat, zbritjet, neton dhe të dhënat bankare.{" "}
+          <details className="inline-block align-middle">
             <summary className="inline-flex cursor-pointer select-none items-center gap-1 text-ink-500 hover:text-ink-700">
               <HelpCircle className="h-3.5 w-3.5" aria-hidden />
               Emërtimi i skedarëve
@@ -135,12 +135,12 @@ export function PayrollDocumentsTab(props: {
               </code>
             </span>
           </details>
-        </p>
+        </div>
         {generateButton}
       </div>
 
       {!hasAny ? (
-        <div className="rounded-xl border border-line bg-white px-6 py-12 text-center shadow-card">
+        <div className="rounded-lg border border-line bg-white px-6 py-12 text-center">
           <FileText className="mx-auto h-6 w-6 text-ink-300" aria-hidden />
           <p className="mt-3 text-sm font-semibold text-ink-900">Ende nuk janë gjeneruar PDF.</p>
           <p className="mx-auto mt-1.5 max-w-md text-[13px] text-ink-500">

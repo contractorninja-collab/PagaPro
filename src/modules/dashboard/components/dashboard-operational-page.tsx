@@ -106,29 +106,10 @@ export function DashboardOperationalPage(props: {
   const atkDeadline = buildAtkDeadline(data, now);
   const hasPayroll = data.payroll.payrollId != null && data.payroll.status != null;
 
-  // Rendered once each and placed into whichever arrangement is showing — the
-  // only difference is how many columns they get.
-  const kpiCards = (
-    <DashboardKpiCards
-      summary={data.summary}
-      metrics={data.costMetrics}
-      movement={data.movement}
-      month={data.filters.month}
-    />
-  );
-  const kpiCardsWide = (
-    <DashboardKpiCards
-      summary={data.summary}
-      metrics={data.costMetrics}
-      movement={data.movement}
-      month={data.filters.month}
-      layout="wide"
-    />
-  );
-
   return (
     <SalaryVisibilityProvider>
       <AppSubBar
+        flush
         eyebrow={albanianDateEyebrow(now)}
         title={firstName ? `${greeting}, ${firstName}` : greeting}
         actions={
@@ -140,64 +121,60 @@ export function DashboardOperationalPage(props: {
         }
       />
 
-      <div className="space-y-6 pb-24 md:pb-8">
-        {/* 1 — the run, with the numbers that qualify it. Until a payroll exists
-            there is nothing to report, so the hero gives way to a one-line prompt;
-            once it does, it can still be folded down to a strip on demand. Folded
-            or absent, the indicators spread to the full width rather than staying
-            stacked in a rail beside nothing. Both arrangements are rendered here,
-            on the server; the client only chooses between them. */}
+      {/* The figures that qualify everything below, as one full-bleed strip. */}
+      <DashboardKpiCards
+        summary={data.summary}
+        metrics={data.costMetrics}
+        movement={data.movement}
+        month={data.filters.month}
+        layout="wide"
+      />
+
+      <div className="space-y-4 pb-24 pt-4 md:pb-8">
+        {/* 1 — the run. Until a payroll exists there is nothing to report, so the
+            panel gives way to a one-line prompt; once it does, it can still be
+            folded down to a strip. Both arrangements are rendered here, on the
+            server; the client only chooses between them. */}
         {hasPayroll ? (
           <PayrollHeroFoldProvider defaultCollapsed={props.payrollHeroCollapsed ?? false}>
             <PayrollHeroFoldSwitch
               expanded={
-                <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,340px)]">
-                  <DashboardPayrollPanel
-                    payroll={data.payroll}
-                    metrics={data.costMetrics}
-                    activeEmployeeCount={data.summary.activeEmployees}
-                    atkDeadline={atkDeadline}
-                  />
-                  {kpiCards}
-                </div>
+                <DashboardPayrollPanel
+                  payroll={data.payroll}
+                  metrics={data.costMetrics}
+                  activeEmployeeCount={data.summary.activeEmployees}
+                  atkDeadline={atkDeadline}
+                />
               }
-              collapsed={
-                <div className="space-y-5">
-                  <DashboardPayrollCollapsedBar payroll={data.payroll} />
-                  {kpiCardsWide}
-                </div>
-              }
+              collapsed={<DashboardPayrollCollapsedBar payroll={data.payroll} />}
             />
           </PayrollHeroFoldProvider>
         ) : (
-          <div className="space-y-5">
-            <DashboardPayrollPrompt
-              year={data.filters.year}
-              month={data.filters.month}
-              atkDeadline={atkDeadline}
-            />
-            {kpiCardsWide}
-          </div>
+          <DashboardPayrollPrompt
+            year={data.filters.year}
+            month={data.filters.month}
+            atkDeadline={atkDeadline}
+          />
         )}
 
-        {/* 2 — what is asking for a decision */}
-        <DashboardActionCenter
-          alerts={data.alerts}
-          leavePending={data.leavePending}
-          today={data.leaveToday}
-          contractExpiries={data.contractExpiries}
-          atkDeadline={atkDeadline}
-          pendingLeaveTotal={data.summary.leaveRequestsPending}
-          expiringContractsTotal={data.summary.contractsExpiringWithin30Days}
-        />
-
-        {/* 3 + 4 — the trend, and today beside it */}
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,340px)]">
-          <DashboardBrutoTrendCard metrics={data.costMetrics} year={data.filters.year} />
+        {/* 2 — what is asking for a decision, and today beside it */}
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)]">
+          <DashboardActionCenter
+            alerts={data.alerts}
+            leavePending={data.leavePending}
+            today={data.leaveToday}
+            contractExpiries={data.contractExpiries}
+            atkDeadline={atkDeadline}
+            pendingLeaveTotal={data.summary.leaveRequestsPending}
+            expiringContractsTotal={data.summary.contractsExpiringWithin30Days}
+          />
           <DashboardTodayPanel today={data.today} contractor={data.contractor} />
         </div>
 
-        {/* 5 — the workforce behind the cost */}
+        {/* 3 — the trend */}
+        <DashboardBrutoTrendCard metrics={data.costMetrics} year={data.filters.year} />
+
+        {/* 4 — the workforce behind the cost */}
         <DashboardEmployeeDistribution
           distribution={data.distribution}
           movement={data.movement}

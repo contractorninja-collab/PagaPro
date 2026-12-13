@@ -52,7 +52,7 @@ export function PayrollAtkTab(props: {
           {/* The gating rule sits next to the control it governs, not as a grey
               aside further down the card. */}
           {!statusEligible ? (
-            <p className="flex items-start gap-2 rounded-lg border border-[#bfdbfe] bg-[#eff6ff] px-3 py-2 text-xs text-[#1e40af]">
+            <p className="flex items-start gap-2 rounded-lg border border-line-strong bg-tone-info-bg px-3 py-2 text-xs text-brand-blue">
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
               Gjenerimi bëhet vetëm pasi payroll-i të jetë <strong>i miratuar</strong>.
             </p>
@@ -64,7 +64,7 @@ export function PayrollAtkTab(props: {
           ) : null}
 
           {active ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#cddcf4] bg-[#f5f8ff] px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-tone-info-bg px-4 py-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="truncate text-[13px] font-semibold text-ink-900">{active.filename}</p>

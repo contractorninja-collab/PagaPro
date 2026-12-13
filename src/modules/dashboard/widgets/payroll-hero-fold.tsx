@@ -82,7 +82,7 @@ export function PayrollHeroFoldToggle() {
       onClick={toggle}
       aria-expanded={!collapsed}
       title={label}
-      className="inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full text-[#8b95a7] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-btn text-ink-400 transition-colors hover:bg-fill-hover hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30"
     >
       <Icon className="h-4 w-4" aria-hidden />
       <span className="sr-only">{label}</span>

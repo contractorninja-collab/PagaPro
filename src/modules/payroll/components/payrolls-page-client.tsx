@@ -151,44 +151,37 @@ export function PayrollsPageClient(props: {
   return (
     <>
       <AppSubBar
-        eyebrow="Payroll"
         title="Pagat"
-        description="Ekzekutim mujor — spreadsheet në detaj, vetëm DRAFT është i editueshëm; kontraktorët përjashtohen nga përzgjedhja."
+        description="Një periudhë për muaj. Vetëm periudha Draft ndryshohet; kontraktorët kanë pagat e tyre."
+        tabs={props.contractorEnabled ? <PayrollModeSwitch mode="regular" /> : undefined}
         actions={
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-2">
-              <Label htmlFor="payroll-year" className="sr-only">
-                Viti
-              </Label>
-              <select
-                id="payroll-year"
-                className="flex h-10 w-[110px] cursor-pointer rounded-[10px] border border-line bg-white px-3.5 text-[13.5px] font-semibold text-ink-700 outline-none transition-colors hover:bg-fill-faint focus-visible:border-brand-blue"
-                value={String(yearFilter)}
-                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setYearFilter(Number(e.target.value))}
-              >
-                {yearChoices.map((y) => (
-                  <option key={y} value={y}>
-                    Viti {y}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <>
+            <Label htmlFor="payroll-year" className="sr-only">
+              Viti
+            </Label>
+            <select
+              id="payroll-year"
+              className="h-7 cursor-pointer rounded-btn border border-line-strong bg-white px-2 text-[12.5px] text-ink-700 outline-none transition-colors hover:bg-fill-faint focus-visible:ring-2 focus-visible:ring-brand-blue/30"
+              value={String(yearFilter)}
+              onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setYearFilter(Number(e.target.value))}
+            >
+              {yearChoices.map((y) => (
+                <option key={y} value={y}>
+                  Viti: {y}
+                </option>
+              ))}
+            </select>
             {canPreparePayroll ? (
-              <Button
-                type="button"
-                className="h-10 gap-[7px] rounded-[10px] bg-brand-blue px-[18px] text-[13.5px] font-semibold text-white hover:bg-brand-blue-strong"
-                onClick={() => setCreateOpen(true)}
-              >
-                <Plus className="h-4 w-4" strokeWidth={2.2} aria-hidden />
+              <Button type="button" onClick={() => setCreateOpen(true)}>
+                <Plus className="h-3.5 w-3.5" aria-hidden />
                 Krijo payroll
               </Button>
             ) : null}
-          </div>
+          </>
         }
       />
 
       <div>
-        {props.contractorEnabled ? <PayrollModeSwitch mode="regular" /> : null}
         <PayrollsTable
           rows={rows}
           onRegenerate={(id) => void toastPayrollAction(router, "Payroll u ripëllogarit.", regeneratePayrollAction(id))}
@@ -210,7 +203,7 @@ export function PayrollsPageClient(props: {
               <Label htmlFor="create-month">Muaji</Label>
               <select
                 id="create-month"
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm"
+                className="h-8 w-full rounded-btn border border-line-strong bg-white px-2 text-[13px] text-ink-900"
                 value={createMonth}
                 onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setCreateMonth(e.target.value)}
               >
@@ -225,7 +218,7 @@ export function PayrollsPageClient(props: {
               <Label htmlFor="create-year">Viti</Label>
               <select
                 id="create-year"
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm"
+                className="h-8 w-full rounded-btn border border-line-strong bg-white px-2 text-[13px] text-ink-900"
                 value={createYear}
                 onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setCreateYear(e.target.value)}
               >

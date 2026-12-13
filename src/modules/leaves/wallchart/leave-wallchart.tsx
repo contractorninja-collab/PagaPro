@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { payrollMonthNameSq } from "@/modules/payroll/helpers/month-label";
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { LEAVE_CARD, LEAVE_TYPE_TONES } from "@/modules/leaves/components/leave-ui";
+import { LEAVE_TYPE_TONES } from "@/modules/leaves/components/leave-ui";
 import { LEAVE_TYPE_LABELS_SQ } from "@/modules/leaves/helpers/leave-type-metadata";
 import { matchesQuery } from "@/lib/search";
 import {
@@ -22,9 +23,13 @@ import type {
 import type { LeaveType } from "@prisma/client";
 
 const NAV_BTN =
-  "inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#e2e8f0] bg-white text-[#334155] transition-colors hover:bg-[#eef2f7]";
+  "inline-flex h-7 w-7 items-center justify-center rounded-btn border border-line-strong bg-white text-ink-700 transition-colors hover:bg-fill-faint";
 
-const SEG_BTN = "h-[30px] px-3 text-[12px] font-semibold transition-colors";
+/** Segmented control: a grey track, the chosen option lifted onto white. */
+const SEG_GROUP = "inline-flex h-7 items-center rounded-btn bg-fill p-0.5";
+const SEG_BTN = "h-6 rounded-[5px] px-2.5 text-[12.5px] transition-colors";
+const SEG_ON = "bg-white font-medium text-ink-900 shadow-[0_1px_2px_rgba(15,23,42,0.08)]";
+const SEG_OFF = "text-ink-500 hover:text-ink-900";
 
 /** Mon-first weekday initials, matching the layout engine's weekday index. */
 const WEEKDAYS = ["Hë", "Ma", "Më", "En", "Pr", "Sh", "Di"];
@@ -51,7 +56,7 @@ const LANE_PX = 24;
  * clamp() rather than a flat pixel height: short rosters still shrink to fit
  * and never leave a tall empty box, tall ones stop at a readable window.
  */
-const CHART_VIEWPORT = "max-h-[clamp(240px,52vh,560px)]";
+const CHART_VIEWPORT = "max-h-[max(240px,calc(100vh-250px))]";
 
 /** Sentinel for the "no department" bucket, since the column is nullable. */
 const NO_DEPARTMENT = "__none__";
@@ -74,7 +79,7 @@ function isoToDay(iso: string): string {
 function rangeSq(startIso: string, endIso: string): string {
   const s = new Date(startIso);
   const e = new Date(endIso);
-  const month = e.toLocaleDateString("sq-AL", { month: "long", timeZone: "UTC" });
+  const month = payrollMonthNameSq(e.getUTCMonth() + 1).toLowerCase();
   if (s.getTime() === e.getTime()) return `${e.getUTCDate()} ${month}`;
   return `${s.getUTCDate()}–${e.getUTCDate()} ${month}`;
 }
@@ -207,11 +212,9 @@ export function LeaveWallchart(props: {
 
   const filtered = visibleEmployees.length !== props.employees.length;
 
-  const monthLabel = new Date(Date.UTC(props.year, props.month - 1, 1)).toLocaleDateString("sq-AL", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  // Fixed Albanian names, not toLocaleDateString: browsers without sq locale
+  // data print "December 2026" and the server-rendered month fails hydration.
+  const monthLabel = `${payrollMonthNameSq(props.month).toLowerCase()} ${props.year}`;
 
   const cols = `${NAME_COL} repeat(${days.length}, minmax(26px, 1fr))`;
 
@@ -222,74 +225,38 @@ export function LeaveWallchart(props: {
   };
 
   const peakLabel = peak
-    ? `${peak.count} · ${new Date(`${peak.iso}T00:00:00.000Z`).getUTCDate()} ${new Date(
-        `${peak.iso}T00:00:00.000Z`,
-      ).toLocaleDateString("sq-AL", { month: "long", timeZone: "UTC" })}`
+    ? `${peak.count} · ${new Date(`${peak.iso}T00:00:00.000Z`).getUTCDate()} ${payrollMonthNameSq(Number(peak.iso.slice(5, 7))).toLowerCase()}`
     : "—";
 
   let lastDept: string | null | undefined;
 
   return (
-    <div className={`overflow-hidden ${LEAVE_CARD}`}>
-      {/* header — period stepper + cover strip */}
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-[#eef2f7] px-4 py-3">
-        <div className="flex items-center gap-2">
+    <div className="overflow-hidden border-b border-line bg-white">
+      {/* toolbar — period stepper, view switches, and today's cover in one line */}
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 border-b border-line px-4 py-2 md:px-6">
+        <div className="flex items-center gap-1">
           <Link href={props.prevHref} prefetch={false} aria-label="Muaji paraprak" className={NAV_BTN}>
-            <ChevronLeft className="h-4 w-4" aria-hidden />
+            <ChevronLeft className="h-3.5 w-3.5" aria-hidden />
           </Link>
-          <h2 className="min-w-[128px] text-center text-[13.5px] font-bold capitalize tracking-[-0.01em] text-[#0f172a]">
-            {monthLabel}
-          </h2>
           <Link href={props.nextHref} prefetch={false} aria-label="Muaji tjetër" className={NAV_BTN}>
-            <ChevronRight className="h-4 w-4" aria-hidden />
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden />
           </Link>
+          <h2 className="min-w-[116px] px-1.5 text-[13px] font-semibold capitalize text-ink-900">{monthLabel}</h2>
           <Link
             href={props.todayHref}
             prefetch={false}
-            className="ml-1 inline-flex h-8 items-center rounded-lg border border-[#e2e8f0] bg-white px-3 text-[12px] font-semibold text-[#334155] transition-colors hover:bg-[#eef2f7]"
+            className="inline-flex h-7 items-center rounded-btn border border-line-strong bg-white px-2.5 text-[12.5px] text-ink-700 transition-colors hover:bg-fill-faint"
           >
             Sot
           </Link>
         </div>
-        <dl className="flex items-stretch divide-x divide-[#eef2f7]">
-          <div className="px-4 first:pl-0">
-            <dt className="text-[10.5px] font-bold uppercase tracking-[0.04em] text-[#94a3b8]">Jashtë sot</dt>
-            <dd className="mt-0.5 text-[19px] font-extrabold leading-none tabular-nums tracking-[-0.02em] text-[#0f172a]">
-              {offOn(props.todayIso)}
-              {offOn(props.todayIso) !== "—" ? (
-                <span className="text-[12px] font-semibold text-[#94a3b8]"> nga {props.employees.length}</span>
-              ) : null}
-            </dd>
-          </div>
-          <div className="px-4">
-            <dt className="text-[10.5px] font-bold uppercase tracking-[0.04em] text-[#94a3b8]">Nesër</dt>
-            <dd className="mt-0.5 text-[19px] font-extrabold leading-none tabular-nums tracking-[-0.02em] text-[#0f172a]">
-              {offOn(tomorrowIso)}
-            </dd>
-          </div>
-          <div className="px-4 last:pr-0">
-            <dt className="text-[10.5px] font-bold uppercase tracking-[0.04em] text-[#94a3b8]">
-              Kulmi (i miratuar)
-            </dt>
-            <dd className="mt-0.5 text-[19px] font-extrabold leading-none tabular-nums tracking-[-0.02em] text-[#b45309]">
-              {peakLabel}
-            </dd>
-          </div>
-        </dl>
-      </div>
-
-      {/* view controls — dept/type/status narrowing lives in the page filter form above */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-[#eef2f7] bg-[#fcfdff] px-4 py-2.5">
-        <div
-          className="inline-flex overflow-hidden rounded-lg border border-[#e2e8f0]"
-          role="group"
-          aria-label="Gjatësia e pamjes"
-        >
+        <span className="mx-1 hidden h-4 w-px bg-line sm:block" aria-hidden />
+        <div className={SEG_GROUP} role="group" aria-label="Gjatësia e pamjes">
           <button
             type="button"
             aria-pressed={view === "month"}
             onClick={() => setView("month")}
-            className={`${SEG_BTN} ${view === "month" ? "bg-brand-blue text-white" : "bg-white text-[#64748b] hover:bg-[#f8fafc]"}`}
+            className={`${SEG_BTN} ${view === "month" ? SEG_ON : SEG_OFF}`}
           >
             Muaji
           </button>
@@ -297,21 +264,17 @@ export function LeaveWallchart(props: {
             type="button"
             aria-pressed={view === "sixWeeks"}
             onClick={() => setView("sixWeeks")}
-            className={`${SEG_BTN} ${view === "sixWeeks" ? "bg-brand-blue text-white" : "bg-white text-[#64748b] hover:bg-[#f8fafc]"}`}
+            className={`${SEG_BTN} ${view === "sixWeeks" ? SEG_ON : SEG_OFF}`}
           >
             6 javë
           </button>
         </div>
-        <div
-          className="inline-flex overflow-hidden rounded-lg border border-[#e2e8f0]"
-          role="group"
-          aria-label="Kush shfaqet"
-        >
+        <div className={SEG_GROUP} role="group" aria-label="Kush shfaqet">
           <button
             type="button"
             aria-pressed={who === "all"}
             onClick={() => setWho("all")}
-            className={`${SEG_BTN} ${who === "all" ? "bg-brand-blue text-white" : "bg-white text-[#64748b] hover:bg-[#f8fafc]"}`}
+            className={`${SEG_BTN} ${who === "all" ? SEG_ON : SEG_OFF}`}
           >
             Të gjithë
           </button>
@@ -319,25 +282,19 @@ export function LeaveWallchart(props: {
             type="button"
             aria-pressed={who === "away"}
             onClick={() => setWho("away")}
-            className={`${SEG_BTN} ${who === "away" ? "bg-brand-blue text-white" : "bg-white text-[#64748b] hover:bg-[#f8fafc]"}`}
+            className={`${SEG_BTN} ${who === "away" ? SEG_ON : SEG_OFF}`}
           >
             Vetëm me pushim
           </button>
         </div>
-        <span className="min-w-0 flex-1" />
-        {filtered ? (
-          <span className="text-[11.5px] tabular-nums text-[#64748b]">
-            {visibleEmployees.length} nga {props.employees.length}
-          </span>
-        ) : null}
         {departmentOptions.length > 1 ? (
           <select
             value={department}
             onChange={(e) => setDepartment(e.target.value)}
             aria-label="Filtro sipas departamentit"
-            className="h-[30px] rounded-lg border border-[#e2e8f0] bg-white px-2 text-[12.5px] text-[#334155] focus:outline-none focus:ring-2 focus:ring-brand-blue/30"
+            className="h-7 rounded-btn border border-line-strong bg-white px-2 text-[12.5px] text-ink-700 hover:bg-fill-faint focus:outline-none focus:ring-2 focus:ring-brand-blue/30"
           >
-            <option value="">Të gjitha departamentet</option>
+            <option value="">Departamenti: Të gjitha</option>
             {departmentOptions.map(([key, label]) => (
               <option key={key} value={key}>
                 {label}
@@ -351,8 +308,32 @@ export function LeaveWallchart(props: {
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Kërko punonjës…"
           aria-label="Kërko punonjës"
-          className="h-[30px] min-w-[190px] rounded-lg border border-[#e2e8f0] bg-white px-2.5 text-[12.5px] text-[#334155] placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-brand-blue/30"
+          className="h-7 w-[180px] rounded-btn border border-line-strong bg-white px-2.5 text-[12.5px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-brand-blue/30"
         />
+        {filtered ? (
+          <span className="text-[12px] tabular-nums text-ink-500">
+            {visibleEmployees.length} nga {props.employees.length}
+          </span>
+        ) : null}
+        <dl className="ml-auto flex items-baseline gap-x-4 text-[12px] text-ink-500">
+          <div className="flex items-baseline gap-1.5">
+            <dt>Jashtë sot</dt>
+            <dd className="font-semibold tabular-nums text-ink-900">
+              {offOn(props.todayIso)}
+              {offOn(props.todayIso) !== "—" ? (
+                <span className="font-normal text-ink-400"> nga {props.employees.length}</span>
+              ) : null}
+            </dd>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <dt>Nesër</dt>
+            <dd className="font-semibold tabular-nums text-ink-900">{offOn(tomorrowIso)}</dd>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <dt>Kulmi i miratuar</dt>
+            <dd className="font-semibold tabular-nums text-tone-warning-fg">{peakLabel}</dd>
+          </div>
+        </dl>
       </div>
 
       {/* The chart scrolls in both directions inside its own box. The day header

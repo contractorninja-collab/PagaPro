@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { formatSqDate } from "@/modules/employees/components/employees-labels";
+import { formatSqDateTime } from "@/modules/employees/components/employees-labels";
 import type { TimelineEntryDto } from "../types/dashboard-types";
 
 type ActivityFilter = "all" | "audit" | "activity" | "hr";
@@ -28,8 +28,8 @@ const CATEGORY_LABELS: Record<Exclude<ActivityFilter, "all">, string> = {
 };
 
 const CATEGORY_STYLES: Record<Exclude<ActivityFilter, "all">, string> = {
-  activity: "bg-[#eff6ff] text-[#1d4ed8]",
-  hr: "bg-[#ecfdf5] text-[#047857]",
+  activity: "bg-tone-info-bg text-tone-info-fg",
+  hr: "bg-tone-success-bg text-tone-success-fg",
   audit: "bg-fill text-ink-600",
 };
 
@@ -52,19 +52,15 @@ export function ActivityLogCard({ entries }: { entries: TimelineEntryDto[] }) {
   return (
     <section
       id="activity-log"
-      className="overflow-hidden rounded-xl border border-line bg-white shadow-card"
+      className="overflow-hidden rounded-lg border border-line bg-white"
       aria-labelledby="activity-log-title"
     >
-      <div className="border-b border-fill px-5 pb-4 pt-[18px]">
-        <h3 id="activity-log-title" className="text-[15px] font-bold text-ink-900">
+      <header className="flex min-h-10 flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-line px-4 py-1.5">
+        <h3 id="activity-log-title" className="text-[13px] font-semibold text-ink-900">
           Aktiviteti i fundit
         </h3>
-        <p className="mt-0.5 text-[12px] text-ink-400">
-          Veprimet më të fundit operative, të auditimit dhe HR.
-        </p>
-
         <div
-          className="mt-3 inline-flex max-w-full overflow-x-auto rounded-md border border-line bg-fill-faint p-0.5"
+          className="inline-flex h-7 max-w-full overflow-x-auto rounded-btn bg-fill p-0.5"
           role="group"
           aria-label="Filtro aktivitetin"
         >
@@ -75,9 +71,9 @@ export function ActivityLogCard({ entries }: { entries: TimelineEntryDto[] }) {
               aria-pressed={filter === option.key}
               onClick={() => setFilter(option.key)}
               className={cn(
-                "h-8 whitespace-nowrap rounded px-3 text-[11.5px] font-semibold transition-colors",
+                "whitespace-nowrap rounded-[5px] px-2.5 text-[12px] transition-colors",
                 filter === option.key
-                  ? "bg-white text-ink-900 shadow-sm"
+                  ? "bg-white font-medium text-ink-900 shadow-[0_1px_2px_rgba(15,23,42,0.08)]"
                   : "text-ink-500 hover:text-ink-900",
               )}
             >
@@ -85,55 +81,44 @@ export function ActivityLogCard({ entries }: { entries: TimelineEntryDto[] }) {
             </button>
           ))}
         </div>
-      </div>
+      </header>
 
       {filteredEntries.length === 0 ? (
-        <p className="px-5 py-8 text-center text-sm text-ink-500">
+        <p className="px-4 py-6 text-center text-[13px] text-ink-500">
           Nuk ka ngjarje për këtë filtër.
         </p>
       ) : (
-        <ul className="divide-y divide-fill">
+        <ul className="divide-y divide-line-soft">
           {filteredEntries.map((entry) => {
             const category = SOURCE_CATEGORY[entry.source];
             return (
-              <li key={entry.id} className="px-5 py-3 transition-colors hover:bg-fill-faint">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[13px] font-semibold leading-snug text-ink-900">
-                      {entry.title}
-                    </p>
-                    {entry.subtitle ? (
-                      <p className="mt-0.5 break-words text-[11.5px] text-ink-500">
-                        {entry.subtitle}
-                      </p>
-                    ) : null}
-                    <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                      <span
-                        className={cn(
-                          "inline-flex h-[19px] items-center rounded px-2 text-[10.5px] font-semibold",
-                          CATEGORY_STYLES[category],
-                        )}
-                      >
-                        {CATEGORY_LABELS[category]}
-                      </span>
-                      {entry.actorLabel ? (
-                        <span className="text-[11px] text-ink-400">
-                          nga {entry.actorLabel}
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-                  <time
-                    className="shrink-0 text-[11px] tabular-nums text-ink-400"
-                    dateTime={entry.occurredAtIso}
-                  >
-                    {formatSqDate(entry.occurredAtIso)}{" "}
-                    {new Date(entry.occurredAtIso).toLocaleTimeString("sq-AL", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </time>
-                </div>
+              <li
+                key={entry.id}
+                className="flex min-h-[34px] flex-wrap items-start gap-x-2.5 gap-y-0.5 px-4 py-1.5 transition-colors hover:bg-fill-faint sm:flex-nowrap sm:items-center"
+              >
+                <span
+                  className={cn(
+                    "mt-0.5 inline-flex h-[18px] w-[62px] shrink-0 items-center justify-center rounded px-1.5 text-[10.5px] font-medium sm:mt-0",
+                    CATEGORY_STYLES[category],
+                  )}
+                >
+                  {CATEGORY_LABELS[category]}
+                </span>
+                <p className="min-w-0 flex-1 text-[13px] leading-snug text-ink-900 sm:truncate">
+                  <span className="font-medium">{entry.title}</span>
+                  {entry.subtitle ? (
+                    <span className="text-ink-500"> — {entry.subtitle}</span>
+                  ) : null}
+                  {entry.actorLabel ? (
+                    <span className="text-ink-400"> · nga {entry.actorLabel}</span>
+                  ) : null}
+                </p>
+                <time
+                  className="basis-full pl-[72px] text-[11.5px] tabular-nums text-ink-400 sm:basis-auto sm:shrink-0 sm:pl-0"
+                  dateTime={entry.occurredAtIso}
+                >
+                  {formatSqDateTime(entry.occurredAtIso)}
+                </time>
               </li>
             );
           })}
@@ -141,7 +126,7 @@ export function ActivityLogCard({ entries }: { entries: TimelineEntryDto[] }) {
       )}
 
       {hiddenCount > 0 ? (
-        <p className="border-t border-fill px-5 py-3 text-[12px] text-ink-400">
+        <p className="border-t border-line-soft bg-fill-faint px-4 py-1.5 text-[12px] text-ink-500">
           Po shfaqen {filteredEntries.length} nga {matchingCount} veprimet e fundit.
         </p>
       ) : null}

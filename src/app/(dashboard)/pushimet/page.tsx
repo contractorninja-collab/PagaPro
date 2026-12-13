@@ -177,18 +177,18 @@ function chipFromRow(row: PushimetLeaveRowDto): PushimetCalendarChipDto {
 }
 
 function DashboardFallback() {
-  // Mirrors the real client layout (tab strip, queue beside the register form) —
+  // Mirrors the real client layout (sub-bar with tabs, number strip, lists) —
   // a fallback drawing a different page makes hydration look like a bug.
   return (
-    <div className="animate-pulse space-y-6" aria-hidden>
-      <div className="h-9 border-b border-line" />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="space-y-6">
-          <div className="h-40 rounded-xl border border-line bg-white" />
-          <div className="h-48 rounded-xl border border-line bg-white" />
-          <div className="h-20 rounded-xl border border-line bg-white" />
+    <div aria-hidden>
+      <AppSubBar title="Pushimet" flush tabs={<div className="h-[30px]" />} />
+      <div className="animate-pulse space-y-4 pt-4">
+        <div className="h-16 rounded-[8px] border border-line bg-white" />
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+          <div className="h-40 rounded-[8px] border border-line bg-white" />
+          <div className="h-40 rounded-[8px] border border-line bg-white" />
         </div>
-        <div className="h-[460px] rounded-xl border border-line bg-white" />
+        <div className="h-64 rounded-[8px] border border-line bg-white" />
       </div>
     </div>
   );
@@ -300,15 +300,14 @@ export default async function PushimetPage({
     return (
       <>
         <AppSubBar
-          eyebrow="Menaxhimi i pushimeve"
           title="Pushimet"
           description="Kërkesat, miratimet dhe bilancet e pushimeve."
         />
-        <div className="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-5 py-6">
-          <p className="text-sm font-semibold text-[#7f1d1d]">
+        <div className="rounded-[8px] border border-tone-danger-border bg-tone-danger-bg px-4 py-3">
+          <p className="text-[13px] font-semibold text-ink-900">
             Të dhënat e pushimeve nuk mund të lexohen për momentin.
           </p>
-          <p className="mt-1 text-[13px] text-[#991b1b]">
+          <p className="mt-0.5 text-[12.5px] text-tone-danger-fg">
             Rifreskoni faqen. Nëse problemi vazhdon, njoftoni mbështetjen.
           </p>
         </div>
@@ -389,11 +388,6 @@ export default async function PushimetPage({
 
   return (
     <>
-      <AppSubBar
-        title="Pushimet"
-        actions={<NewLeaveRequestButton employees={employees} />}
-      />
-      <div className="space-y-6">
       <Suspense fallback={<DashboardFallback />}>
         <PushimetDashboardClient
           stats={stats}
@@ -424,12 +418,15 @@ export default async function PushimetPage({
           health={{ payrollSyncSkips: syncSkips, lastAccrual }}
           upcoming={upcoming}
           employees={employees}
+          headerActions={<NewLeaveRequestButton key="new-leave" employees={employees} />}
           rules={rules}
           filtersActive={Boolean(employeeId || departmentId || typeRaw || statusRaw)}
           filtersSlot={
             <PushimetFiltersForm
+              key="leave-filters"
               employees={employees}
               departments={departments}
+              total={listPage.total}
               defaults={{
                 employeeId,
                 departmentId,
@@ -443,7 +440,6 @@ export default async function PushimetPage({
           }
         />
       </Suspense>
-      </div>
     </>
   );
 }

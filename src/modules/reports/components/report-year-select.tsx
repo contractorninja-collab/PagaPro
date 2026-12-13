@@ -8,26 +8,34 @@ import { useTransition } from "react";
  * always describe the same period — the old page had a six-field filter form
  * that produced a file rather than an answer.
  */
-export function ReportYearSelect({ year, years }: { year: number; years: number[] }) {
+export function ReportYearSelect({
+  year,
+  years,
+  section,
+}: {
+  year: number;
+  years: number[];
+  /** The open tab, kept when the year changes. */
+  section?: string;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
   return (
-    <label className="flex items-center gap-2">
-      <span className="text-[11px] font-bold uppercase tracking-[0.04em] text-ink-400">Viti</span>
+    <label className="flex items-center">
       <select
         value={String(year)}
         disabled={pending}
         onChange={(e) => {
           const next = e.target.value;
-          startTransition(() => router.push(`/raportet?year=${next}`));
+          startTransition(() => router.push(`/raportet?year=${next}${section ? `&seksioni=${section}` : ""}`));
         }}
         aria-label="Zgjidh vitin e raportimit"
-        className="h-10 rounded-[10px] border border-line bg-white px-3 text-[13px] font-semibold tabular-nums text-ink-700 outline-none transition-colors focus-visible:border-brand-blue focus-visible:ring-2 focus-visible:ring-brand-blue/25 disabled:opacity-60"
+        className="h-7 cursor-pointer rounded-btn border border-line-strong bg-white px-2 text-[12.5px] tabular-nums text-ink-700 outline-none transition-colors hover:bg-fill-faint focus-visible:ring-2 focus-visible:ring-brand-blue/30 disabled:opacity-60"
       >
         {years.map((y) => (
           <option key={y} value={String(y)}>
-            {y}
+            Viti: {y}
           </option>
         ))}
       </select>

@@ -92,7 +92,7 @@ export default async function DashboardLayout({
           alertCount={alertCount}
           timeClockEnabled={timeClockEnabled}
         />
-        <main className="flex-1 bg-brand-canvas px-4 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))] md:px-10 md:pt-6 md:pb-9">
+        <main className="flex-1 bg-brand-canvas px-4 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))] md:px-6 md:pt-5 md:pb-9">
           {children}
         </main>
         <MobileNav timeClockEnabled={timeClockEnabled} />

@@ -1,6 +1,5 @@
 "use client";
 
-import { Fragment } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import Link from "next/link";
 import { useCan } from "@/components/layout/capability-provider";
@@ -75,54 +74,50 @@ function formatListEuro(raw: string | null): string {
   }).format(n);
 }
 
-/** 5-node stage rail Draft→Shqyrtim→Miratim→Kyçur→Arkivuar with done/active/idle states. */
+/** 5-step rail Draft→Shqyrtim→Miratim→Kyçur→Arkivuar, one compact line. */
 function StageRail({ status }: { status: PayrollPeriodStatus }) {
   const currentIndex = STATUS_ORDER[status];
 
   return (
-    <div className="flex items-start px-5 pb-[18px] pt-1.5 sm:px-6" role="list" aria-label="Hapat e payroll">
+    <ol className="m-0 flex list-none flex-wrap items-center gap-x-1.5 gap-y-1 p-0" aria-label="Hapat e payroll">
       {PAYROLL_STEPS.map((step, i) => {
         const isDone = i < currentIndex;
         const isActive = i === currentIndex;
-
         return (
-          <Fragment key={step.key}>
+          <li
+            key={step.key}
+            className="flex items-center gap-1.5"
+            aria-current={isActive ? "step" : undefined}
+          >
             {i > 0 ? (
-              <div
-                className={cn("mt-[11px] h-[2px] flex-1", i <= currentIndex ? "bg-[#86efac]" : "bg-line")}
+              <span
+                className={cn("h-px w-5 sm:w-8", i <= currentIndex ? "bg-tone-success-dot" : "bg-line-strong")}
                 aria-hidden
               />
             ) : null}
-            <div
-              className="flex w-14 flex-col items-center gap-1.5 sm:w-20"
-              role="listitem"
-              aria-current={isActive ? "step" : undefined}
+            <span
+              className={cn(
+                "flex h-[18px] w-[18px] items-center justify-center rounded-full border text-[10.5px] font-semibold",
+                isDone && "border-tone-success-dot bg-tone-success-dot text-white",
+                isActive && "border-brand-blue bg-brand-blue text-white",
+                !isDone && !isActive && "border-line-strong bg-white text-ink-400",
+              )}
+              aria-hidden
             >
-              <div
-                className={cn(
-                  "flex h-[22px] w-[22px] items-center justify-center rounded-full border text-[11px] font-semibold",
-                  isDone && "border-[#86efac] bg-[#ecfdf5] text-[#15803d]",
-                  isActive && "border-[#93c5fd] bg-[#eff6ff] font-bold text-[#1d4ed8] shadow-[0_0_0_3px_#dbeafe]",
-                  !isDone && !isActive && "border-line bg-fill text-ink-400",
-                )}
-              >
-                {isDone ? <Check className="h-3 w-3" strokeWidth={3} aria-hidden /> : <span>{i + 1}</span>}
-              </div>
-              <span
-                className={cn(
-                  "text-center text-[10.5px] leading-tight",
-                  isDone && "font-semibold text-[#15803d]",
-                  isActive && "font-bold text-[#1d4ed8]",
-                  !isDone && !isActive && "font-medium text-ink-400",
-                )}
-              >
-                {step.label}
-              </span>
-            </div>
-          </Fragment>
+              {isDone ? <Check className="h-2.5 w-2.5" strokeWidth={3} /> : i + 1}
+            </span>
+            <span
+              className={cn(
+                "text-[12px]",
+                isActive ? "font-semibold text-ink-900" : isDone ? "text-ink-700" : "text-ink-400",
+              )}
+            >
+              {step.label}
+            </span>
+          </li>
         );
       })}
-    </div>
+    </ol>
   );
 }
 
@@ -150,12 +145,12 @@ type RowHandlers = {
 
 function HeroStat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
-    <div className="text-right">
-      <div className="mb-[3px] text-[11.5px] text-ink-400">{label}</div>
+    <div className="min-w-0 border-r border-line-soft px-4 py-2.5 last:border-r-0">
+      <div className="truncate text-[11.5px] font-medium text-ink-500">{label}</div>
       <div
         className={cn(
-          "text-[19px] font-bold leading-tight text-ink-900 [font-variant-numeric:tabular-nums]",
-          accent && "font-extrabold text-[#1d4ed8]",
+          "mt-0.5 truncate font-display text-[18px] font-bold leading-tight text-ink-900 [font-variant-numeric:tabular-nums]",
+          accent && "text-brand-blue",
         )}
       >
         {value}
@@ -164,66 +159,70 @@ function HeroStat({ label, value, accent }: { label: string; value: string; acce
   );
 }
 
-/** 3a — active-run hero card: period, status pill, figures, stage rail, action bar. */
+/** The month in progress: period, status, figures, stage rail and the next action. */
 function ActiveRunHero({ row, handlers }: { row: PayrollListRow; handlers: RowHandlers }) {
   const canPreparePayroll = useCan("payroll.prepare");
   const canSignOffPayroll = useCan("payroll.signoff");
   const primary = canSignOffPayroll ? getPrimaryAction(row.status, handlers) : null;
 
   return (
-    <section className="overflow-hidden rounded-[14px] border border-[#dbe4f0] bg-white shadow-card">
-      <div className="flex flex-col gap-4 px-5 pb-4 pt-5 sm:flex-row sm:items-start sm:justify-between sm:gap-5 sm:px-6">
-        <div className="min-w-0">
-          <div className="mb-2 flex flex-wrap items-center gap-x-[11px] gap-y-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-brand-blue">
-              Periudha aktive
-            </span>
+    <section className="overflow-hidden rounded-lg border border-line bg-white" aria-label="Periudha aktive">
+      <div className="flex flex-col gap-3 border-b border-line-soft lg:flex-row lg:items-stretch lg:justify-between">
+        <div className="min-w-0 px-4 pt-3 lg:pb-3">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="text-[11.5px] font-medium text-ink-500">Periudha aktive</span>
             <PayrollStatusBadge status={row.status} />
           </div>
-          <h2 className="m-0 text-[22px] font-bold leading-tight tracking-[-0.02em] text-ink-900">
-            <Link href={`/pagat/${row.id}`} className="hover:underline">
+          <h2 className="m-0 mt-0.5 font-display text-[19px] font-bold leading-tight tracking-[-0.01em] text-ink-900">
+            <Link href={`/pagat/${row.id}`} className="hover:text-brand-blue">
               {row.monthLabel}
             </Link>
           </h2>
         </div>
-        <div className="flex shrink-0 flex-wrap items-start gap-x-9 gap-y-3">
+        <div className="grid grid-cols-3 border-t border-line-soft lg:border-l lg:border-t-0">
           <HeroStat label="Punonjës" value={String(row.employeeCount)} />
           <HeroStat label="Bruto" value={formatListEuro(row.totalGross)} />
           <HeroStat label="Neto" value={formatListEuro(row.totalNet)} accent />
         </div>
       </div>
 
-      <StageRail status={row.status} />
-
-      <div className="flex flex-wrap items-center gap-2.5 border-t border-line-soft bg-[#fbfcfe] px-5 py-3.5 sm:px-6">
-        <Link href={`/pagat/${row.id}`} className={BTN_PRIMARY}>
-          Vazhdo shqyrtimin
-          <ArrowRight className="h-[15px] w-[15px]" aria-hidden />
-        </Link>
-        {primary ? (
-          <button type="button" className={BTN_SECONDARY} onClick={() => primary.handler(row.id)}>
-            {primary.label}
-          </button>
-        ) : null}
-        {row.status === "DRAFT" && canPreparePayroll ? (
-          <button type="button" className={BTN_SECONDARY} onClick={() => handlers.onRegenerate(row.id)}>
-            Llogarit Pagat
-          </button>
-        ) : null}
-        {(row.status === "APPROVED" || row.status === "LOCKED") && canPreparePayroll ? (
-          <button type="button" className={BTN_SECONDARY} onClick={() => handlers.onPdf(row.id)}>
-            Gjenero PDF
-          </button>
-        ) : null}
-        <span className="ml-auto text-[12.5px] text-ink-400 [font-variant-numeric:tabular-nums]">
-          Krijuar {formatIsoDateUtcDdMmYyyy(row.createdAt)}
-        </span>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-2.5">
+        <StageRail status={row.status} />
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          {row.status === "DRAFT" && canPreparePayroll ? (
+            <button type="button" className={BTN_SECONDARY} onClick={() => handlers.onRegenerate(row.id)}>
+              Llogarit Pagat
+            </button>
+          ) : null}
+          {(row.status === "APPROVED" || row.status === "LOCKED") && canPreparePayroll ? (
+            <button type="button" className={BTN_SECONDARY} onClick={() => handlers.onPdf(row.id)}>
+              Gjenero PDF
+            </button>
+          ) : null}
+          {primary ? (
+            <button type="button" className={BTN_SECONDARY} onClick={() => primary.handler(row.id)}>
+              {primary.label}
+            </button>
+          ) : null}
+          <Link href={`/pagat/${row.id}`} className={BTN_PRIMARY}>
+            Vazhdo shqyrtimin
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+          </Link>
+        </div>
       </div>
+      <p className="border-t border-line-soft bg-fill-faint px-4 py-1.5 text-[11.5px] text-ink-400 [font-variant-numeric:tabular-nums]">
+        Krijuar {formatIsoDateUtcDdMmYyyy(row.createdAt)}
+      </p>
     </section>
   );
 }
 
-const REGISTER_GRID = "grid grid-cols-[1.6fr_1.2fr_1fr_1.3fr_1.3fr_1.1fr_1.6fr] items-center gap-x-3";
+const TH =
+  "h-8 whitespace-nowrap border-b border-line bg-fill-faint px-3 text-left align-middle text-[11.5px] font-medium text-ink-500 first:pl-4 last:pr-4 md:first:pl-6 md:last:pr-6";
+const TD =
+  "h-[34px] whitespace-nowrap border-b border-line-soft px-3 align-middle text-[13px] first:pl-4 last:pr-4 md:first:pl-6 md:last:pr-6";
+const ROW_LINK = "whitespace-nowrap text-[12.5px] font-medium text-brand-blue hover:underline";
+const ROW_LINK_MUTED = "whitespace-nowrap text-[12.5px] font-medium text-ink-500 hover:text-ink-900 hover:underline";
 
 function RegisterRow({ row, handlers }: { row: PayrollListRow; handlers: RowHandlers }) {
   const canPreparePayroll = useCan("payroll.prepare");
@@ -231,69 +230,42 @@ function RegisterRow({ row, handlers }: { row: PayrollListRow; handlers: RowHand
   const primary = canSignOffPayroll ? getPrimaryAction(row.status, handlers) : null;
 
   return (
-    <div
-      className={cn(
-        REGISTER_GRID,
-        "border-b border-fill px-5 py-3.5 transition-colors last:border-b-0 hover:bg-fill-faint",
-      )}
-    >
-      <Link
-        href={`/pagat/${row.id}`}
-        className="truncate text-[13.5px] font-semibold text-ink-900 hover:underline"
-      >
-        {row.monthLabel}
-      </Link>
-      <span>
-        <PayrollStatusBadge status={row.status} />
-      </span>
-      <span className="text-right text-[13px] text-ink-700 [font-variant-numeric:tabular-nums]">
-        {row.employeeCount}
-      </span>
-      <span className="whitespace-nowrap text-right text-[13px] font-semibold text-ink-900 [font-variant-numeric:tabular-nums]">
-        {formatListEuro(row.totalGross)}
-      </span>
-      <span className="whitespace-nowrap text-right text-[13px] text-ink-700 [font-variant-numeric:tabular-nums]">
-        {formatListEuro(row.totalNet)}
-      </span>
-      <span className="whitespace-nowrap text-[12.5px] text-ink-400 [font-variant-numeric:tabular-nums]">
-        {formatIsoDateUtcDdMmYyyy(row.createdAt)}
-      </span>
-      <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-right">
-        {primary ? (
-          <button
-            type="button"
-            className="whitespace-nowrap text-[12.5px] font-semibold text-brand-blue hover:underline"
-            onClick={() => primary.handler(row.id)}
-          >
-            {primary.label}
-          </button>
-        ) : null}
-        {row.status === "DRAFT" && canPreparePayroll ? (
-          <button
-            type="button"
-            className="whitespace-nowrap text-[12.5px] font-semibold text-ink-500 hover:text-ink-700 hover:underline"
-            onClick={() => handlers.onRegenerate(row.id)}
-          >
-            Llogarit Pagat
-          </button>
-        ) : null}
-        {(row.status === "APPROVED" || row.status === "LOCKED") && canPreparePayroll ? (
-          <button
-            type="button"
-            className="whitespace-nowrap text-[12.5px] font-semibold text-brand-blue hover:underline"
-            onClick={() => handlers.onPdf(row.id)}
-          >
-            Gjenero PDF
-          </button>
-        ) : null}
-        <Link
-          href={`/pagat/${row.id}`}
-          className="whitespace-nowrap text-[12.5px] font-semibold text-ink-500 hover:text-ink-700 hover:underline"
-        >
-          Hap detajet
+    <tr className="transition-colors hover:bg-fill-faint">
+      <td className={TD}>
+        <Link href={`/pagat/${row.id}`} className="font-medium text-ink-900 hover:text-brand-blue">
+          {row.monthLabel}
         </Link>
-      </span>
-    </div>
+      </td>
+      <td className={TD}>
+        <PayrollStatusBadge status={row.status} />
+      </td>
+      <td className={cn(TD, "text-right tabular-nums text-ink-700")}>{row.employeeCount}</td>
+      <td className={cn(TD, "text-right tabular-nums text-ink-900")}>{formatListEuro(row.totalGross)}</td>
+      <td className={cn(TD, "text-right font-medium tabular-nums text-ink-900")}>{formatListEuro(row.totalNet)}</td>
+      <td className={cn(TD, "tabular-nums text-ink-500")}>{formatIsoDateUtcDdMmYyyy(row.createdAt)}</td>
+      <td className={cn(TD, "text-right")}>
+        <span className="inline-flex items-center justify-end gap-x-3">
+          {primary ? (
+            <button type="button" className={ROW_LINK} onClick={() => primary.handler(row.id)}>
+              {primary.label}
+            </button>
+          ) : null}
+          {row.status === "DRAFT" && canPreparePayroll ? (
+            <button type="button" className={ROW_LINK_MUTED} onClick={() => handlers.onRegenerate(row.id)}>
+              Llogarit Pagat
+            </button>
+          ) : null}
+          {(row.status === "APPROVED" || row.status === "LOCKED") && canPreparePayroll ? (
+            <button type="button" className={ROW_LINK} onClick={() => handlers.onPdf(row.id)}>
+              Gjenero PDF
+            </button>
+          ) : null}
+          <Link href={`/pagat/${row.id}`} className={ROW_LINK_MUTED}>
+            Hap detajet
+          </Link>
+        </span>
+      </td>
+    </tr>
   );
 }
 
@@ -310,8 +282,8 @@ export function PayrollsTable(props: {
 
   if (rows.length === 0) {
     return (
-      <div className="rounded-xl border border-line bg-white py-12 text-center text-sm text-ink-500">
-        Nuk ka periudha pagë. Krijoni një payroll për të filluar.
+      <div className="rounded-lg border border-line bg-white py-10 text-center text-[13px] text-ink-500">
+        Nuk ka periudha pagë për këtë vit. Krijoni një payroll për të filluar.
       </div>
     );
   }
@@ -321,36 +293,36 @@ export function PayrollsTable(props: {
   const rest = hero ? rows.filter((r) => r.id !== hero.id) : rows;
 
   return (
-    <div className="space-y-[22px]">
+    <div className="space-y-5">
       {hero ? <ActiveRunHero row={hero} handlers={handlers} /> : null}
 
       {rest.length > 0 ? (
-        <section>
-          <h2 className="mb-3 text-[13px] font-bold text-ink-900">
+        <section className="-mx-4 border-t border-line bg-white md:-mx-6">
+          <h2 className="flex h-10 items-center px-4 text-[13px] font-semibold text-ink-900 md:px-6">
             {hero ? "Periudhat e mëparshme" : "Periudhat"}
+            <span className="ml-1.5 font-normal tabular-nums text-ink-400">{rest.length}</span>
           </h2>
-          <div className="overflow-hidden rounded-xl border border-line bg-white shadow-card">
-            <div className="overflow-x-auto">
-              <div className="min-w-[880px]">
-                <div
-                  className={cn(
-                    REGISTER_GRID,
-                    "border-b border-line-soft bg-fill-faint px-5 py-3 text-[11px] font-bold uppercase tracking-[0.04em] text-ink-400",
-                  )}
-                >
-                  <span>Periudha</span>
-                  <span>Statusi</span>
-                  <span className="text-right">Punonjës</span>
-                  <span className="text-right">Bruto</span>
-                  <span className="text-right">Neto</span>
-                  <span>Krijuar</span>
-                  <span className="text-right">Veprime</span>
-                </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px] border-separate border-spacing-0 text-left">
+              <thead>
+                <tr>
+                  <th className={TH}>Periudha</th>
+                  <th className={TH}>Statusi</th>
+                  <th className={cn(TH, "text-right")}>Punonjës</th>
+                  <th className={cn(TH, "text-right")}>Bruto</th>
+                  <th className={cn(TH, "text-right")}>Neto</th>
+                  <th className={TH}>Krijuar</th>
+                  <th className={TH}>
+                    <span className="sr-only">Veprime</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
                 {rest.map((row) => (
                   <RegisterRow key={row.id} row={row} handlers={handlers} />
                 ))}
-              </div>
-            </div>
+              </tbody>
+            </table>
           </div>
         </section>
       ) : null}

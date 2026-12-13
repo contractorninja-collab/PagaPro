@@ -5,7 +5,7 @@ import { Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useCan } from "@/components/layout/capability-provider";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/konfigurime/settings-card";
 import {
   Dialog,
   DialogContent,
@@ -140,11 +140,11 @@ export function DepartmentsSettingsPanel(props: {
             Struktura organizative e kompanisë. Punonjësit caktohen në departament nga forma e punonjësit.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-6">
+        <CardContent className="space-y-3">
           {canWrite ? (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="flex min-w-[220px] flex-1 flex-col gap-1.5">
-              <Label htmlFor="new-department-name">Emri i departamentit</Label>
+              <Label className="text-[11.5px] font-medium text-ink-500" htmlFor="new-department-name">Emri i departamentit</Label>
               <Input
                 id="new-department-name"
                 value={newName}
@@ -166,11 +166,11 @@ export function DepartmentsSettingsPanel(props: {
           ) : null}
 
           {departments.length === 0 ? (
-            <p className="rounded-md border border-border bg-muted/20 px-4 py-8 text-center text-sm text-muted-foreground">
+            <p className="rounded-lg border border-line bg-fill-faint px-4 py-8 text-center text-[13px] text-ink-500">
               Nuk ka departamente. Shtoni të parin më sipër ose nga forma e punonjësit.
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-md border border-border">
+            <div className="relative overflow-x-auto rounded-lg border border-line">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -232,7 +232,7 @@ export function DepartmentsSettingsPanel(props: {
                               aria-label={`Fshi ${row.name}`}
                               onClick={() => setDeleteTarget(row)}
                             >
-                              <Trash2 className="h-4 w-4 text-destructive" />
+                              <Trash2 className="h-4 w-4 text-tone-danger-fg" />
                             </Button>
                           </div>
                         )}

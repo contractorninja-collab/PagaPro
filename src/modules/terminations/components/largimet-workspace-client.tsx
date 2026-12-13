@@ -38,7 +38,7 @@ import {
   TERMINATION_NEXT_STEP_LABELS,
   type TerminationProgress,
 } from "@/modules/terminations/helpers/termination-progress";
-import { formatEur, formatSqDate } from "@/modules/employees/components/employees-labels";
+import { formatEur, formatSqDate, formatSqDateTime } from "@/modules/employees/components/employees-labels";
 import {
   EditTerminationButton,
   NewTerminationButton,
@@ -117,7 +117,7 @@ export interface TerminationCaseDetail {
 
 /* ── Shared bits ──────────────────────────────────────────────────────── */
 
-const CARD = "rounded-[12px] border border-line bg-white shadow-card";
+const CARD = "rounded-lg border border-line bg-white";
 const BTN = buttonVariants({ size: "sm" });
 const BTN_SECONDARY = buttonVariants({ variant: "secondary", size: "sm" });
 
@@ -160,15 +160,12 @@ function monthLabel(month: number, year: number) {
 function fmtDays(raw: string) {
   const n = Number(raw);
   if (!Number.isFinite(n)) return raw;
-  return n.toLocaleString("sq-AL", { maximumFractionDigits: 2 });
+  // Not toLocaleString: the browser and the server disagree on the separator.
+  return String(Number(n.toFixed(2))).replace(".", ",");
 }
 
 function fmtDateTime(iso: string) {
-  try {
-    return new Date(iso).toLocaleString("sq-AL", { timeZone: "UTC" });
-  } catch {
-    return iso;
-  }
+  return formatSqDateTime(iso);
 }
 
 function Avatar({ initials, size = "md" }: { initials: string; size?: "md" | "lg" }) {
@@ -177,7 +174,7 @@ function Avatar({ initials, size = "md" }: { initials: string; size?: "md" | "lg
       aria-hidden
       className={cn(
         "flex shrink-0 items-center justify-center rounded-full bg-brand-navy font-bold text-white",
-        size === "lg" ? "h-12 w-12 text-[16px]" : "h-9 w-9 text-[12px]",
+        size === "lg" ? "h-9 w-9 text-[13px]" : "h-7 w-7 text-[11px]",
       )}
     >
       {initials}
@@ -186,10 +183,10 @@ function Avatar({ initials, size = "md" }: { initials: string; size?: "md" | "lg
 }
 
 function ProgressPill({ item }: { item: TerminationCaseListItem }) {
-  if (item.status === "CANCELLED") return <StatusPill tone="neutral">Anuluar</StatusPill>;
-  if (item.status === "COMPLETED") return <StatusPill tone="success">Mbyllur</StatusPill>;
+  if (item.status === "CANCELLED") return <StatusPill tone="neutral" size="sm">Anuluar</StatusPill>;
+  if (item.status === "COMPLETED") return <StatusPill tone="success" size="sm">Mbyllur</StatusPill>;
   return (
-    <StatusPill tone={item.progress.next === "complete" ? "success" : "info"}>
+    <StatusPill tone={item.progress.next === "complete" ? "success" : "info"} size="sm">
       {item.progress.done} nga {item.progress.total}
     </StatusPill>
   );
@@ -205,6 +202,7 @@ export function LargimetWorkspaceClient(props: {
   detail: TerminationCaseDetail | null;
   employees: TerminationEmployeeOption[];
 }) {
+  const router = useRouter();
   const canWriteEmployees = useCan("employees.write");
   const selected = props.cases.find((c) => c.id === props.selectedId) ?? null;
   const openCount = props.cases.filter((c) => !c.progress.closed).length;
@@ -230,12 +228,18 @@ export function LargimetWorkspaceClient(props: {
   if (props.cases.length === 0) {
     return (
       <>
-        <AppSubBar eyebrow="Menaxhimi i largimeve" title="Largimet" actions={newButton} />
-        <div className={cn(CARD, "mx-auto max-w-xl px-6 py-12 text-center")}>
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-tone-info-bg text-brand-blue">
-            <UserMinus className="h-5 w-5" aria-hidden />
+        <AppSubBar
+          backHref="/punonjesit"
+          backLabel="Punonjësit"
+          title="Largimet"
+          description="Rastet e largimit: miratimi, vendimi, paga e fundit dhe kalimi te ish-punonjësit."
+          actions={newButton}
+        />
+        <div className={cn(CARD, "mx-auto max-w-xl px-6 py-10 text-center")}>
+          <span className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-tone-info-bg text-brand-blue">
+            <UserMinus className="h-4 w-4" aria-hidden />
           </span>
-          <h2 className="mt-4 text-[16px] font-bold text-ink-900">Asnjë largim ende</h2>
+          <h2 className="mt-3 text-[14px] font-semibold text-ink-900">Asnjë largim ende</h2>
           <p className="mt-1.5 text-[13px] leading-relaxed text-ink-500">
             Kur dikush largohet, hape rastin këtu. PagaPRO të çon hap pas hapi: miratimi, vendimi,
             paga e fundit dhe kalimi te ish-punonjësit.
@@ -248,39 +252,63 @@ export function LargimetWorkspaceClient(props: {
 
   return (
     <>
-      <AppSubBar eyebrow="Menaxhimi i largimeve" title="Largimet" actions={newButton} />
+      <AppSubBar
+        backHref="/punonjesit"
+        backLabel="Punonjësit"
+        title="Largimet"
+        description={summary(openCount, closedCount)}
+        actions={newButton}
+        tabs={
+          <div role="tablist" aria-label="Filtro rastet" className="-mb-px flex gap-5">
+            {(
+              [
+                ["open", "Të hapura", openCount],
+                ["closed", "Të mbyllura", closedCount],
+              ] as const
+            ).map(([key, label, count]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={view === key}
+                onClick={() => {
+                  setView(key);
+                  // On a phone the open case hides the list; a tab means "show me the list".
+                  if (props.explicitSelection && window.matchMedia("(max-width: 1023px)").matches) {
+                    router.push("/largimet", { scroll: false });
+                  }
+                }}
+                className={cn(
+                  "flex shrink-0 items-center gap-1.5 border-b-2 pb-2 pt-1 text-[13px] transition-colors",
+                  view === key
+                    ? "border-brand-blue font-semibold text-ink-900"
+                    : "border-transparent font-medium text-ink-500 hover:text-ink-900",
+                )}
+              >
+                {label}
+                <span
+                  className={cn(
+                    "rounded-[4px] px-1.5 text-[11px] font-semibold tabular-nums leading-[18px]",
+                    key === "open" && count > 0 ? "bg-tone-info-bg text-tone-info-fg" : "bg-fill text-ink-500",
+                  )}
+                >
+                  {count}
+                </span>
+              </button>
+            ))}
+          </div>
+        }
+      />
 
-      <div className="grid items-start gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
+      <div className="grid items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
         {/* Cases list */}
         <section
           aria-label="Rastet"
-          className={cn(CARD, "overflow-hidden", props.explicitSelection && "hidden lg:block")}
+          className={cn(CARD, "overflow-hidden lg:sticky lg:top-[60px]", props.explicitSelection && "hidden lg:block")}
         >
-          <div className="border-b border-line-soft p-3">
-            <div role="tablist" aria-label="Filtro rastet" className="flex rounded-[8px] bg-fill p-0.5">
-              {(
-                [
-                  ["open", `Të hapura (${openCount})`],
-                  ["closed", `Të mbyllura (${closedCount})`],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={view === key}
-                  onClick={() => setView(key)}
-                  className={cn(
-                    "flex-1 rounded-[6px] px-2 py-1.5 text-[12.5px] font-semibold transition-colors",
-                    view === key ? "bg-white text-ink-900 shadow-sm" : "text-ink-500 hover:text-ink-700",
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {props.cases.length > 6 ? (
-              <label className="relative mt-2 block">
+          {props.cases.length > 6 ? (
+            <div className="border-b border-line-soft p-2">
+              <label className="relative block">
                 <span className="sr-only">Kërko punonjësin</span>
                 <Search
                   className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-400"
@@ -290,17 +318,17 @@ export function LargimetWorkspaceClient(props: {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Kërko punonjësin…"
-                  className="h-9 w-full rounded-[8px] border border-line bg-white pl-8 pr-2.5 text-[13px] outline-none focus:border-brand-blue"
+                  className="h-7 w-full rounded-btn border border-line-strong bg-white pl-8 pr-2.5 text-[12.5px] text-ink-900 outline-none placeholder:text-ink-400 focus-visible:border-brand-blue focus-visible:ring-2 focus-visible:ring-brand-blue/30"
                 />
               </label>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
           {visible.length === 0 ? (
-            <p className="px-4 py-8 text-center text-[13px] text-ink-500">
+            <p className="px-4 py-6 text-center text-[12.5px] text-ink-500">
               {view === "open" ? "Asnjë rast i hapur." : "Asnjë rast i mbyllur."}
             </p>
           ) : (
-            <ul className="max-h-[70vh] overflow-y-auto">
+            <ul className="max-h-[calc(100vh-180px)] overflow-y-auto">
               {visible.map((c) => {
                 const active = c.id === props.selectedId;
                 return (
@@ -310,22 +338,22 @@ export function LargimetWorkspaceClient(props: {
                       scroll={false}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "flex items-center gap-3 px-3.5 py-3 transition-colors",
+                        "flex items-center gap-2.5 px-3 py-2 transition-colors",
                         active
-                          ? "bg-tone-info-bg shadow-[inset_3px_0_0_theme(colors.brand.blue.DEFAULT)]"
+                          ? "bg-tone-info-bg shadow-[inset_2px_0_0_theme(colors.brand.blue.DEFAULT)]"
                           : "hover:bg-fill-faint",
                       )}
                     >
                       <Avatar initials={c.initials} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13.5px] font-semibold text-ink-900">
+                        <span className="block truncate text-[13px] font-medium text-ink-900">
                           {c.employeeName}
                         </span>
-                        <span className="block truncate text-[12px] text-ink-500">
+                        <span className="block truncate text-[11.5px] text-ink-500">
                           {TERMINATION_TYPE_LABELS[c.type]} · {formatSqDate(c.lastWorkingDay)}
                         </span>
                         {c.progress.next ? (
-                          <span className="mt-0.5 block truncate text-[11.5px] font-medium text-brand-blue">
+                          <span className="block truncate text-[11.5px] font-medium text-brand-blue">
                             {TERMINATION_NEXT_STEP_LABELS[c.progress.next]}
                           </span>
                         ) : null}
@@ -344,7 +372,7 @@ export function LargimetWorkspaceClient(props: {
           {props.explicitSelection ? (
             <Link
               href="/largimet"
-              className="mb-3 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink-500 hover:text-ink-700 lg:hidden"
+              className="mb-2 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ink-500 hover:text-ink-700 lg:hidden"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
               Të gjitha rastet
@@ -353,7 +381,7 @@ export function LargimetWorkspaceClient(props: {
           {props.detail ? (
             <CaseView key={props.detail.termination.id} detail={props.detail} />
           ) : (
-            <div className={cn(CARD, "px-6 py-12 text-center text-[13px] text-ink-500")}>
+            <div className={cn(CARD, "px-6 py-10 text-center text-[13px] text-ink-500")}>
               {props.selectedId ? "Ky rast nuk u gjet." : "Zgjidh një rast nga lista."}
             </div>
           )}
@@ -450,35 +478,30 @@ function CaseView({ detail }: { detail: TerminationCaseDetail }) {
   const completeReady = progress.steps.complete !== "blocked" && t.status === "APPROVED";
 
   return (
-    <div className="space-y-4">
-      {/* Case header */}
-      <section className={cn(CARD, "p-5")}>
-        <div className="flex flex-wrap items-start gap-4">
+    <div className="space-y-3">
+      {/* Case header: who, where the case stands, and the facts it turns on */}
+      <section className={CARD}>
+        <div className="flex flex-wrap items-center gap-3 px-4 pb-2.5 pt-3">
           <Avatar initials={initials} size="lg" />
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <Link
                 href={`/punonjesit/${t.employee.id}`}
-                className="text-[18px] font-bold tracking-[-0.02em] text-ink-900 hover:text-brand-blue"
+                className="font-display text-[17px] font-bold tracking-[-0.01em] text-ink-900 hover:text-brand-blue"
               >
                 {name}
               </Link>
               <StatusPill tone={STATUS_TONE[t.status]}>{TERMINATION_STATUS_LABELS[t.status]}</StatusPill>
             </div>
-            <p className="mt-1 text-[13px] text-ink-500">
+            <p className="m-0 text-[12.5px] text-ink-500">
               {[t.employee.jobTitle, t.employee.department?.name].filter(Boolean).join(" · ") || "—"}
               {" · "}Punësuar më {formatSqDate(t.employee.hireDate)}
-            </p>
-            <p className="mt-0.5 text-[13px] text-ink-500">
-              {TERMINATION_TYPE_LABELS[t.type]} · Dita e fundit{" "}
-              <span className="font-semibold text-ink-700">{formatSqDate(t.lastWorkingDay)}</span>
-              {t.noticeDays != null ? ` · Njoftim ${t.noticeDays} ditë` : ""}
             </p>
           </div>
           {!closed ? (
             <button
               type="button"
-              className={buttonVariants({ variant: "destructiveOutline", size: "sm" })}
+              className={buttonVariants({ variant: "destructiveOutline" })}
               disabled={pending || !canWriteEmployees}
               onClick={() => setConfirm("cancel")}
             >
@@ -486,29 +509,36 @@ function CaseView({ detail }: { detail: TerminationCaseDetail }) {
             </button>
           ) : null}
         </div>
-        {!closed ? (
-          <div className="mt-4">
-            <div className="flex items-center justify-between text-[12px] font-semibold text-ink-500">
-              <span>
-                {progress.done} nga {progress.total} hapa
-              </span>
-              {progress.next ? (
-                <span className="text-brand-blue">Tjetër: {TERMINATION_NEXT_STEP_LABELS[progress.next]}</span>
-              ) : null}
+        <dl className="m-0 flex flex-wrap gap-x-8 gap-y-2 border-t border-line-soft px-4 py-2.5">
+          <HeaderFact label="Lloji">{TERMINATION_TYPE_LABELS[t.type]}</HeaderFact>
+          <HeaderFact label="Dita e fundit">{formatSqDate(t.lastWorkingDay)}</HeaderFact>
+          <HeaderFact label="Njoftimi">{t.noticeDays != null ? `${t.noticeDays} ditë` : "—"}</HeaderFact>
+          {!closed ? (
+            <div className="min-w-[180px] flex-1">
+              <dt className="flex justify-between text-[11px] text-ink-500">
+                <span>
+                  Hapat · {progress.done} nga {progress.total}
+                </span>
+                {progress.next ? (
+                  <span className="font-medium text-brand-blue">
+                    Tjetër: {TERMINATION_NEXT_STEP_LABELS[progress.next]}
+                  </span>
+                ) : null}
+              </dt>
+              <dd className="m-0 mt-1.5 h-1.5 overflow-hidden rounded-full bg-fill">
+                <div
+                  className="h-full rounded-full bg-brand-blue transition-[width]"
+                  style={{ width: `${(progress.done / progress.total) * 100}%` }}
+                />
+              </dd>
             </div>
-            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-fill">
-              <div
-                className="h-full rounded-full bg-brand-blue transition-[width]"
-                style={{ width: `${(progress.done / progress.total) * 100}%` }}
-              />
-            </div>
-          </div>
-        ) : null}
+          ) : null}
+        </dl>
       </section>
 
       {t.status === "COMPLETED" ? (
-        <div className="flex items-start gap-3 rounded-[12px] border border-tone-success-border bg-tone-success-bg px-4 py-3 text-[13px] text-tone-success-fg">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+        <div className="flex items-start gap-2.5 rounded-lg border border-tone-success-border bg-tone-success-bg px-3 py-2 text-[12.5px] text-tone-success-fg">
+          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
           <p>
             Largimi u përfundua{t.completedAt ? ` më ${formatSqDate(t.completedAt)}` : ""}. {name} tani
             figuron te ish-punonjësit.{" "}
@@ -518,7 +548,7 @@ function CaseView({ detail }: { detail: TerminationCaseDetail }) {
           </p>
         </div>
       ) : t.status === "CANCELLED" ? (
-        <div className="rounded-[12px] border border-line bg-fill-faint px-4 py-3 text-[13px] text-ink-600">
+        <div className="rounded-lg border border-line bg-fill-faint px-3 py-2 text-[12.5px] text-ink-600">
           Ky largim u anulua. {name} mbetet punonjës aktiv. Nëse largohet sërish, hap një rast të ri.
         </div>
       ) : null}
@@ -535,7 +565,7 @@ function CaseView({ detail }: { detail: TerminationCaseDetail }) {
             ) : null
           }
         >
-          <dl className="grid max-w-2xl gap-x-6 gap-y-1.5 text-[13px] sm:grid-cols-2">
+          <dl className="m-0 grid max-w-3xl gap-x-8 text-[13px] sm:grid-cols-2">
             <Fact label="Lloji">{TERMINATION_TYPE_LABELS[t.type]}</Fact>
             <Fact label="Dita e fundit e punës">{formatSqDate(t.lastWorkingDay)}</Fact>
             <Fact label="Data e ndërprerjes">{formatSqDate(t.terminationDate)}</Fact>
@@ -660,7 +690,7 @@ function CaseView({ detail }: { detail: TerminationCaseDetail }) {
           {leave ? (
             <>
               <p className="text-[13px] text-ink-700">
-                <span className="text-[15px] font-bold tabular-nums text-ink-900">
+                <span className="font-semibold tabular-nums text-ink-900">
                   {fmtDays(leave.remainingDays)} ditë
                 </span>{" "}
                 pushim vjetor i akumuluar e i pashfrytëzuar ({detail.unusedLeave.year})
@@ -862,7 +892,7 @@ function Step(props: {
   return (
     <li
       className={cn(
-        "flex gap-3.5 px-5 py-4",
+        "flex gap-3 px-4 py-3",
         props.state === "active" && "bg-tone-info-bg/40",
       )}
       aria-current={props.state === "active" ? "step" : undefined}
@@ -872,7 +902,7 @@ function Step(props: {
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <h3
             className={cn(
-              "pt-0.5 text-[14px] font-bold tracking-[-0.01em]",
+              "pt-1 text-[13px] font-semibold",
               props.state === "idle" || props.state === "blocked" ? "text-ink-500" : "text-ink-900",
             )}
           >
@@ -880,7 +910,7 @@ function Step(props: {
           </h3>
           {props.action ? <div className="shrink-0">{props.action}</div> : null}
         </div>
-        <div className="mt-1.5">{props.children}</div>
+        <div className="mt-1">{props.children}</div>
       </div>
     </li>
   );
@@ -888,15 +918,15 @@ function Step(props: {
 
 function InfoStep({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <li className="flex gap-3.5 px-5 py-4">
+    <li className="flex gap-3 px-4 py-3">
       <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-fill text-ink-400">
         <Info className="h-3.5 w-3.5" aria-hidden />
       </span>
       <div className="min-w-0 flex-1">
-        <h3 className="pt-0.5 text-[14px] font-bold tracking-[-0.01em] text-ink-900">
+        <h3 className="pt-1 text-[13px] font-semibold text-ink-900">
           {title} <span className="text-[12px] font-medium text-ink-400">· për informim</span>
         </h3>
-        <div className="mt-1.5">{children}</div>
+        <div className="mt-1">{children}</div>
       </div>
     </li>
   );
@@ -904,34 +934,50 @@ function InfoStep({ title, children }: { title: string; children: ReactNode }) {
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex justify-between gap-3 sm:justify-start">
-      <dt className="text-ink-500">{label}:</dt>
-      <dd className="font-medium text-ink-900">{children}</dd>
+    <div className="grid grid-cols-[150px_minmax(0,1fr)] gap-3 border-b border-line-soft py-1.5">
+      <dt className="text-ink-500">{label}</dt>
+      <dd className="m-0 min-w-0 text-ink-900">{children}</dd>
     </div>
   );
+}
+
+function HeaderFact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11px] text-ink-500">{label}</dt>
+      <dd className="m-0 font-display text-[15px] font-bold leading-tight tabular-nums text-ink-900">{children}</dd>
+    </div>
+  );
+}
+
+/** "1 rast i hapur · 2 të mbyllura" — the page's state in a line. */
+function summary(open: number, closed: number): string {
+  const o = open === 0 ? "Asnjë rast i hapur" : open === 1 ? "1 rast i hapur" : `${open} raste të hapura`;
+  const c = closed === 1 ? "1 i mbyllur" : `${closed} të mbyllura`;
+  return `${o} · ${c}`;
 }
 
 function History({ detail }: { detail: TerminationCaseDetail }) {
   const count = detail.activities.length;
   return (
     <details className={cn(CARD, "group")}>
-      <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-3.5 text-[13.5px] font-bold text-ink-900">
+      <summary className="flex h-10 cursor-pointer list-none items-center justify-between px-4 text-[13px] font-semibold text-ink-900">
         Historiku i rastit
         <span className="text-[12px] font-medium text-ink-400 group-open:hidden">
           {count} ngjarje · Shfaq
         </span>
         <span className="hidden text-[12px] font-medium text-ink-400 group-open:inline">Fshih</span>
       </summary>
-      <div className="grid gap-5 border-t border-line-soft px-5 py-4 md:grid-cols-2">
+      <div className="grid gap-5 border-t border-line-soft px-4 py-3 md:grid-cols-2">
         <div>
-          <h4 className="text-[11px] font-bold uppercase tracking-[0.04em] text-ink-400">Aktiviteti</h4>
+          <h4 className="text-[11.5px] font-semibold uppercase tracking-[0.05em] text-ink-400">Aktiviteti</h4>
           {detail.activities.length === 0 ? (
             <p className="mt-2 text-[13px] text-ink-500">Asnjë aktivitet.</p>
           ) : (
-            <ul className="mt-2 space-y-2.5">
+            <ul className="mt-1.5 space-y-1.5">
               {detail.activities.map((a) => (
                 <li key={a.id}>
-                  <p className="text-[13px] font-medium text-ink-900">{a.summary}</p>
+                  <p className="text-[13px] text-ink-900">{a.summary}</p>
                   <p className="text-[12px] tabular-nums text-ink-400">
                     {fmtDateTime(a.occurredAt)} · {a.actor?.displayName ?? a.actor?.email ?? "—"}
                   </p>
@@ -941,16 +987,16 @@ function History({ detail }: { detail: TerminationCaseDetail }) {
           )}
         </div>
         <div>
-          <h4 className="text-[11px] font-bold uppercase tracking-[0.04em] text-ink-400">
+          <h4 className="text-[11.5px] font-semibold uppercase tracking-[0.05em] text-ink-400">
             Në profilin e punonjësit
           </h4>
           {detail.timeline.length === 0 ? (
             <p className="mt-2 text-[13px] text-ink-500">Asnjë ngjarje.</p>
           ) : (
-            <ul className="mt-2 space-y-2.5">
+            <ul className="mt-1.5 space-y-1.5">
               {detail.timeline.map((ev) => (
                 <li key={ev.id}>
-                  <p className="text-[13px] font-medium text-ink-900">{ev.title}</p>
+                  <p className="text-[13px] text-ink-900">{ev.title}</p>
                   <p className="text-[12px] tabular-nums text-ink-400">{fmtDateTime(ev.occurredAt)}</p>
                 </li>
               ))}
@@ -958,7 +1004,7 @@ function History({ detail }: { detail: TerminationCaseDetail }) {
           )}
           {detail.audits.length > 0 ? (
             <>
-              <h4 className="mt-4 text-[11px] font-bold uppercase tracking-[0.04em] text-ink-400">
+              <h4 className="mt-4 text-[11.5px] font-semibold uppercase tracking-[0.05em] text-ink-400">
                 Regjistri i auditimit
               </h4>
               <ul className="mt-2 space-y-1.5">

@@ -18,9 +18,34 @@ export interface FormFieldProps {
   required?: boolean;
   children: ReactNode;
   className?: string;
+  /** Label on the left, control on the right (from sm up) — the dense side-panel forms. */
+  inline?: boolean;
 }
 
-export function FormField({ label, hint, error, required, children, className }: FormFieldProps) {
+export function FormField({ label, hint, error, required, children, className, inline = false }: FormFieldProps) {
+  if (inline) {
+    return (
+      <div className={cn("grid gap-1 sm:grid-cols-[150px_minmax(0,1fr)] sm:items-start sm:gap-3", className)}>
+        <span className="text-[13px] text-ink-600 sm:pt-[7px]">
+          {label}
+          {required ? (
+            <span className="ml-0.5 text-tone-danger-fg" aria-hidden>
+              *
+            </span>
+          ) : null}
+        </span>
+        <div className="min-w-0 space-y-1">
+          {children}
+          {hint ? <p className="text-[11.5px] leading-snug text-ink-400">{hint}</p> : null}
+          {error ? (
+            <p className="text-[11.5px] font-medium text-tone-danger-fg" role="alert">
+              {error}
+            </p>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className={cn("space-y-2", className)}>
       <div className="flex flex-wrap items-baseline gap-2">

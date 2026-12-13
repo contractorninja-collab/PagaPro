@@ -34,7 +34,7 @@ export function WarningIssueTrigger({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
         Lësho vërejtje
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>

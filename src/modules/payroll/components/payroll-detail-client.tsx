@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { AlertTriangle, ChevronRight } from "lucide-react";
 import { useCan } from "@/components/layout/capability-provider";
 import type { Capability } from "@/server/permissions";
 import type { PayrollPeriodStatus } from "@prisma/client";
@@ -28,12 +29,13 @@ import { PayrollCorrectionsPanel } from "@/modules/payroll/components/correction
 import { PayrollDocumentsTab } from "@/modules/payroll/components/tabs/payroll-documents-tab";
 import { PayrollAtkTab } from "@/modules/payroll/components/tabs/payroll-atk-tab";
 import { PayrollHistoryTab } from "@/modules/payroll/components/tabs/payroll-history-tab";
-import { CARD, CARD_TITLE } from "@/modules/payroll/components/payroll-card";
 import { canGenerateAtkExport } from "@/modules/payroll/atk/atk-export-eligibility";
 import { cn } from "@/lib/utils";
 
-const SEG_TRIGGER =
-  "rounded-[7px] px-[15px] py-[7px] text-[13px] font-medium text-ink-500 transition-colors hover:text-ink-700 data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-ink-900 data-[state=active]:shadow-[0_1px_2px_rgba(15,23,42,0.08)]";
+/** Underline tabs at the sub-bar's bottom edge, same as every other module. */
+const TAB_TRIGGER =
+  "-mb-px flex shrink-0 items-center gap-1.5 rounded-none border-b-2 border-transparent bg-transparent px-0 pb-2 pt-1 text-[13px] font-medium text-ink-500 shadow-none transition-colors hover:text-ink-900 data-[state=active]:border-brand-blue data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-ink-900 data-[state=active]:shadow-none";
+const TAB_COUNT = "rounded-[4px] bg-fill px-1.5 text-[11px] font-semibold tabular-nums leading-[18px] text-ink-500";
 
 /** Plain payroll decimal string → EUR display (e.g. €999,999.99) without clipping large amounts. */
 function formatPayrollEuro(amountStr: string | null): string {
@@ -77,17 +79,23 @@ function PayrollTotalsStrip({ data }: { data: PayrollDetailDto }) {
   ] : [{ label: "Punonjës", display: formatHeadcount(String(totals.headcount)) }];
 
   return (
-    <div aria-label="Totalet" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+    <div
+      aria-label="Totalet"
+      className={cn(
+        "-mx-4 grid border-b border-line bg-white md:-mx-6",
+        moneyVisible ? "grid-cols-2 md:grid-cols-3 xl:grid-cols-6" : "grid-cols-1",
+      )}
+    >
       {cells.map((cell) => (
         <div
           key={cell.label}
-          className="rounded-xl border border-line bg-white px-4 py-3.5 shadow-card"
+          className="min-w-0 border-b border-r border-line-soft px-4 py-2.5 md:px-6 xl:border-b-0 xl:last:border-r-0"
         >
-          <p className="text-[11px] font-bold uppercase tracking-[0.04em] text-ink-400">{cell.label}</p>
+          <p className="truncate text-[11.5px] font-medium text-ink-500">{cell.label}</p>
           <p
             className={cn(
-              "mt-1.5 truncate text-[20px] font-extrabold leading-none tracking-[-0.02em] text-ink-900 [font-variant-numeric:tabular-nums]",
-              cell.accent && "text-[#1d4ed8]",
+              "mt-0.5 truncate font-display text-[18px] font-bold leading-tight text-ink-900 [font-variant-numeric:tabular-nums]",
+              cell.accent && "text-brand-blue",
             )}
             title={cell.display}
           >
@@ -141,7 +149,11 @@ interface WorkflowAction {
   capability: Capability;
 }
 
-/** A workflow button carries its own explanation — nobody should have to guess. */
+/**
+ * A workflow button carries its own explanation — nobody should have to guess.
+ * The hint is the button's tooltip, and the next step's hint is also spelled
+ * out in the header's facts line.
+ */
 function WorkflowButton({ action }: { action: WorkflowAction }) {
   return (
     <Button
@@ -149,10 +161,9 @@ function WorkflowButton({ action }: { action: WorkflowAction }) {
       variant={action.variant}
       onClick={action.run}
       disabled={action.disabled}
-      className="h-auto flex-col items-start gap-0.5 py-2 text-left"
+      title={action.hint}
     >
-      <span className="text-[13px] font-semibold leading-tight">{action.label}</span>
-      <span className="text-[10.5px] font-normal leading-tight opacity-75">{action.hint}</span>
+      {action.label}
     </Button>
   );
 }
@@ -344,32 +355,79 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
     .filter(Boolean)
     .join(" ");
 
+  const nextStep = visibleWorkflowActions.find((a) => a.variant === "default") ?? null;
+  const counts = {
+    documents: data.documents.length,
+    atk: data.atkExports.filter((x) => !x.isArchived).length,
+    corrections: data.corrections.length,
+  };
+
   return (
-    <>
+    <Tabs value={tab} onValueChange={setTab} className="w-full">
       <AppSubBar
         dense
+        flush
         backHref="/pagat"
         backLabel="Pagat"
         title={payroll.monthLabel}
         status={<PayrollSubBarStatus status={payroll.status} />}
-        description={subBarDescription || undefined}
+        description={
+          subBarDescription || nextStep ? (
+            <>
+              {subBarDescription}
+              {nextStep ? (
+                <span className="text-ink-700">
+                  {subBarDescription ? " · " : ""}
+                  <span className="font-medium">Hapi tjetër:</span> {nextStep.hint}
+                </span>
+              ) : null}
+            </>
+          ) : undefined
+        }
         actions={
           visibleWorkflowActions.length > 0 ? (
-            <div className="hidden flex-wrap items-stretch gap-2 lg:flex">
+            <div className="hidden flex-wrap items-center gap-1.5 lg:flex">
               {visibleWorkflowActions.map((a) => (
                 <WorkflowButton key={a.id} action={a} />
               ))}
             </div>
           ) : undefined
         }
+        tabs={
+          <TabsList className="flex h-auto w-full justify-start gap-5 overflow-x-auto rounded-none border-0 bg-transparent p-0 text-ink-500 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <TabsTrigger className={TAB_TRIGGER} value="spreadsheet">
+              Pasqyra
+              <span className={TAB_COUNT}>{data.entries.length}</span>
+            </TabsTrigger>
+            <TabsTrigger className={TAB_TRIGGER} value="documents">
+              Dokumente
+              {counts.documents > 0 ? <span className={TAB_COUNT}>{counts.documents}</span> : null}
+            </TabsTrigger>
+            <TabsTrigger className={TAB_TRIGGER} value="atk">
+              ATK
+              {counts.atk > 0 ? <span className={TAB_COUNT}>{counts.atk}</span> : null}
+            </TabsTrigger>
+            <TabsTrigger className={TAB_TRIGGER} value="history">
+              Historia
+            </TabsTrigger>
+            <TabsTrigger className={TAB_TRIGGER} value="corrections">
+              Korrigjimet
+              {counts.corrections > 0 ? <span className={TAB_COUNT}>{counts.corrections}</span> : null}
+            </TabsTrigger>
+          </TabsList>
+        }
       />
-      <div className="space-y-5 pb-24 lg:pb-8">
+      <div className="pb-24 lg:pb-8">
         <PayrollTotalsStrip data={data} />
 
         {payroll.validationWarnings.length > 0 ? (
-          <section className="rounded-xl border border-[#fde68a] bg-[#fffbeb] px-5 py-4 shadow-card">
-            <h2 className="mb-2 text-[13px] font-bold text-[#b45309]">Sinjalizime validimi</h2>
-            <ul className="list-disc space-y-1 pl-5 text-[13px] leading-relaxed text-[#92400e]">
+          <section className="-mx-4 border-b border-tone-warning-border bg-tone-warning-bg px-4 py-2 md:-mx-6 md:px-6">
+            <h2 className="flex items-center gap-1.5 text-[12.5px] font-semibold text-ink-900">
+              <AlertTriangle className="h-3.5 w-3.5 text-tone-warning-fg" aria-hidden />
+              Sinjalizime validimi
+              <span className="font-normal tabular-nums text-ink-500">{payroll.validationWarnings.length}</span>
+            </h2>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[12.5px] leading-relaxed text-ink-700">
               {payroll.validationWarnings.map((w, i) => (
                 <li key={i}>{w}</li>
               ))}
@@ -378,39 +436,41 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
         ) : null}
 
         {data.restrictedToEmployeeCount > 0 ? (
-          <section className="rounded-xl border border-[#fde68a] bg-[#fffbeb] px-5 py-4 shadow-card">
-            <h2 className="mb-2 text-[13px] font-bold text-[#b45309]">
-              Ky payroll është i kufizuar te {data.restrictedToEmployeeCount} punonjës
-            </h2>
-            <div className="space-y-2 text-[13px] leading-relaxed text-[#92400e]">
-              <p>
+          <section className="-mx-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-tone-warning-border bg-tone-warning-bg px-4 py-2 md:-mx-6 md:px-6">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-tone-warning-fg" aria-hidden />
+            <div className="min-w-0 flex-1 text-[12.5px] leading-relaxed">
+              <h2 className="inline font-semibold text-ink-900">
+                Ky payroll është i kufizuar te {data.restrictedToEmployeeCount} punonjës.
+              </h2>{" "}
+              <span className="text-ink-700">
                 Ripëllogaritja përfshin vetëm këta punonjës — punonjësit e tjerë të përshtatshëm nuk
                 shfaqen. Hiqni kufizimin që payroll-i të mbulojë të gjithë punonjësit e muajit.
-              </p>
-              {draftEditable && canPreparePayroll ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() =>
-                    void exec("U përfshinë të gjithë punonjësit.", includeAllEmployeesInPayrollAction(payroll.id))
-                  }
-                >
-                  Përfshi të gjithë punonjësit
-                </Button>
-              ) : null}
+              </span>
             </div>
+            {draftEditable && canPreparePayroll ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  void exec("U përfshinë të gjithë punonjësit.", includeAllEmployeesInPayrollAction(payroll.id))
+                }
+              >
+                Përfshi të gjithë punonjësit
+              </Button>
+            ) : null}
           </section>
         ) : null}
 
         {/* Reference data, not an alert — closed by default so it stops sitting
             between the header and the work. */}
         {data.operationalSettings ? (
-          <details className={CARD}>
-            <summary className={cn(CARD_TITLE, "cursor-pointer select-none list-none")}>
+          <details className="group -mx-4 border-b border-line bg-white md:-mx-6">
+            <summary className="flex h-9 cursor-pointer select-none list-none items-center gap-1.5 px-4 text-[12.5px] font-medium text-ink-500 hover:text-ink-900 md:px-6">
+              <ChevronRight className="h-3.5 w-3.5 transition-transform group-open:rotate-90" aria-hidden />
               Parametrat e llogaritjes
             </summary>
-            <div className="grid gap-x-4 gap-y-2 px-5 py-4 text-xs leading-relaxed text-ink-500 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-x-6 gap-y-1.5 border-t border-line-soft px-4 py-3 text-[12px] leading-relaxed text-ink-500 sm:grid-cols-2 md:px-6 lg:grid-cols-4">
               <p>Minimalja (bazë): €{data.operationalSettings.minimumSalaryMonthly}</p>
               <p>
                 Minimalja e planifikuar:{" "}
@@ -446,25 +506,6 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
             </div>
           </details>
         ) : null}
-
-        <Tabs value={tab} onValueChange={setTab} className="w-full">
-          <TabsList className="h-auto w-fit max-w-full justify-start gap-[3px] rounded-[10px] border-0 bg-fill-hover p-1 text-ink-500">
-            <TabsTrigger className={SEG_TRIGGER} value="spreadsheet">
-              Spreadsheet
-            </TabsTrigger>
-            <TabsTrigger className={SEG_TRIGGER} value="documents">
-              Dokumente
-            </TabsTrigger>
-            <TabsTrigger className={SEG_TRIGGER} value="atk">
-              ATK
-            </TabsTrigger>
-            <TabsTrigger className={SEG_TRIGGER} value="history">
-              Historia
-            </TabsTrigger>
-            <TabsTrigger className={SEG_TRIGGER} value="corrections">
-              Korrigjimet
-            </TabsTrigger>
-          </TabsList>
 
           <TabsContent value="spreadsheet" className="mt-4 space-y-3">
             <PayrollSpreadsheet
@@ -527,7 +568,6 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
               employeeOptions={correctionEmployees}
             />
           </TabsContent>
-        </Tabs>
 
         {/* Same capability filter as the desktop bar — iterating the unfiltered
             list gave an HR_MANAGER on a phone clickable Mirato/Kyç buttons that
@@ -552,6 +592,6 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
           </div>
         ) : null}
       </div>
-    </>
+    </Tabs>
   );
 }

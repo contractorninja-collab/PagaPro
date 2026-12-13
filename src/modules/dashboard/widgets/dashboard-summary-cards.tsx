@@ -23,8 +23,8 @@ function Delta({ text, tone }: { text: string; tone: Tone }) {
   return (
     <p
       className={cn(
-        "mt-1 text-[11.5px] font-medium",
-        tone === "up" ? "text-[#b45309]" : tone === "down" ? "text-[#15803d]" : "text-ink-400",
+        "mt-0.5 truncate text-[11.5px]",
+        tone === "up" ? "text-tone-warning-fg" : tone === "down" ? "text-tone-success-fg" : "text-ink-500",
       )}
     >
       {text}
@@ -47,17 +47,25 @@ function Tile({
 }) {
   const body = (
     <>
-      <p className="text-[11px] font-bold uppercase tracking-[0.04em] text-ink-400">{label}</p>
-      <p className="mt-1.5 text-[22px] font-extrabold leading-none tracking-[-0.02em] text-brand-navy tabular-nums">
+      <p className="flex items-center justify-between gap-2 text-[11.5px] font-medium text-ink-500">
+        <span className="truncate">{label}</span>
+        {href ? (
+          <ArrowRight
+            className="h-3 w-3 shrink-0 text-ink-300 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-blue"
+            aria-hidden
+          />
+        ) : null}
+      </p>
+      <p className="mt-0.5 font-display text-[18px] font-bold leading-tight text-ink-900 tabular-nums">
         {value}
       </p>
       {delta ? <Delta text={delta.text} tone={delta.tone} /> : null}
-      {hint ? <p className="mt-1 text-[11.5px] text-ink-400">{hint}</p> : null}
+      {hint ? <p className="mt-0.5 truncate text-[11.5px] text-ink-500">{hint}</p> : null}
     </>
   );
 
   const base =
-    "flex min-h-[104px] flex-col justify-center rounded-xl border border-line bg-white px-4 py-3.5 shadow-card";
+    "flex min-w-0 flex-col border-b border-r border-line-soft px-4 py-2.5 md:px-6 lg:border-b-0 lg:last:border-r-0";
 
   if (!href) return <div className={base}>{body}</div>;
 
@@ -66,17 +74,10 @@ function Tile({
       href={href}
       className={cn(
         base,
-        "group transition-colors hover:border-ink-300 hover:bg-fill-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "group transition-colors hover:bg-fill-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-blue/30",
       )}
     >
       {body}
-      <span className="mt-2 inline-flex items-center text-[11px] font-semibold text-brand-blue">
-        Hap
-        <ArrowRight
-          className="ml-1 h-3 w-3 transition-transform group-hover:translate-x-0.5"
-          aria-hidden
-        />
-      </span>
     </Link>
   );
 }
@@ -93,7 +94,7 @@ export function DashboardKpiCards({
   metrics: DashboardCostMetrics | null;
   movement: WorkforceMovementPointDto[];
   month: number;
-  /** "rail" sits beside the payroll hero; "wide" spans the page when the hero is collapsed. */
+  /** Kept for callers; the figures are always one full-bleed strip now. */
   layout?: "rail" | "wide";
 }) {
   const mom = metrics?.momEmployerCostPct ?? null;
@@ -102,11 +103,10 @@ export function DashboardKpiCards({
   const thisMonthMovement = movement[month - 1] ?? null;
 
   return (
-    // Two across in the rail: it is ~360px wide, and four columns there turns
-    // every label into a three-line wrap.
     <section
       aria-label="Treguesit kryesorë"
-      className={cn("grid gap-3", layout === "wide" ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-2")}
+      data-layout={layout}
+      className="-mx-4 grid grid-cols-2 border-b border-line bg-white md:-mx-6 lg:grid-cols-4"
     >
       <Tile
         label="Kosto e punëdhënësit"
@@ -182,9 +182,9 @@ export function DashboardKpiCards({
 
 export function DashboardKpiCardsSkeleton() {
   return (
-    <div className="grid grid-cols-2 gap-3" aria-hidden>
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-hidden>
       {Array.from({ length: 4 }).map((_, i) => (
-        <Skeleton key={i} className="h-[104px] w-full rounded-xl" />
+        <Skeleton key={i} className="h-[68px] w-full rounded-lg" />
       ))}
     </div>
   );

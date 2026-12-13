@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Building2, Check, ChevronDown, Search, Settings2, Users } from "lucide-react";
+import { Building2, Check, ChevronDown, Settings2, Users } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,7 +13,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { AlertsSheet } from "@/components/layout/alerts-sheet";
+import {
+  CommandPaletteProvider,
+  CommandPaletteTrigger,
+} from "@/components/layout/command-palette/command-palette";
 import { SIDEBAR_MODULES } from "@/components/layout/nav-config";
+import { TopNavItem } from "@/components/layout/top-nav-menu";
 import { PagaProLogo, PagaProMark } from "@/components/branding/logo";
 import { logoutAction, switchActiveCompanyAction } from "@/modules/auth/actions/auth-actions";
 import { cn } from "@/lib/utils";
@@ -36,10 +40,6 @@ function initialsOf(label: string | null | undefined): string {
   return `${first}${second}`.toUpperCase() || "PR";
 }
 
-function isActive(pathname: string, href: string): boolean {
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
-
 export function AppTopNav({
   activeCompanyLabel,
   activeCompanyId,
@@ -59,10 +59,7 @@ export function AppTopNav({
   /** Companies without the badge clock see no Prezenca tab — nothing changes for them. */
   timeClockEnabled?: boolean;
 }) {
-  const pathname = usePathname();
   const navTabs = NAV_TABS.filter((m) => !m.requiresTimeClock || timeClockEnabled);
-  const router = useRouter();
-  const [query, setQuery] = useState("");
   const [switching, setSwitching] = useState(false);
   const tenantMissing = activeCompanyLabel == null;
   /** Customers running several legal entities under one brand; everyone else sees no change. */
@@ -87,74 +84,40 @@ export function AppTopNav({
     window.location.assign(res.redirectTo);
   }
 
-  function onSearch(e: React.FormEvent) {
-    e.preventDefault();
-    const q = query.trim();
-    router.push(q ? `/punonjesit?q=${encodeURIComponent(q)}` : "/punonjesit");
-  }
-
   return (
-    <header className="sticky top-0 z-30 flex h-[60px] shrink-0 items-center gap-4 bg-brand-navy px-4 md:gap-7 md:px-[26px]">
+    <CommandPaletteProvider timeClockEnabled={timeClockEnabled}>
+    <header className="sticky top-0 z-30 flex h-11 shrink-0 items-center gap-3 bg-brand-navy px-4 md:gap-5 md:px-6">
       <Link
         href="/paneli"
         className="shrink-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
         aria-label="PagaPRO — ballina"
       >
         <span className="inline-flex items-center gap-2">
-          <PagaProMark size={26} surface="bareOnDark" />
+          <PagaProMark size={22} surface="bareOnDark" />
           <PagaProLogo variant="onDark" ariaHidden />
         </span>
       </Link>
 
-      <nav className="hidden min-w-0 flex-1 items-center gap-1 md:flex" aria-label="Navigimi kryesor">
-        {navTabs.map((tab) => {
-          const active = isActive(pathname, tab.href);
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex h-[34px] items-center rounded-lg px-[15px] text-[13.5px] transition-colors",
-                active
-                  ? "bg-white/[0.09] font-semibold text-white"
-                  : "font-medium text-slate-400 hover:text-white",
-              )}
-            >
-              {tab.label}
-            </Link>
-          );
-        })}
+      <nav className="hidden min-w-0 flex-1 items-stretch md:flex" aria-label="Navigimi kryesor">
+        {navTabs.map((module) => (
+          <TopNavItem key={module.href} module={module} />
+        ))}
       </nav>
 
       <div className="flex flex-1 items-center justify-end gap-2.5 md:flex-none">
-        <form
-          onSubmit={onSearch}
-          className="hidden h-9 items-center gap-2 rounded-[9px] bg-white/[0.07] px-3 lg:flex"
-          role="search"
-        >
-          <Search className="h-[15px] w-[15px] shrink-0 text-slate-400" aria-hidden />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Kërko punonjës…"
-            aria-label="Kërko punonjës"
-            className="w-[140px] bg-transparent text-[13px] text-slate-100 placeholder:text-slate-500 focus:outline-none"
-          />
-        </form>
+        <CommandPaletteTrigger />
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="flex h-9 items-center gap-2 rounded-[9px] bg-white/[0.07] px-3 transition-colors hover:bg-white/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+              className="flex h-7 items-center gap-2 rounded-btn bg-white/[0.07] px-2.5 transition-colors hover:bg-white/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
               aria-label="Kompania aktive"
             >
-              <Building2 className="h-[15px] w-[15px] shrink-0 text-slate-400" aria-hidden />
+              <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden />
               <span
                 className={cn(
-                  "hidden max-w-[160px] truncate text-[13px] font-semibold sm:inline",
+                  "hidden max-w-[160px] truncate text-[12.5px] font-semibold sm:inline",
                   tenantMissing ? "text-amber-300" : "text-slate-100",
                 )}
               >
@@ -220,7 +183,7 @@ export function AppTopNav({
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-brand-blue text-[12px] font-bold text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-blue text-[11px] font-bold text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
               aria-label="Profili"
             >
               {initialsOf(userLabel ?? userEmail)}
@@ -244,5 +207,6 @@ export function AppTopNav({
         </DropdownMenu>
       </div>
     </header>
+    </CommandPaletteProvider>
   );
 }

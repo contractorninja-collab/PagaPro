@@ -11,19 +11,17 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { formatSqDate } from "@/modules/employees/components/employees-labels";
 import { LEAVE_TYPE_LABELS_SQ, LEAVE_SUBTYPE_LABELS_SQ } from "@/modules/leaves/helpers/leave-type-metadata";
 import { payrollImpactLabel } from "@/modules/leaves/helpers/payroll-impact-label";
-import {
-  LEAVE_CARD,
-  LEAVE_TYPE_TONES,
-  LeaveFlagPills,
-  type LeaveConflictFlag,
-} from "@/modules/leaves/components/leave-ui";
+import { formatLeaveRange } from "@/modules/leaves/helpers/leave-date-range";
+import { fmtDays } from "@/modules/leaves/helpers/leave-balance-view";
+import { LEAVE_TYPE_TONES, type LeaveConflictFlag } from "@/modules/leaves/components/leave-ui";
 import type { PushimetLeaveRowDto } from "@/modules/leaves/types/pushimet";
 
-const TH = "px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-ink-400";
-const TD = "px-4 py-3 align-middle";
+const TH =
+  "sticky top-[89px] z-[5] h-8 whitespace-nowrap border-b border-line bg-fill-faint px-3 text-left align-middle text-[11.5px] font-medium text-ink-500 first:pl-4 last:pr-4 md:first:pl-6 md:last:pr-6";
+const TD =
+  "h-[34px] whitespace-nowrap border-b border-line-soft px-3 align-middle text-[13px] first:pl-4 last:pr-4 md:first:pl-6 md:last:pr-6";
 
 /**
  * Whether this leave has a document in the archive.
@@ -51,7 +49,7 @@ function LeaveDocumentCell({
     return (
       <Link
         href={`/dokumentet/${newest.artifactId}`}
-        className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12.5px] font-semibold text-brand-blue hover:underline"
+        className="inline-flex items-center gap-1 whitespace-nowrap text-[12.5px] font-medium text-brand-blue hover:underline"
       >
         <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden />
         Hape
@@ -100,69 +98,83 @@ export function LeaveRequestsTable(props: {
 
   if (rows.length === 0) {
     return (
-      <div className="rounded-xl border border-line bg-white px-4 py-12 text-center text-[13px] text-ink-500">
-        Nuk u gjet asnjë kërkesë për filtrat e zgjedhur.
+      <div className="hidden px-6 py-12 text-center md:block">
+        <p className="text-[13px] font-semibold text-ink-900">Asnjë kërkesë për këto filtra.</p>
+        <p className="mt-1 text-[12.5px] text-ink-500">
+          Ndryshoni muajin ose statusin, ose pastroni filtrat.
+        </p>
       </div>
     );
   }
 
   return (
-    <div className={`hidden overflow-hidden md:block ${LEAVE_CARD}`}>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[1020px] border-collapse text-[13px] text-[#111827]">
+    <div className="hidden md:block">
+      <div className="overflow-x-auto lg:overflow-visible">
+        <table className="w-full min-w-[920px] border-separate border-spacing-0">
           <thead>
-            <tr className="border-b border-line-soft bg-fill-faint">
+            <tr>
               <th className={TH}>Punonjësi</th>
               <th className={TH}>Lloji</th>
-              <th className={TH}>Nën-lloji</th>
-              <th className={TH}>Fillimi</th>
-              <th className={TH}>Mbarimi</th>
+              <th className={TH}>Periudha</th>
               <th className={`${TH} text-right`}>Ditë</th>
               <th className={TH}>Statusi</th>
-              <th className={TH}>Payroll</th>
+              <th className={TH}>Pagat</th>
               <th className={TH}>Dokumenti</th>
-              <th className={`${TH} text-right`}>Veprime</th>
+              <th className={`${TH} w-10`}>
+                <span className="sr-only">Veprime</span>
+              </th>
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => {
               const tone = LEAVE_TYPE_TONES[row.type];
-              const flags = flagsFor?.(row) ?? [];
+              // "Ndikon në pagë" is the Pagat column's job; the row only
+              // repeats warnings that change the decision.
+              const flags = (flagsFor?.(row) ?? []).filter((f) => f.key !== "payroll");
               const busy = busyId === row.id;
+              const days = row.workingDays ?? row.totalDays;
               return (
-                <tr
-                  key={row.id}
-                  className="border-b border-fill transition-colors last:border-0 hover:bg-fill-faint"
-                >
+                <tr key={row.id} className="group transition-colors hover:bg-fill-faint">
                   <td className={TD}>
-                    <div className="flex flex-col">
-                      <span className="font-semibold text-ink-900">{row.employeeName}</span>
-                      {row.departmentName ? (
-                        <span className="text-xs text-ink-500">{row.departmentName}</span>
-                      ) : null}
-                      <LeaveFlagPills flags={flags} className="mt-1.5" />
-                    </div>
+                    <Link
+                      href={`/pushimet/${row.id}`}
+                      className="font-medium text-ink-900 hover:text-brand-blue hover:underline"
+                    >
+                      {row.employeeName}
+                    </Link>
+                    {row.departmentName ? (
+                      <span className="ml-2 text-[12px] text-ink-400">{row.departmentName}</span>
+                    ) : null}
+                    {flags.map((f) => (
+                      <span
+                        key={f.key}
+                        className={`ml-2 text-[12px] font-medium ${
+                          f.tone === "destructive" ? "text-tone-danger-fg" : "text-tone-warning-fg"
+                        }`}
+                      >
+                        {f.label}
+                      </span>
+                    ))}
                   </td>
                   <td className={TD}>
-                    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                      <span className={`h-2 w-2 shrink-0 rounded-full ${tone.dot}`} aria-hidden />
+                    <span className="inline-flex items-center gap-1.5 text-ink-700">
+                      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${tone.dot}`} aria-hidden />
                       {LEAVE_TYPE_LABELS_SQ[row.type]}
+                      {row.subtype !== "NONE" ? (
+                        <span className="text-[12px] text-ink-400">· {LEAVE_SUBTYPE_LABELS_SQ[row.subtype]}</span>
+                      ) : null}
                     </span>
                   </td>
-                  <td className={`${TD} max-w-[160px] text-xs text-ink-500`}>
-                    {LEAVE_SUBTYPE_LABELS_SQ[row.subtype]}
+                  <td className={`${TD} tabular-nums text-ink-700`}>
+                    {formatLeaveRange(row.startDateIso, row.endDateIso)}
                   </td>
-                  <td className={`${TD} tabular-nums`}>{formatSqDate(row.startDateIso)}</td>
-                  <td className={`${TD} tabular-nums`}>{formatSqDate(row.endDateIso)}</td>
-                  <td className={`${TD} text-right tabular-nums text-ink-500`}>
-                    {row.workingDays ?? row.totalDays ?? "—"}
+                  <td className={`${TD} text-right tabular-nums text-ink-700`}>
+                    {days ? fmtDays(days) : "—"}
                   </td>
                   <td className={TD}>
                     <LeaveStatusBadge status={row.status} />
                   </td>
-                  <td className={`${TD} max-w-[140px] text-xs leading-snug text-ink-500`}>
-                    {payrollImpactLabel(row)}
-                  </td>
+                  <td className={`${TD} text-[12.5px] text-ink-500`}>{payrollImpactLabel(row)}</td>
                   <td className={TD}>
                     <LeaveDocumentCell row={row} onGenerate={onGenerate} />
                   </td>
@@ -172,7 +184,7 @@ export function LeaveRequestsTable(props: {
                         <button
                           type="button"
                           aria-label="Veprime"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-500 transition-colors hover:bg-fill-hover hover:text-ink-900"
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-btn text-ink-400 transition-colors hover:bg-fill-hover hover:text-ink-900"
                         >
                           <MoreHorizontal className="h-4 w-4" aria-hidden />
                         </button>

@@ -277,7 +277,7 @@ export function ContractorPayrollDetailClient(props: { detail: ContractorPeriodD
         ) : null}
 
         {detail.entries.length === 0 ? (
-          <div className="rounded-xl border border-line bg-white px-6 py-14 text-center shadow-card">
+          <div className="rounded-lg border border-line bg-white px-6 py-14 text-center">
             <p className="text-sm font-semibold text-ink-900">Nuk ka kontraktorë në këtë periudhë.</p>
             <p className="mx-auto mt-2 max-w-md text-[13px] text-ink-500">
               Shtypni &bdquo;Rifresko listën&rdquo; për t&apos;i mbushur rreshtat nga kontraktorët aktivë.
@@ -286,7 +286,7 @@ export function ContractorPayrollDetailClient(props: { detail: ContractorPeriodD
         ) : (
           <>
             <div className="hidden md:block">
-              <div className="overflow-hidden rounded-xl border border-line bg-white shadow-card">
+              <div className="overflow-hidden rounded-lg border border-line bg-white">
                 <div className="relative max-h-[min(70vh,720px)] overflow-x-auto overflow-y-auto">
                   <table className="w-full min-w-[1180px] border-collapse text-xs">
                     {/* Two header rows, exactly like the employee grid: the band names
@@ -457,7 +457,7 @@ export function ContractorPayrollDetailClient(props: { detail: ContractorPeriodD
                 <span>Paga fikse mbulon orët e rregullta; shtesë/vikend/festë/natë paguhen me premium sipër saj</span>
                 {!editable ? <span>redaktimi aktiv vetëm në DRAFT</span> : null}
                 {savedAt ? (
-                  <span className="text-[#047857]">
+                  <span className="text-tone-success-fg">
                     Ruajtur {savedAt.toLocaleTimeString("sq-AL", { hour: "2-digit", minute: "2-digit" })}
                   </span>
                 ) : null}
@@ -469,7 +469,7 @@ export function ContractorPayrollDetailClient(props: { detail: ContractorPeriodD
               {detail.entries.map((e) => {
                 const flat = e.payBasis === "MONTHLY_FLAT";
                 return (
-                  <div key={e.id} className="rounded-xl border border-line bg-white p-3 shadow-card">
+                  <div key={e.id} className="rounded-lg border border-line bg-white p-3">
                     <div className="flex items-baseline justify-between gap-2">
                       <div>
                         <p className="text-sm font-semibold leading-tight text-ink-900">

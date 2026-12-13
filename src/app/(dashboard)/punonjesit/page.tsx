@@ -5,6 +5,13 @@ import type { EmployeeFiltersDto } from "@/modules/employees/types";
 import { getEmployeesPageData } from "@/modules/employees/services/employee-service";
 import { isTimeClockEnabled } from "@/modules/timeclock/services/timeclock-entitlement";
 import { requireCompanyContextPage } from "@/server/company-context";
+import type { SubNavTab } from "@/components/layout/sub-nav-tabs";
+import { countOpenTerminations } from "@/modules/terminations/services/termination-queries";
+import { getHoursThisMonth, getLeaverCases } from "@/modules/employees/services/employee-list-extras";
+import { contractEndState } from "@/modules/employees/helpers/employee-list-views";
+import type { EmployeesListView } from "@/modules/employees/components/employees-table";
+import type { ContractorHoursMap, LeaverCaseMap } from "@/modules/employees/types";
+import { TERMINATION_TYPE_LABELS } from "@/modules/terminations/types";
 
 export const metadata: Metadata = {
   title: "Punonjësit",
@@ -57,12 +64,82 @@ export default async function PunonjesitPage({
     );
   }
 
+  /**
+   * Kontraktorët and Ish-punonjësit get their own columns and filters. The
+   * extra filters narrow the already-scoped rows here rather than in the
+   * shared query: they depend on data (departure cases, expiry windows) only
+   * these two views load.
+   */
+  const view: EmployeesListView =
+    filters.status === "TERMINATED"
+      ? "leavers"
+      : filters.employmentType === "CONTRACTOR"
+        ? "contractors"
+        : "default";
+  const basis = ["MONTHLY", "HOURLY"].includes(first(sp.basis)) ? first(sp.basis) : "";
+  const contract = ["skadon", "paafat"].includes(first(sp.kontrata)) ? first(sp.kontrata) : "";
+  const leaveType = Object.hasOwn(TERMINATION_TYPE_LABELS, first(sp.largimi)) ? first(sp.largimi) : "";
+  const leaveYear = /^\d{4}$/.test(first(sp.viti)) ? first(sp.viti) : "";
+  const todayIso = new Date().toISOString();
+  const timeClockEnabled = await isTimeClockEnabled(companyId);
+
+  let employees = data.employees;
+  let hoursById: ContractorHoursMap | undefined;
+  let leaverCases: LeaverCaseMap | undefined;
+  let leaveYears: number[] = [];
+
+  if (view === "contractors") {
+    if (basis) {
+      employees = employees.filter((e) => (e.compensationBasis === "HOURLY_GROSS") === (basis === "HOURLY"));
+    }
+    if (contract === "paafat") employees = employees.filter((e) => !e.contractEndDate);
+    if (contract === "skadon") {
+      employees = employees.filter((e) => {
+        const k = contractEndState(e.contractEndDate, todayIso).kind;
+        return k === "soon" || k === "expired";
+      });
+    }
+    if (timeClockEnabled) {
+      hoursById = await getHoursThisMonth(
+        companyId,
+        employees.filter((e) => e.compensationBasis === "HOURLY_GROSS").map((e) => e.id),
+      ).catch(() => ({}));
+    }
+  } else if (view === "leavers") {
+    leaverCases = await getLeaverCases(companyId, employees.map((e) => e.id)).catch(() => ({}));
+    const cases = leaverCases;
+    const leftOn = (id: string, fallback: string | null) => cases[id]?.terminationDate ?? fallback;
+    leaveYears = [
+      ...new Set(
+        employees
+          .map((e) => leftOn(e.id, e.terminationDate))
+          .filter((d): d is string => Boolean(d))
+          .map((d) => new Date(d).getUTCFullYear()),
+      ),
+    ].sort((a, b) => b - a);
+    if (leaveType) employees = employees.filter((e) => cases[e.id]?.type === leaveType);
+    if (leaveYear) {
+      employees = employees.filter((e) => {
+        const d = leftOn(e.id, e.terminationDate);
+        return d ? String(new Date(d).getUTCFullYear()) === leaveYear : false;
+      });
+    }
+    // Most recent departures first — the order HR looks for them in.
+    employees = [...employees].sort((a, b) =>
+      (leftOn(b.id, b.terminationDate) ?? "").localeCompare(leftOn(a.id, a.terminationDate) ?? ""),
+    );
+  }
+
   const defaults: EmployeesFilterValues = {
     q,
     status: filters.status ?? "",
     employmentType: filters.employmentType ?? "",
     departmentId: filters.departmentId ?? "",
     documentsMissing,
+    basis,
+    contract,
+    leaveType,
+    leaveYear,
   };
 
   /**
@@ -92,63 +169,91 @@ export default async function PunonjesitPage({
   const unfiltered = !activeStatus && !filters.employmentType && !documentsMissing;
   const hint = (active: boolean) =>
     active ? "Filtri aktiv — kliko për ta hequr" : "Kliko për të filtruar";
+  const openTerminations = await countOpenTerminations(companyId).catch(() => 0);
+
+  const tabs: SubNavTab[] = [
+    {
+      key: "total",
+      label: "Të gjithë",
+      count: data.counts.total,
+      href: cardHref({ status: "", employmentType: "", documentsMissing: false }),
+      active: unfiltered,
+      title: unfiltered ? "E gjithë lista" : "Kliko për të pastruar filtrat",
+    },
+    {
+      key: "active",
+      label: "Aktivë",
+      count: data.counts.active,
+      href: cardHref({ status: activeStatus === "ACTIVE" ? "" : "ACTIVE" }),
+      active: activeStatus === "ACTIVE",
+      title: hint(activeStatus === "ACTIVE"),
+    },
+    {
+      key: "onLeave",
+      label: "Në pushim",
+      count: data.counts.onLeave,
+      href: cardHref({ status: activeStatus === "ON_LEAVE" ? "" : "ON_LEAVE" }),
+      active: activeStatus === "ON_LEAVE",
+      title: hint(activeStatus === "ON_LEAVE"),
+    },
+    {
+      key: "contractors",
+      label: "Kontraktorët",
+      count: data.counts.contractors,
+      href: cardHref({ employmentType: filters.employmentType === "CONTRACTOR" ? "" : "CONTRACTOR" }),
+      active: filters.employmentType === "CONTRACTOR",
+      title: hint(filters.employmentType === "CONTRACTOR"),
+    },
+    {
+      key: "documentsMissing",
+      label: "Dokumente mungojnë",
+      count: data.counts.documentsMissing,
+      warn: data.counts.documentsMissing > 0,
+      href: cardHref({ documentsMissing: !documentsMissing }),
+      active: documentsMissing,
+      title: hint(documentsMissing),
+    },
+    {
+      key: "terminated",
+      label: "Ish-punonjësit",
+      count: data.counts.terminated,
+      href: cardHref({ status: activeStatus === "TERMINATED" ? "" : "TERMINATED" }),
+      active: activeStatus === "TERMINATED",
+      title: hint(activeStatus === "TERMINATED"),
+    },
+    {
+      key: "largimet",
+      label: "Largimet",
+      count: openTerminations > 0 ? `${openTerminations} hapur` : null,
+      href: "/largimet",
+      active: false,
+    },
+  ];
 
   return (
     <EmployeesPageClient
-      employees={data.employees}
+      employees={employees}
+      view={view}
+      todayIso={todayIso}
+      hoursById={hoursById}
+      leaverCases={leaverCases}
       counts={data.counts}
       departments={data.departments}
       jobTitles={data.jobTitles}
-      cards={[
-        {
-          key: "total",
-          label: "Të gjithë",
-          value: data.counts.total,
-          href: cardHref({ status: "", employmentType: "", documentsMissing: false }),
-          active: unfiltered,
-          // The cleared state is not "a filter to remove" — say what it is.
-          hint: unfiltered ? "E gjithë lista" : "Kliko për të pastruar filtrat",
-        },
-        {
-          key: "active",
-          label: "Aktivë",
-          value: data.counts.active,
-          href: cardHref({ status: activeStatus === "ACTIVE" ? "" : "ACTIVE" }),
-          active: activeStatus === "ACTIVE",
-          hint: hint(activeStatus === "ACTIVE"),
-        },
-        {
-          key: "onLeave",
-          label: "Në pushim",
-          value: data.counts.onLeave,
-          href: cardHref({ status: activeStatus === "ON_LEAVE" ? "" : "ON_LEAVE" }),
-          active: activeStatus === "ON_LEAVE",
-          hint: hint(activeStatus === "ON_LEAVE"),
-        },
-        {
-          key: "contractors",
-          label: "Kontraktorë",
-          value: data.counts.contractors,
-          href: cardHref({ employmentType: filters.employmentType === "CONTRACTOR" ? "" : "CONTRACTOR" }),
-          active: filters.employmentType === "CONTRACTOR",
-          hint: hint(filters.employmentType === "CONTRACTOR"),
-        },
-        {
-          key: "documentsMissing",
-          label: "Dokumente mungojnë",
-          value: data.counts.documentsMissing,
-          href: cardHref({ documentsMissing: !documentsMissing }),
-          active: documentsMissing,
-          hint: hint(documentsMissing),
-          tone: "warning",
-        },
-      ]}
+      tabs={tabs}
       hiddenTerminated={
         activeStatus === "" && data.counts.terminated > 0 ? data.counts.terminated : 0
       }
       showAllHref={cardHref({ status: "ALL" })}
-      filters={<EmployeesFilters departments={data.departments} defaults={defaults} />}
-      timeClockEnabled={await isTimeClockEnabled(companyId)}
+      filters={
+        <EmployeesFilters
+          departments={data.departments}
+          defaults={defaults}
+          view={view}
+          leaveYears={leaveYears}
+        />
+      }
+      timeClockEnabled={timeClockEnabled}
     />
   );
 }

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import type { DocumentCategory } from "@prisma/client";
-import { AlertTriangle, CheckCircle2, Download, FileText, Loader2, Printer } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, FileText, Loader2, Printer, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   generateHrDocumentsBatchAction,
@@ -115,6 +115,8 @@ export function DocumentComposer(props: {
   options: DocumentComposerOptions;
   initialCategory?: string;
   initialEmployeeId?: string;
+  /** Closes the on-demand panel; absent where the composer is always shown. */
+  onClose?: () => void;
 }) {
   const router = useRouter();
   const { options } = props;
@@ -308,21 +310,38 @@ export function DocumentComposer(props: {
     URL.revokeObjectURL(url);
   }
 
-  const label = "grid gap-1.5 text-[12.5px] font-semibold text-ink-700";
+  const label = "grid gap-1 text-[12px] font-medium text-ink-500";
 
   return (
     <section
       id="dokument-i-ri"
       aria-labelledby="dokument-i-ri-title"
-      className={cn(docCard, "grid scroll-mt-6 overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]")}
+      className={cn(docCard, "scroll-mt-14 overflow-hidden")}
     >
-      {/* Left — what the document is and who it is for */}
-      <div className="space-y-5 border-b border-line-soft p-5 lg:border-b-0 lg:border-r">
-        <h2 id="dokument-i-ri-title" className="text-[15px] font-bold text-ink-900">
+      <div className="flex h-10 items-center justify-between gap-2 border-b border-line px-4">
+        <h2 id="dokument-i-ri-title" className="text-[13px] font-semibold text-ink-900">
           Dokument i ri
         </h2>
-
-        <div role="radiogroup" aria-label="Lloji i dokumentit" className="flex flex-wrap gap-1.5">
+        {props.onClose ? (
+          <button
+            type="button"
+            onClick={props.onClose}
+            className="inline-flex h-6 w-6 items-center justify-center rounded-btn text-ink-500 transition-colors hover:bg-fill-hover hover:text-ink-900"
+            aria-label="Mbyll"
+            title="Mbyll"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden />
+          </button>
+        ) : null}
+      </div>
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+      {/* Left — what the document is and who it is for */}
+      <div className="space-y-4 border-b border-line-soft p-4 lg:border-b-0 lg:border-r">
+        <div
+          role="radiogroup"
+          aria-label="Lloji i dokumentit"
+          className="inline-flex max-w-full flex-wrap rounded-btn bg-fill p-0.5"
+        >
           {KINDS.map((k) => (
             <button
               key={k}
@@ -331,10 +350,10 @@ export function DocumentComposer(props: {
               aria-checked={k === category}
               onClick={() => chooseCategory(k)}
               className={cn(
-                "h-8 rounded-md px-3 text-[12.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "h-6 rounded-[5px] px-2.5 text-[12.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30",
                 k === category
-                  ? "bg-brand-navy text-white"
-                  : "border border-line bg-white text-ink-700 hover:bg-fill-hover",
+                  ? "bg-white font-medium text-ink-900 shadow-[0_1px_2px_rgba(15,23,42,0.08)]"
+                  : "text-ink-500 hover:text-ink-900",
               )}
             >
               {DOCUMENT_CATEGORY_LABELS[k]}
@@ -343,7 +362,7 @@ export function DocumentComposer(props: {
         </div>
 
         {templates.length === 0 ? (
-          <p className="rounded-lg border border-line bg-fill-faint px-3 py-3 text-[13px] text-ink-700">
+          <p className="rounded-btn border border-line bg-fill-faint px-3 py-2 text-[13px] text-ink-700">
             Nuk ka shabllon të gatshëm për «{DOCUMENT_CATEGORY_LABELS[category]}».{" "}
             <Link href="/dokumentet/templates" className="font-semibold text-brand-blue hover:underline">
               Ngarko ose mapo një shabllon
@@ -357,7 +376,7 @@ export function DocumentComposer(props: {
                 {employeeDriven && selectable.length > 1 ? (
                   <button
                     type="button"
-                    className="text-[12px] font-semibold text-brand-blue hover:underline"
+                    className="text-[12px] font-medium text-brand-blue hover:underline"
                     onClick={() => {
                       setMulti((v) => !v);
                       setMultiIds(new Set(subjectId ? [subjectId] : []));
@@ -422,13 +441,13 @@ export function DocumentComposer(props: {
                     {multiIds.size === selectable.length ? "Hiq të gjithë" : "Zgjidh të gjithë"}
                   </button>
                 </div>
-                <ul className="m-0 max-h-56 list-none divide-y divide-fill overflow-auto rounded-lg border border-line p-0">
+                <ul className="m-0 max-h-56 list-none divide-y divide-line-soft overflow-auto rounded-btn border border-line-strong p-0">
                   {selectable.map((s) => (
                     <li key={s.id}>
-                      <label className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-[13px] hover:bg-fill-faint">
+                      <label className="flex h-8 cursor-pointer items-center gap-2.5 px-2.5 text-[13px] text-ink-900 hover:bg-fill-faint">
                         <input
                           type="checkbox"
-                          className="h-4 w-4 accent-brand-blue"
+                          className="h-3.5 w-3.5 accent-brand-blue"
                           checked={multiIds.has(s.id)}
                           onChange={() =>
                             setMultiIds((prev) => {
@@ -504,7 +523,7 @@ export function DocumentComposer(props: {
         {askedEntries.length > 0 && !multi ? (
           <div
             className={cn(
-              "space-y-3 rounded-lg border px-3.5 py-3",
+              "space-y-2.5 rounded-btn border px-3 py-2.5",
               missingKeys.size > 0 ? "border-tone-danger-border bg-tone-danger-bg" : "border-tone-success-dot/30 bg-tone-success-bg",
             )}
           >
@@ -563,7 +582,7 @@ export function DocumentComposer(props: {
         </div>
 
         {result ? (
-          <div className="space-y-2.5 rounded-lg border border-line px-3.5 py-3">
+          <div className="space-y-2 rounded-btn border border-line px-3 py-2.5">
             <p className="text-[13px] font-semibold text-ink-900">
               {result.artifactIds.length} të gjeneruara · {result.failed.length} me gabim
             </p>
@@ -602,9 +621,9 @@ export function DocumentComposer(props: {
       </div>
 
       {/* Right — the document as it will print */}
-      <div className="flex min-w-0 flex-col gap-2.5 bg-fill p-5">
-        <div className="flex items-center justify-between text-[12.5px] text-ink-500">
-          <span className="font-semibold text-ink-700">Parapamja</span>
+      <div className="flex min-w-0 flex-col gap-2 bg-fill-faint p-4">
+        <div className="flex items-center justify-between text-[12px] text-ink-500">
+          <span className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-ink-500">Parapamja</span>
           {previewLoading ? (
             <span className="inline-flex items-center gap-1.5">
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
@@ -616,14 +635,14 @@ export function DocumentComposer(props: {
           // Scrolls inside a fixed window so a long contract does not stretch the form column.
           <div
             className={cn(
-              "max-h-[min(720px,75vh)] overflow-y-auto rounded-md transition-opacity [scrollbar-gutter:stable]",
+              "max-h-[min(640px,70vh)] overflow-y-auto rounded-btn border border-line bg-white transition-opacity [scrollbar-gutter:stable]",
               previewLoading && "opacity-60",
             )}
           >
             <PreviewFrame html={preview.html} />
           </div>
         ) : (
-          <div className="flex min-h-[280px] flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line bg-white/60 px-6 text-center">
+          <div className="flex min-h-[220px] flex-1 flex-col items-center justify-center gap-2 rounded-btn border border-dashed border-line-strong bg-white px-6 text-center">
             <FileText className="h-6 w-6 text-ink-300" aria-hidden />
             <p className="text-[13px] text-ink-500">
               {previewError ??
@@ -635,6 +654,7 @@ export function DocumentComposer(props: {
             </p>
           </div>
         )}
+      </div>
       </div>
     </section>
   );

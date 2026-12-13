@@ -62,7 +62,7 @@ export function LeaveRejectDialog({
         <DialogHeader>
           <DialogTitle>Refuzo kërkesën</DialogTitle>
         </DialogHeader>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-[13px] text-ink-500">
           Mesazhi përfshihet në audit dhe në kronologjinë e punonjësit.
         </p>
         <textarea
@@ -70,7 +70,7 @@ export function LeaveRejectDialog({
           onChange={(e) => setReason(e.target.value)}
           rows={4}
           placeholder="Arsyeja e refuzimit…"
-          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="w-full rounded-btn border border-line-strong bg-white px-2.5 py-2 text-[13px] text-ink-900 placeholder:text-ink-400 focus-visible:border-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30"
         />
         <DialogFooter className="gap-2 sm:gap-0">
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>

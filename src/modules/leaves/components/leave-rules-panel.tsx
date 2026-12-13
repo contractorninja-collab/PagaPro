@@ -7,7 +7,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useCan } from "@/components/layout/capability-provider";
-import { FIELD_CONTROL, LEAVE_CARD, TonePill } from "@/modules/leaves/components/leave-ui";
+import { TonePill } from "@/modules/leaves/components/leave-ui";
+
+const CARD = "overflow-hidden rounded-[8px] border border-line bg-white";
+const CONTROL =
+  "h-7 rounded-btn border border-line-strong bg-white px-2 text-[12.5px] text-ink-900 focus-visible:border-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30";
 import { formatSqDate } from "@/modules/employees/components/employees-labels";
 import {
   postMonthlyLeaveAccrualAction,
@@ -36,11 +40,8 @@ const ACCRUAL_LABELS: Record<LeaveRulesSummary["accrualMode"], string> = {
   STATUTORY_FIRST_YEAR: "Sipas ligjit në vitin e parë, pastaj të gjitha më 1 janar",
 };
 
-const fmt = (n: number) =>
-  n.toLocaleString("sq-AL", {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  });
+// Not toLocaleString: browser and server disagree on the decimal separator.
+const fmt = (n: number) => String(Number(n.toFixed(2))).replace(".", ",");
 
 function Section({
   id,
@@ -54,14 +55,14 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section aria-labelledby={id} className={`overflow-hidden ${LEAVE_CARD}`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line-soft px-5 py-3.5">
-        <h2 id={id} className="text-[14px] font-bold tracking-[-0.01em] text-ink-900">
+    <section aria-labelledby={id} className={CARD}>
+      <div className="flex h-9 flex-wrap items-center justify-between gap-2 border-b border-line-soft px-4">
+        <h2 id={id} className="text-[13px] font-semibold text-ink-900">
           {title}
         </h2>
         {aside}
       </div>
-      <div className="divide-y divide-fill px-5">{children}</div>
+      <div className="divide-y divide-line-soft px-4">{children}</div>
     </section>
   );
 }
@@ -78,16 +79,16 @@ function Row({
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 py-2.5">
       <div className="min-w-0 flex-[1_1_220px]">
         {htmlFor ? (
-          <label htmlFor={htmlFor} className="text-[13.5px] font-semibold text-ink-900">
+          <label htmlFor={htmlFor} className="text-[13px] font-medium text-ink-900">
             {label}
           </label>
         ) : (
-          <p className="text-[13.5px] font-semibold text-ink-900">{label}</p>
+          <p className="text-[13px] font-medium text-ink-900">{label}</p>
         )}
-        {hint ? <p className="mt-0.5 text-[12.5px] leading-relaxed text-ink-500">{hint}</p> : null}
+        {hint ? <p className="mt-0.5 text-[12px] leading-snug text-ink-500">{hint}</p> : null}
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-2">{children}</div>
     </div>
@@ -95,7 +96,7 @@ function Row({
 }
 
 function Value({ children }: { children: ReactNode }) {
-  return <span className="text-[13.5px] font-bold tabular-nums text-ink-900">{children}</span>;
+  return <span className="text-[13px] font-semibold tabular-nums text-ink-900">{children}</span>;
 }
 
 /**
@@ -199,14 +200,14 @@ export function LeaveRulesPanel({
   );
 
   return (
-    <div className="space-y-5">
-      <p className="max-w-[720px] text-[13.5px] text-ink-500">
+    <div className="space-y-4">
+      <p className="max-w-[720px] text-[12.5px] text-ink-500">
         Rregullat e ligjit vijnë të vendosura që ditën e parë. Ndryshoni vetëm atë që kompania juaj
         e bën ndryshe.
         {canEdit ? null : " Ju mund t'i lexoni; vetëm administratorët mund t'i ndryshojnë."}
       </p>
 
-      <div className="grid items-start gap-5 xl:grid-cols-2">
+      <div className="grid items-start gap-4 xl:grid-cols-2">
         <Section id="rr-annual" title="Pushimi vjetor" aside={legal}>
           <Row
             label="Ditë në vit"
@@ -263,7 +264,7 @@ export function LeaveRulesPanel({
               value={form.carryOverExpiryDay}
               disabled={!canEdit}
               onChange={(e) => set("carryOverExpiryDay", Number(e.target.value))}
-              className={`${FIELD_CONTROL} w-[72px]`}
+              className={`${CONTROL} w-[64px]`}
               aria-invalid={dayError ? true : undefined}
             >
               {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
@@ -277,7 +278,7 @@ export function LeaveRulesPanel({
               value={form.carryOverExpiryMonth}
               disabled={!canEdit}
               onChange={(e) => set("carryOverExpiryMonth", Number(e.target.value))}
-              className={`${FIELD_CONTROL} w-[136px]`}
+              className={`${CONTROL} w-[112px]`}
             >
               {MONTHS_SQ.map((m, i) => (
                 <option key={m} value={i + 1}>
@@ -351,21 +352,21 @@ export function LeaveRulesPanel({
         <section
           id="akumulimi"
           aria-labelledby="rr-accrual"
-          className={`overflow-hidden ${LEAVE_CARD}`}
+          className={CARD}
         >
-          <div className="border-b border-line-soft px-5 py-3.5">
-            <h2 id="rr-accrual" className="text-[14px] font-bold tracking-[-0.01em] text-ink-900">
+          <div className="flex h-9 items-center border-b border-line-soft px-4">
+            <h2 id="rr-accrual" className="text-[13px] font-semibold text-ink-900">
               Akumulimi mujor
             </h2>
           </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
             <div className="min-w-0 flex-[1_1_240px]">
-              <p className="text-[13.5px] font-semibold text-ink-900">
+              <p className="text-[13px] font-medium text-ink-900">
                 {lastAccrual
                   ? `Postuar së fundi për ${MONTHS_SQ[lastAccrual.month - 1]} ${lastAccrual.year}`
                   : "Nuk është postuar ende"}
               </p>
-              <p className="mt-0.5 text-[12.5px] leading-relaxed text-ink-500">
+              <p className="mt-0.5 text-[12px] leading-snug text-ink-500">
                 Postohet vetë çdo natë për muajt e mbyllur. Përdoreni butonin vetëm nëse muaji i
                 kaluar mungon. Nuk dyfishon asgjë.
               </p>
@@ -397,7 +398,7 @@ export function LeaveRulesPanel({
           }
         >
           {rules.upcomingHolidays.length === 0 ? (
-            <p className="py-4 text-[13px] text-ink-500">
+            <p className="py-3 text-[12.5px] text-ink-500">
               Nuk ka festa të regjistruara përpara.{" "}
               <Link
                 href="/konfigurime?tab=festat"
@@ -411,7 +412,7 @@ export function LeaveRulesPanel({
               {rules.upcomingHolidays.map((h) => (
                 <li
                   key={h.iso}
-                  className="flex items-center gap-4 border-b border-fill py-2.5 text-[13px] last:border-0"
+                  className="flex h-[34px] items-center gap-4 border-b border-line-soft text-[13px] last:border-0"
                 >
                   <span className="w-[92px] shrink-0 font-semibold tabular-nums text-ink-900">
                     {formatSqDate(`${h.iso}T00:00:00.000Z`)}
@@ -430,7 +431,7 @@ export function LeaveRulesPanel({
       {canEdit ? (
         <div className="sticky bottom-4 z-10 flex justify-end">
           <div
-            className={`flex items-center gap-3 rounded-xl border border-line bg-white px-4 py-2.5 shadow-[0_8px_24px_rgba(16,24,40,0.12)] transition-opacity ${dirty ? "opacity-100" : "pointer-events-none opacity-0"}`}
+            className={`flex items-center gap-3 rounded-[8px] border border-line bg-white px-3 py-2 shadow-[0_8px_24px_rgba(16,24,40,0.12)] transition-opacity ${dirty ? "opacity-100" : "pointer-events-none opacity-0"}`}
             aria-hidden={!dirty}
           >
             <span className="text-[13px] text-ink-700">Keni ndryshime të paruajtura</span>

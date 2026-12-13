@@ -7,9 +7,19 @@ import {
   FileText,
   Palmtree,
   AlarmClock,
-  UserMinus,
   BarChart3,
 } from "lucide-react";
+
+/** One entry in a module's dropdown. Only real destinations: no empty pages. */
+export interface NavSubItem {
+  href: string;
+  label: string;
+  description?: string;
+  /** A "+ Shto…" style shortcut, drawn after a separator in the brand colour. */
+  action?: true;
+  /** Starts a new group (separator above). */
+  separatorBefore?: true;
+}
 
 /** Albanian navigation labels — workforce modules */
 export interface SidebarModule {
@@ -22,16 +32,65 @@ export interface SidebarModule {
    * item is presentation, not a gate.
    */
   requiresTimeClock?: true;
+  /** Dropdown entries (hover or click on the top bar). */
+  children?: NavSubItem[];
+  /** Other path prefixes that belong to this module (Largimet → Punonjësit). */
+  alsoActiveFor?: string[];
 }
 
 export const SIDEBAR_MODULES: SidebarModule[] = [
   { href: "/paneli", label: "Paneli", icon: LayoutDashboard },
   { href: "/konfigurime", label: "Konfigurimet", icon: Settings2 },
-  { href: "/punonjesit", label: "Punonjësit", icon: Users },
+  {
+    href: "/punonjesit",
+    label: "Punonjësit",
+    icon: Users,
+    alsoActiveFor: ["/largimet"],
+    children: [
+      { href: "/punonjesit", label: "Të gjithë punonjësit", description: "Lista, profili, kontratat" },
+      {
+        href: "/punonjesit?employmentType=CONTRACTOR",
+        label: "Kontraktorët",
+        description: "Bashkëpunëtorë me faturë",
+      },
+      { href: "/punonjesit?status=TERMINATED", label: "Ish-punonjësit", description: "Të larguarit" },
+      {
+        href: "/largimet",
+        label: "Largimet",
+        description: "Rastet e hapura dhe të mbyllura",
+        separatorBefore: true,
+      },
+      { href: "/punonjesit?shto=1", label: "Shto punonjës", action: true, separatorBefore: true },
+    ],
+  },
   { href: "/prezenca", label: "Prezenca", icon: AlarmClock, requiresTimeClock: true },
   { href: "/pagat", label: "Pagat", icon: Landmark },
-  { href: "/dokumentet", label: "Dokumentet", icon: FileText },
-  { href: "/pushimet", label: "Pushimet", icon: Palmtree },
-  { href: "/largimet", label: "Largimet", icon: UserMinus },
+  {
+    href: "/dokumentet",
+    label: "Dokumentet",
+    icon: FileText,
+    children: [
+      { href: "/dokumentet", label: "Të gjitha dokumentet", description: "Kontrata, vendime, vërtetime" },
+      { href: "/dokumentet/templates", label: "Shabllonet", description: "Modelet e kompanisë" },
+      { href: "/dokumentet/generate", label: "Krijo dokument", action: true, separatorBefore: true },
+    ],
+  },
+  {
+    href: "/pushimet",
+    label: "Pushimet",
+    icon: Palmtree,
+    children: [
+      { href: "/pushimet?shiko=kerkesat", label: "Kërkesat", description: "Në pritje dhe historiku" },
+      { href: "/pushimet?shiko=kalendari", label: "Kalendari", description: "Kush mungon, kur" },
+      { href: "/pushimet?shiko=bilancet", label: "Bilancet", description: "Ditët e mbetura për secilin" },
+      { href: "/pushimet?shiko=rregullat", label: "Rregullat", description: "Ditët vjetore, bartja, festat" },
+    ],
+  },
   { href: "/raportet", label: "Raportet", icon: BarChart3 },
 ];
+
+export function moduleIsActive(pathname: string, module: Pick<SidebarModule, "href" | "alsoActiveFor">) {
+  return [module.href, ...(module.alsoActiveFor ?? [])].some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`),
+  );
+}

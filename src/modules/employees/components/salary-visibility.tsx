@@ -81,15 +81,15 @@ export function SalaryVisibilityToggle() {
   return (
     <Button
       type="button"
-      variant="outlinePrimary"
+      variant="ghost"
       onClick={toggle}
       aria-pressed={hidden}
       title={hidden ? "Shfaq pagat" : "Fshih pagat nga ekrani"}
     >
       {hidden ? (
-        <Eye className="h-4 w-4" aria-hidden />
+        <Eye aria-hidden />
       ) : (
-        <EyeOff className="h-4 w-4" aria-hidden />
+        <EyeOff aria-hidden />
       )}
       {hidden ? "Shfaq pagat" : "Fshih pagat"}
     </Button>

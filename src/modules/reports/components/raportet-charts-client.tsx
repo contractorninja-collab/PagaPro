@@ -23,8 +23,10 @@ import type {
  * a phone is worse than the number it replaced.
  */
 
-import { CARD } from "@/components/patterns/surface";
-const MICRO = "text-[11px] font-bold uppercase tracking-[0.04em] text-[#94a3b8]";
+const CARD = "rounded-lg border border-line bg-white";
+const MICRO = "text-[11.5px] font-semibold uppercase tracking-[0.04em] text-ink-500";
+/** The four headline numbers of a section, as one full-bleed strip. */
+const STRIP = "-mx-4 grid grid-cols-2 border-b border-line bg-white md:-mx-6 xl:grid-cols-4";
 
 const PayrollCostChart = dynamic(
   () => import("./charts/report-charts").then((m) => m.PayrollCostChart),
@@ -66,17 +68,17 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h2 className="text-[17px] font-extrabold tracking-[-0.02em] text-brand-navy">{title}</h2>
-          <p className="mt-0.5 text-[13px] text-[#64748b]">{question}</p>
+    <section className="space-y-4 pb-8" aria-label={title}>
+      <div className="-mx-4 flex flex-wrap items-center justify-between gap-2 border-b border-line bg-white px-4 py-2 md:-mx-6 md:px-6">
+        <div className="min-w-0">
+          <h2 className="sr-only">{title}</h2>
+          <p className="text-[13px] font-medium text-ink-900">{question}</p>
         </div>
         {csvHref ? (
           <a
             href={csvHref}
             download
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-[12.5px] font-semibold text-ink-700 transition-colors hover:bg-fill-hover"
+            className="inline-flex h-7 items-center gap-1.5 rounded-btn border border-line-strong bg-white px-2.5 text-[12.5px] text-ink-700 transition-colors hover:bg-fill-faint"
           >
             <Download className="h-3.5 w-3.5" aria-hidden />
             CSV
@@ -103,15 +105,15 @@ function Headline({
     delta == null || delta.value === 0 ? null : delta.value > 0 ? ArrowUpRight : ArrowDownRight;
   const good = delta ? (delta.value > 0) === delta.goodWhenUp : true;
   return (
-    <div className={`p-4 ${CARD}`}>
-      <p className={MICRO}>{label}</p>
-      <p className="mt-1 text-[26px] font-extrabold leading-none tabular-nums tracking-[-0.025em] text-[#0f172a]">
+    <div className="min-w-0 border-b border-r border-line-soft px-4 py-2.5 md:px-6 xl:border-b-0 xl:last:border-r-0">
+      <p className="truncate text-[11.5px] font-medium text-ink-500">{label}</p>
+      <p className="mt-0.5 font-display text-[18px] font-bold leading-tight tabular-nums text-ink-900">
         {value}
       </p>
       {delta && Icon ? (
         <p
-          className={`mt-1.5 inline-flex items-center gap-1 text-[12.5px] font-semibold ${
-            good ? "text-[#15803d]" : "text-[#b45309]"
+          className={`mt-0.5 inline-flex items-center gap-1 text-[11.5px] font-medium ${
+            good ? "text-tone-success-fg" : "text-tone-warning-fg"
           }`}
         >
           <Icon className="h-3.5 w-3.5" aria-hidden />
@@ -119,7 +121,7 @@ function Headline({
           {delta.suffix ?? "%"} ndaj muajit paraprak
         </p>
       ) : hint ? (
-        <p className="mt-1.5 text-[12.5px] text-[#64748b]">{hint}</p>
+        <p className="mt-0.5 truncate text-[11.5px] text-ink-500">{hint}</p>
       ) : null}
     </div>
   );
@@ -137,24 +139,24 @@ function DistributionBars({
 }) {
   const total = slices.reduce((s, x) => s + x.count, 0);
   return (
-    <div className={`p-4 ${CARD}`}>
+    <div className={`px-4 py-3 ${CARD}`}>
       <p className={MICRO}>{title}</p>
       {total === 0 ? (
-        <p className="mt-3 text-[13px] text-[#64748b]">Pa të dhëna.</p>
+        <p className="mt-2 text-[13px] text-ink-500">Pa të dhëna.</p>
       ) : (
-        <ul className="mt-3 space-y-2.5">
+        <ul className="mt-2 space-y-2">
           {slices.map((s) => (
             <li key={s.key}>
               <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
-                <span className="truncate text-[#334155]">{s.label}</span>
-                <span className="shrink-0 font-semibold tabular-nums text-[#0f172a]">
+                <span className="truncate text-ink-700">{s.label}</span>
+                <span className="shrink-0 font-semibold tabular-nums text-ink-900">
                   {s.count}
-                  <span className="ml-1 text-[11px] font-medium text-[#94a3b8]">
+                  <span className="ml-1 text-[11px] font-medium text-ink-400">
                     {pct(s.count, total)}%
                   </span>
                 </span>
               </div>
-              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#eef2f7]">
+              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-fill">
                 <div
                   className="h-full rounded-full"
                   style={{ width: `${pct(s.count, total)}%`, backgroundColor: tone }}
@@ -175,7 +177,7 @@ function DistributionBars({
 function EmptySection({ message, cta }: { message: string; cta?: { href: string; label: string } }) {
   return (
     <div className={`px-4 py-10 text-center ${CARD}`}>
-      <p className="text-[13px] text-[#64748b]">{message}</p>
+      <p className="text-[13px] text-ink-500">{message}</p>
       {cta ? (
         <Link
           href={cta.href}
@@ -191,6 +193,8 @@ function EmptySection({ message, cta }: { message: string; cta?: { href: string;
 
 export function RaportetChartsClient(props: {
   year: number;
+  /** The tab on screen: one question at a time. */
+  section: "kostoja" | "fuqia" | "pushimet";
   /** False when the viewer lacks full salary visibility — the cost section is an aggregate. */
   showCost?: boolean;
   cost: PayrollCostPoint[];
@@ -222,9 +226,9 @@ export function RaportetChartsClient(props: {
   const carryTotal = leave.carryAtRisk.reduce((s, r) => s + r.carryDays, 0);
 
   return (
-    <div className="space-y-10">
+    <div>
       {/* ---------------------------------------------------------------- */}
-      {props.showCost === false ? null : (
+      {props.showCost === false || props.section !== "kostoja" ? null : (
       <Section
         title="Kostoja e pagave"
         question={`Sa na kushton paga muaj pas muaji në ${props.year}?`}
@@ -237,7 +241,7 @@ export function RaportetChartsClient(props: {
           />
         ) : (
           <>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className={`${STRIP} !mt-0`}>
               <Headline
                 label="Kosto totale e vitit"
                 value={eur0(yearCost)}
@@ -279,6 +283,7 @@ export function RaportetChartsClient(props: {
       )}
 
       {/* ---------------------------------------------------------------- */}
+      {props.section !== "fuqia" ? null : (
       <Section
         title="Fuqia punëtore"
         question="Kush punon këtu, ku, dhe si po lëviz numri?"
@@ -291,7 +296,7 @@ export function RaportetChartsClient(props: {
           />
         ) : (
           <>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className={`${STRIP} !mt-0`}>
               <Headline
                 label="Punonjës aktivë"
                 value={String(workforce.headcount)}
@@ -340,7 +345,7 @@ export function RaportetChartsClient(props: {
               </ChartFrame>
 
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
-                <DistributionBars title="Sipas statusit" slices={workforce.byStatus} tone="#0B1220" />
+                <DistributionBars title="Sipas statusit" slices={workforce.byStatus} tone="#0F172A" />
                 <DistributionBars
                   title="Sipas llojit të kontratës"
                   slices={workforce.byContractType}
@@ -357,7 +362,10 @@ export function RaportetChartsClient(props: {
         )}
       </Section>
 
+      )}
+
       {/* ---------------------------------------------------------------- */}
+      {props.section !== "pushimet" ? null : (
       <Section
         title="Presioni i pushimeve"
         question={`Sa pushim është përdorur, sa ka mbetur, dhe kur bie ngarkesa në ${props.year}?`}
@@ -370,7 +378,7 @@ export function RaportetChartsClient(props: {
           />
         ) : (
           <>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className={`${STRIP} !mt-0`}>
               <Headline
                 label="Përdorur nga kuota"
                 value={`${usedPct}%`}
@@ -405,10 +413,10 @@ export function RaportetChartsClient(props: {
               is therefore always the smaller of the two mid-year. Putting them
               in one bar would have read as arithmetic that does not add up.
             */}
-            <div className={`p-4 ${CARD}`}>
+            <div className={`px-4 py-3 ${CARD}`}>
               <p className={MICRO}>Kuota vjetore e kompanisë</p>
               <div
-                className="mt-3 flex h-3 w-full overflow-hidden rounded-full bg-[#eef2f7]"
+                className="mt-2.5 flex h-2.5 w-full overflow-hidden rounded-full bg-fill"
                 role="img"
                 aria-label={`Nga ${days(leave.quota)} ditë kuotë vjetore, ${days(leave.used)} janë përdorur dhe ${days(leave.pending)} presin miratim; ${days(quotaFree)} mbeten të pashfrytëzuara.`}
               >
@@ -417,25 +425,25 @@ export function RaportetChartsClient(props: {
                   style={{ width: `${pct(leave.used, leave.quota)}%` }}
                 />
                 <div
-                  className="h-full bg-[#93c5fd]"
+                  className="h-full bg-brand-blue/40"
                   style={{ width: `${pct(leave.pending, leave.quota)}%` }}
                 />
               </div>
-              <p className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-[#64748b]">
+              <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-ink-500">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2 w-2 rounded-full bg-brand-blue" aria-hidden />
                   Përdorur {days(leave.used)}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-[#93c5fd]" aria-hidden />
+                  <span className="h-2 w-2 rounded-full bg-brand-blue/40" aria-hidden />
                   Në pritje {days(leave.pending)}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-[#eef2f7]" aria-hidden />
+                  <span className="h-2 w-2 rounded-full border border-line-strong bg-fill" aria-hidden />
                   Kuotë e pashfrytëzuar {days(quotaFree)}
                 </span>
               </p>
-              <p className="mt-2 border-t border-[#eef2f7] pt-2.5 text-[12.5px] leading-relaxed text-[#64748b]">
+              <p className="mt-2 border-t border-line-soft pt-2 text-[12.5px] leading-relaxed text-ink-500">
                 Kuota është e drejta e plotë e vitit. &quot;Ditë të mbetura&quot; ({days(leave.remaining)})
                 është më e vogël sepse ditët akumulohen muaj pas muaji (Neni 36) — ajo tregon çka mund
                 të merret sot, jo çka takon për vitin.
@@ -470,48 +478,48 @@ export function RaportetChartsClient(props: {
 
             {leave.carryAtRisk.length > 0 ? (
               <div className={`overflow-hidden ${CARD}`}>
-                <div className="border-b border-[#eef2f7] px-4 py-3.5">
-                  <h3 className="text-[13.5px] font-bold tracking-[-0.01em] text-[#0f172a]">
+                <div className="border-b border-line px-4 py-2.5">
+                  <h3 className="text-[13px] font-semibold text-ink-900">
                     Ditë të bartura që skadojnë
                   </h3>
-                  <p className="mt-0.5 text-[12px] text-[#64748b]">
+                  <p className="mt-0.5 text-[12px] text-ink-500">
                     Ditët e vitit paraprak humbin nëse nuk shfrytëzohen deri më 30 qershor (Neni 35).
                   </p>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[420px] border-collapse text-[13px]">
                     <thead>
-                      <tr className="border-b border-[#eef2f7] bg-[#f8fafc]">
-                        <th className={`px-4 py-2 text-left ${MICRO}`}>Punonjësi</th>
-                        <th className={`px-3 py-2 text-right ${MICRO}`}>Bartur</th>
-                        <th className={`px-3 py-2 text-right ${MICRO}`}>Mbetur</th>
-                        <th className={`px-4 py-2 text-right ${MICRO}`}>Skadon</th>
+                      <tr className="border-b border-line bg-fill-faint text-[11.5px] font-medium text-ink-500">
+                        <th className="h-8 px-4 text-left font-medium">Punonjësi</th>
+                        <th className="h-8 px-3 text-right font-medium">Bartur</th>
+                        <th className="h-8 px-3 text-right font-medium">Mbetur</th>
+                        <th className="h-8 px-4 text-right font-medium">Skadon</th>
                       </tr>
                     </thead>
                     <tbody>
                       {leave.carryAtRisk.map((r) => (
                         <tr
                           key={r.employeeId}
-                          className="border-b border-[#f1f5f9] transition-colors last:border-0 hover:bg-[#f8fafc]"
+                          className="border-b border-line-soft transition-colors last:border-0 hover:bg-fill-faint"
                         >
-                          <td className="px-4 py-2.5">
+                          <td className="h-[34px] px-4">
                             <Link
                               href={`/punonjesit/${r.employeeId}`}
-                              className="font-semibold text-[#0f172a] transition-colors hover:text-brand-blue"
+                              className="font-medium text-ink-900 transition-colors hover:text-brand-blue"
                             >
                               {r.employeeName}
                             </Link>
-                            <p className="text-[11px] text-[#94a3b8]">
+                            <span className="ml-2 text-[12px] text-ink-400">
                               {r.departmentName ?? "Pa departament"}
-                            </p>
+                            </span>
                           </td>
-                          <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-[#b45309]">
+                          <td className="px-3 text-right font-semibold tabular-nums text-tone-warning-fg">
                             {days(r.carryDays)}
                           </td>
-                          <td className="px-3 py-2.5 text-right tabular-nums text-[#64748b]">
+                          <td className="px-3 text-right tabular-nums text-ink-500">
                             {days(r.remainingDays)}
                           </td>
-                          <td className="px-4 py-2.5 text-right tabular-nums text-[#64748b]">
+                          <td className="px-4 text-right tabular-nums text-ink-500">
                             {r.expiresIso ? r.expiresIso.slice(0, 10).split("-").reverse().join(".") : "—"}
                           </td>
                         </tr>
@@ -524,6 +532,7 @@ export function RaportetChartsClient(props: {
           </>
         )}
       </Section>
+      )}
     </div>
   );
 }

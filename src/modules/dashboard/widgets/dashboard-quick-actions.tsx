@@ -59,7 +59,7 @@ function ActionsMenu(props: { trigger: ReactNode; align?: "start" | "end" }) {
         {actions.map(({ href, label, icon: Icon }) => (
           <DropdownMenuItem key={href} asChild>
             <Link href={href} className="flex items-center gap-2">
-              <Icon className="h-4 w-4 text-muted-foreground" aria-hidden />
+              <Icon className="h-3.5 w-3.5 text-ink-400" aria-hidden />
               {label}
             </Link>
           </DropdownMenuItem>
@@ -75,9 +75,9 @@ export function DashboardQuickActions() {
       <div className="hidden md:block">
         <ActionsMenu
           trigger={
-            <Button className="h-10 rounded-[10px] bg-brand-blue px-[18px] text-[13.5px] font-semibold text-white shadow-none hover:bg-brand-blue-strong">
-              Veprime të Shpejta
-              <ChevronDown className="ml-1 h-4 w-4" aria-hidden />
+            <Button>
+              Veprime të shpejta
+              <ChevronDown aria-hidden />
             </Button>
           }
         />
@@ -87,9 +87,9 @@ export function DashboardQuickActions() {
         <ActionsMenu
           align="end"
           trigger={
-            <Button className="h-10 w-full rounded-[10px] bg-brand-blue text-[13.5px] font-semibold text-white shadow-none hover:bg-brand-blue-strong">
-              Veprime të Shpejta
-              <ChevronDown className="ml-1 h-4 w-4" aria-hidden />
+            <Button size="lg" className="w-full">
+              Veprime të shpejta
+              <ChevronDown aria-hidden />
             </Button>
           }
         />

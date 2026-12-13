@@ -58,7 +58,7 @@ import type { KonfigurimeSubmitOverrides } from "@/components/konfigurime/konfig
 const LOGO_SKIP_KEY = (companyId: string) => `pagapro:setup-logo-skipped:${companyId}`;
 
 const SELECT_CLASS =
-  "flex h-10 w-full rounded-md border border-input bg-background px-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "flex h-8 w-full rounded-btn border border-line-strong bg-white px-2.5 text-[13px] text-ink-900 focus-visible:border-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/25";
 
 export interface SetupWizardCardProps {
   initial: KonfigurimePageDto;
@@ -215,8 +215,8 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
   // Completed setups retire to a single quiet line — never a nag, never a flag.
   if (progress.complete && !expanded) {
     return (
-      <div className="mb-6 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
-        <CheckCircle2 className="h-4 w-4 text-[#15803d]" aria-hidden />
+      <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-500">
+        <CheckCircle2 className="h-4 w-4 text-tone-success-fg" aria-hidden />
         <span>Konfigurimi fillestar është i plotësuar.</span>
         <Button type="button" variant="link" size="sm" onClick={() => setExpanded(true)}>
           Shiko përmbledhjen
@@ -388,14 +388,14 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
   ).length;
 
   return (
-    <div className="mb-6 overflow-hidden rounded-xl border border-line bg-white shadow-card">
-      <div className="flex flex-wrap items-center gap-3 border-b border-line-soft bg-fill-faint px-5 py-4">
-        <Rocket className="h-5 w-5 text-brand-blue" aria-hidden />
+    <div className="overflow-hidden rounded-lg border border-line bg-white">
+      <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5">
+        <Rocket className="h-4 w-4 text-brand-blue" aria-hidden />
         <div className="min-w-0 flex-1">
-          <h2 className="text-[14px] font-bold tracking-[-0.01em] text-ink-900">
+          <h2 className="text-[13px] font-semibold text-ink-900">
             Konfigurimi fillestar
           </h2>
-          <p className="mt-0.5 text-[12.5px] text-ink-500">
+          <p className="text-[12px] text-ink-500">
             {progress.complete
               ? "Të gjitha hapat e domosdoshëm janë plotësuar."
               : `${progress.doneCount} nga ${progress.requiredCount} hapa — pa dalë nga kjo faqe.`}
@@ -409,12 +409,12 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
       </div>
 
       {/* Already prepared, so the client does not go hunting for it. */}
-      <p className="border-b border-line-soft px-5 py-2.5 text-[12px] text-ink-500">
+      <p className="border-b border-line-soft bg-fill-faint px-4 py-1.5 text-[12px] text-ink-500">
         Tashmë të përgatitura nga ne: festat zyrtare, parametrat bazë të pagës, politika e
         pushimeve dhe shabllonet e dokumenteve.
       </p>
 
-      <div className="divide-y divide-fill">
+      <div className="divide-y divide-line-soft">
         {steps.map((step, idx) => {
           const isOpen = step.id === activeId && !step.blocked;
           const state = step.done
@@ -429,13 +429,13 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
             <div key={step.id} className={cn(step.blocked && "opacity-60")}>
               <button
                 type="button"
-                className="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-fill-faint disabled:cursor-not-allowed"
+                className="flex w-full items-center gap-3 px-4 py-2 text-left transition-colors hover:bg-fill-faint disabled:cursor-not-allowed"
                 disabled={step.blocked}
                 onClick={() => setOpenStep(isOpen ? null : step.id)}
               >
                 <StepCircle state={state} index={idx} />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[13px] font-semibold text-ink-900">
+                  <span className="block text-[13px] font-medium text-ink-900">
                     {step.label}
                     {step.optional ? (
                       <span className="ml-2 text-[11px] font-medium text-ink-400">
@@ -456,17 +456,17 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
               </button>
 
               {isOpen ? (
-                <div className="border-t border-fill bg-[#fcfdff] px-5 py-4">
+                <div className="border-t border-line-soft bg-fill-faint px-4 py-3">
                   {step.id === "pozitat" ? (
                     <div className="space-y-3">
-                      <p className="text-[12.5px] text-muted-foreground">
+                      <p className="text-[12.5px] text-ink-500">
                         Shkruani vetëm titullin. Përshkrimin e detyrave e plotësoni më vonë te
                         Konfigurimet › Pozitat — deri atëherë përdorim një përshkrim të
                         përgjithshëm.
                       </p>
                       <div className="flex flex-wrap items-end gap-2">
                         <span className="min-w-[220px] flex-1">
-                          <Label htmlFor="setup-title">Titulli i pozitës</Label>
+                          <Label className="mb-1 block text-[11.5px] font-medium text-ink-500" htmlFor="setup-title">Titulli i pozitës</Label>
                           <Input
                             id="setup-title"
                             value={newTitle}
@@ -490,7 +490,7 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
                         </Button>
                       </div>
                       {jobTitles.length > 0 ? (
-                        <p className="text-[12.5px] text-[#15803d]">
+                        <p className="text-[12.5px] text-tone-success-fg">
                           {jobTitles.length} pozita: {jobTitles.map((j) => j.title).join(", ")}
                         </p>
                       ) : null}
@@ -522,7 +522,7 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
                     <div className="space-y-3">
                       <div className="grid gap-3 md:grid-cols-2">
                         <span>
-                          <Label htmlFor="setup-nui">NUI</Label>
+                          <Label className="mb-1 block text-[11.5px] font-medium text-ink-500" htmlFor="setup-nui">NUI</Label>
                           <Input
                             id="setup-nui"
                             value={props.company.fiscalNumber ?? ""}
@@ -531,13 +531,13 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
                               props.onPatchCompany((s) => ({ ...s, fiscalNumber: e.target.value }))
                             }
                           />
-                          <span className="mt-1 block text-[11.5px] text-muted-foreground">
+                          <span className="mt-1 block text-[11.5px] text-ink-500">
                             Printohet në çdo kontratë — pa të, dokumentet janë ligjërisht të
                             paplota.
                           </span>
                         </span>
                         <span>
-                          <Label htmlFor="setup-address">Adresa</Label>
+                          <Label className="mb-1 block text-[11.5px] font-medium text-ink-500" htmlFor="setup-address">Adresa</Label>
                           <Input
                             id="setup-address"
                             value={props.company.addressLine ?? ""}
@@ -549,7 +549,7 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
                         </span>
                       </div>
                       <span className="block md:max-w-[420px]">
-                        <Label htmlFor="setup-rep">Nënshkruesi i dokumenteve</Label>
+                        <Label className="mb-1 block text-[11.5px] font-medium text-ink-500" htmlFor="setup-rep">Nënshkruesi i dokumenteve</Label>
                         <select
                           id="setup-rep"
                           className={SELECT_CLASS}
@@ -580,7 +580,7 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
                     <div className="space-y-3">
                       <div className="grid gap-3 md:grid-cols-2">
                         <span>
-                          <Label htmlFor="setup-min">Paga minimale (€)</Label>
+                          <Label className="mb-1 block text-[11.5px] font-medium text-ink-500" htmlFor="setup-min">Paga minimale (€)</Label>
                           <Input
                             id="setup-min"
                             inputMode="decimal"
@@ -595,7 +595,7 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
                           />
                         </span>
                         <span>
-                          <Label htmlFor="setup-weekly">Orët standarde javore</Label>
+                          <Label className="mb-1 block text-[11.5px] font-medium text-ink-500" htmlFor="setup-weekly">Orët standarde javore</Label>
                           <Input
                             id="setup-weekly"
                             inputMode="decimal"
@@ -613,7 +613,7 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
                           />
                         </span>
                         <span>
-                          <Label htmlFor="setup-days">Ditë pune / javë</Label>
+                          <Label className="mb-1 block text-[11.5px] font-medium text-ink-500" htmlFor="setup-days">Ditë pune / javë</Label>
                           <Input
                             id="setup-days"
                             inputMode="decimal"
@@ -631,7 +631,7 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
                           />
                         </span>
                         <span>
-                          <Label htmlFor="setup-leave">Ditët e pushimit vjetor</Label>
+                          <Label className="mb-1 block text-[11.5px] font-medium text-ink-500" htmlFor="setup-leave">Ditët e pushimit vjetor</Label>
                           <Input
                             id="setup-leave"
                             inputMode="decimal"
@@ -657,7 +657,7 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
 
                   {step.id === "logoja" ? (
                     <div className="space-y-3">
-                      <p className="text-[12.5px] text-muted-foreground">
+                      <p className="text-[12.5px] text-ink-500">
                         PNG, JPEG ose WebP, deri në 3 MB. Nëse nuk keni logo tani, vazhdoni —
                         mund ta shtoni kurdo te Konfigurimet › Dokumentet.
                       </p>
@@ -685,7 +685,7 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
 
                   {step.id === "testi" ? (
                     <div className="space-y-3">
-                      <p className="text-[12.5px] text-muted-foreground">
+                      <p className="text-[12.5px] text-ink-500">
                         Kontrollojmë një kontratë të vërtetë për një punonjës të vërtetë. Asnjë
                         dokument nuk ruhet — vetëm kontrollohet.
                       </p>
@@ -694,12 +694,12 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
                       </Button>
 
                       {check && check.missing.length === 0 ? (
-                        <div className="rounded-lg border border-[#bbf7d0] bg-[#f0fdf4] px-3 py-2.5">
-                          <p className="flex items-center gap-2 text-[13px] font-semibold text-[#15803d]">
+                        <div className="rounded-lg border border-tone-success-border bg-tone-success-bg px-3 py-2.5">
+                          <p className="flex items-center gap-2 text-[13px] font-semibold text-tone-success-fg">
                             <CheckCircle2 className="h-4 w-4" aria-hidden />
                             Të gjitha fushat u plotësuan
                           </p>
-                          <p className="mt-1 text-[12.5px] text-[#166534]">
+                          <p className="mt-1 text-[12.5px] text-tone-success-fg">
                             Kontrata për {check.employeeName} ({check.templateName}) nuk ka asnjë
                             fushë bosh.
                           </p>
@@ -707,14 +707,14 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
                       ) : null}
 
                       {check && check.missing.length > 0 ? (
-                        <div className="rounded-lg border border-[#fde68a] bg-[#fffbeb] px-3 py-2.5">
-                          <p className="flex items-center gap-2 text-[13px] font-semibold text-[#b45309]">
+                        <div className="rounded-lg border border-tone-warning-border bg-tone-warning-bg px-3 py-2.5">
+                          <p className="flex items-center gap-2 text-[13px] font-semibold text-tone-warning-fg">
                             <AlertTriangle className="h-4 w-4" aria-hidden />
                             {check.missing.length} fusha mbeten bosh
                           </p>
                           <ul className="mt-1.5 space-y-1">
                             {check.missing.map((m) => (
-                              <li key={m.key} className="text-[12.5px] text-[#92400e]">
+                              <li key={m.key} className="text-[12.5px] text-tone-warning-fg">
                                 {m.label} —{" "}
                                 <button
                                   type="button"
@@ -756,7 +756,7 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
       </div>
 
       {titlesNeedingDescription > 0 ? (
-        <p className="border-t border-line-soft px-5 py-2.5 text-[12px] text-ink-500">
+        <p className="border-t border-line-soft px-4 py-1.5 text-[12px] text-ink-500">
           {titlesNeedingDescription} pozita përdorin ende një përshkrim të përgjithshëm.{" "}
           <button
             type="button"

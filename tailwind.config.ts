@@ -67,7 +67,7 @@ const config: Config = {
           300: "#CBD5E1",
         },
         /** Borders. `soft` is the hairline used inside cards and table heads. */
-        line: { DEFAULT: "#E2E8F0", soft: "#EEF2F7" },
+        line: { DEFAULT: "#E4E7EC", soft: "#EEF0F3", strong: "#D9DDE3" },
         /** Neutral surfaces. `hover` doubles as the row/button hover wash. */
         fill: { DEFAULT: "#F1F5F9", faint: "#F8FAFC", hover: "#EEF2F7" },
         /** The one semantic palette (TonePill's) — chips, banners, dots. */
@@ -82,19 +82,21 @@ const config: Config = {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
-        /** The one button radius — midpoint of the 8/9/10px drift. */
-        btn: "9px",
+        /** The one control radius: soft, never a pill. */
+        btn: "6px",
       },
       fontFamily: {
         sans: ["var(--font-sans)", "system-ui", "Segoe UI", "sans-serif"],
         /** Wordmark only — the logo does not follow the UI face. */
         brand: ["var(--font-brand)", "system-ui", "Segoe UI", "sans-serif"],
+        /** Page titles and headline numbers — the brand voice. */
+        display: ["var(--font-display)", "var(--font-sans)", "system-ui", "sans-serif"],
       },
       boxShadow: {
         /** Flat operational surfaces — no glow */
         sm: "0 1px 2px 0 rgb(15 23 42 / 0.06)",
         /** THE card shadow — matches the dominant hand-written recipe. */
-        card: "0 1px 3px rgba(15, 23, 42, 0.05)",
+        card: "0 1px 2px rgba(15, 23, 42, 0.03)",
       },
       keyframes: {
         "fade-in": {

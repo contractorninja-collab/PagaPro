@@ -43,7 +43,11 @@ import { KOSOVO_BANKS, isKnownKosovoBank } from "@/modules/employees/constants/k
 import { bankAccountNumberError } from "@/modules/employees/validations/employee-schemas";
 import { JobTitleField } from "@/modules/employees/components/job-title-field";
 
-const fieldGrid = "grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start";
+/** One field per row, label on the left — the variant D side-panel form. */
+const fieldGrid = "grid grid-cols-1 gap-2";
+const SELECT_CLS =
+  "flex h-8 w-full rounded-btn border border-line-strong bg-white px-2 text-[13px] text-ink-900 transition-colors focus-visible:border-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/25 disabled:opacity-60";
+const SECTION_TITLE = "m-0 text-[11.5px] font-semibold uppercase tracking-[0.05em] text-ink-400";
 
 /**
  * Fields folded under "Më shumë detaje". A save that fails on one of them opens
@@ -74,6 +78,9 @@ const FOLDED_FIELD_KEYS = new Set([
 
 export type EmployeeFormMode = "create" | "edit";
 
+/** Parts of the edit form a profile section can open straight onto. */
+export type EmployeeFormFocus = "employment" | "pay" | "bank" | "documents";
+
 export interface EmployeeFormValues {
   firstName: string;
   lastName: string;
@@ -90,6 +97,8 @@ export interface EmployeeFormValues {
   jobTitle: string;
   probationMonths: string;
   hireDate: string;
+  /** Create only — a contractor's agreement end; blank = no fixed end. */
+  contractEndDate: string;
   status: "ACTIVE" | "INACTIVE" | "ON_LEAVE" | "SUSPENDED";
   employmentType: "EMPLOYEE" | "CONTRACTOR";
   workArrangement: "ON_SITE" | "REMOTE" | "HYBRID";
@@ -133,6 +142,7 @@ function defaults(): EmployeeFormValues {
     jobTitle: "",
     probationMonths: "",
     hireDate: new Date().toISOString().slice(0, 10),
+    contractEndDate: "",
     status: "ACTIVE",
     employmentType: "EMPLOYEE",
     workArrangement: "ON_SITE",
@@ -160,7 +170,7 @@ function defaults(): EmployeeFormValues {
   };
 }
 
-function fromDetail(e: EmployeeDetailDto): EmployeeFormValues {
+export function fromDetail(e: EmployeeDetailDto): EmployeeFormValues {
   const ec = e.emergencyContact;
   return {
     firstName: e.firstName,
@@ -178,6 +188,7 @@ function fromDetail(e: EmployeeDetailDto): EmployeeFormValues {
     jobTitle: e.jobTitle ?? "",
     probationMonths: e.probationMonths == null ? "" : String(e.probationMonths),
     hireDate: isoDateInput(e.hireDate),
+    contractEndDate: "",
     status:
       e.status === "TERMINATED"
         ? "ACTIVE"
@@ -218,7 +229,7 @@ function flattenErrors(raw?: Record<string, string[]>): Record<string, string> {
   return o;
 }
 
-function payloadFromValues(v: EmployeeFormValues): Record<string, unknown> {
+export function payloadFromValues(v: EmployeeFormValues): Record<string, unknown> {
   return {
     firstName: v.firstName,
     lastName: v.lastName,
@@ -235,6 +246,8 @@ function payloadFromValues(v: EmployeeFormValues): Record<string, unknown> {
     jobTitle: v.jobTitle,
     probationMonths: v.probationMonths === "" ? null : Number(v.probationMonths),
     hireDate: v.hireDate,
+    // Read on create only; the update path leaves contract terms to the annex flow.
+    contractEndDate: v.employmentType === "CONTRACTOR" && v.contractEndDate ? v.contractEndDate : null,
     status: v.status,
     employmentType: v.employmentType,
     workArrangement: v.workArrangement,
@@ -251,7 +264,7 @@ function payloadFromValues(v: EmployeeFormValues): Record<string, unknown> {
         : v.baseSalaryMonthly === ""
           ? 0
           : Number(v.baseSalaryMonthly.replace(",", ".")),
-    // Kontraktorët zgjedhin vetë bazën: mujore fikse ose orë (të dyja neto).
+    // Kontraktorët zgjedhin vetë bazën: mujore fikse ose orë — paguhen të plota, pa ndalesa.
     salaryBasis: v.salaryBasis,
     salaryConfidential: v.salaryConfidential,
     hourlyRate: v.hourlyRate === "" ? null : Number(v.hourlyRate.replace(",", ".")),
@@ -287,6 +300,8 @@ export function EmployeeFormSheet(props: {
   onSuccess?: (employeeId?: string) => void;
   /** Badge time-clock entitlement — hides the badge field for clients without it. */
   timeClockEnabled?: boolean;
+  /** Edit only: scroll to this part of the form on open (a profile section's "Ndrysho"). */
+  focus?: EmployeeFormFocus | null;
 }) {
   const {
     open,
@@ -298,6 +313,7 @@ export function EmployeeFormSheet(props: {
     jobTitles,
     onSuccess,
     timeClockEnabled = false,
+    focus = null,
   } = props;
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -370,6 +386,17 @@ export function EmployeeFormSheet(props: {
     }
   }, [open, mode, initialDetail]);
 
+  useEffect(() => {
+    if (!open || !focus) return;
+    const timer = window.setTimeout(() => {
+      const id = focus === "documents" ? "documents-missing-flag" : `employee-form-${focus}`;
+      document
+        .getElementById(id)
+        ?.scrollIntoView({ behavior: "smooth", block: focus === "documents" ? "center" : "start" });
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [open, focus]);
+
   const contractorLocks = values.employmentType === "CONTRACTOR";
 
   useEffect(() => {
@@ -401,7 +428,13 @@ export function EmployeeFormSheet(props: {
       return false;
     }
     const savedId = result.data?.id ?? employeeId;
-    toast.success(mode === "create" ? "Punonjësi u krijua." : "Ndryshimet u ruajtën.");
+    toast.success(
+      mode === "edit"
+        ? "Ndryshimet u ruajtën."
+        : values.employmentType === "CONTRACTOR"
+          ? "Kontraktori u krijua."
+          : "Punonjësi u krijua.",
+    );
     onOpenChange(false);
     if (offerContract && openContract && savedId) {
       // The Dokumentet composer, with this employee and a contract preselected.
@@ -519,17 +552,23 @@ export function EmployeeFormSheet(props: {
   return (
     <>
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full max-w-full sm:max-w-xl md:max-w-2xl lg:max-w-3xl overflow-y-auto">
-        <SheetHeader>
-          <SheetTitle>{mode === "create" ? "Shto punonjës" : "Ndrysho punonjës"}</SheetTitle>
+      <SheetContent side="right" className="w-full max-w-full overflow-y-auto sm:max-w-[600px]">
+        <SheetHeader className="border-line px-5 py-3.5">
+          <SheetTitle className="font-display text-[17px] font-extrabold tracking-[-0.01em] text-brand-navy">
+            {mode === "create"
+              ? values.employmentType === "CONTRACTOR"
+                ? "Shto kontraktor"
+                : "Shto punonjës"
+              : `Ndrysho: ${values.firstName} ${values.lastName}`.trim()}
+          </SheetTitle>
         </SheetHeader>
 
-        <div className="flex flex-col gap-8 px-6 pb-24 pt-4">
+        <div className="flex flex-col gap-5 px-5 pb-0 pt-4">
           {/* What it takes to hire someone. Everything else has a sensible
               default or can wait for the profile, so it sits folded below. */}
-          <section className="space-y-4" aria-label="Të dhënat kryesore">
+          <section className="space-y-2.5" aria-label="Të dhënat kryesore">
             <div className={fieldGrid}>
-              <FormField label="Emri" required error={fieldErrors.firstName}>
+              <FormField inline label="Emri" required error={fieldErrors.firstName}>
                 <Input
                   className={errClass("firstName")}
                   aria-invalid={Boolean(fieldErrors.firstName) || undefined}
@@ -541,7 +580,7 @@ export function EmployeeFormSheet(props: {
                   disabled={pending}
                 />
               </FormField>
-              <FormField label="Mbiemri" required error={fieldErrors.lastName}>
+              <FormField inline label="Mbiemri" required error={fieldErrors.lastName}>
                 <Input
                   className={errClass("lastName")}
                   aria-invalid={Boolean(fieldErrors.lastName) || undefined}
@@ -553,9 +592,9 @@ export function EmployeeFormSheet(props: {
                   disabled={pending}
                 />
               </FormField>
-              <FormField label="Numri personal" required error={fieldErrors.personalId}>
+              <FormField inline label="Numri personal" required error={fieldErrors.personalId}>
                 <Input
-                  className={errClass("personalId")}
+                  className={cn("max-w-[200px] tabular-nums", errClass("personalId"))}
                   aria-invalid={Boolean(fieldErrors.personalId) || undefined}
                   value={values.personalId}
                   onChange={(e) => {
@@ -565,10 +604,10 @@ export function EmployeeFormSheet(props: {
                   disabled={pending}
                 />
               </FormField>
-              <FormField label="Lloji i punonjësit" error={fieldErrors.employmentType}>
+              <FormField inline label="Lloji i punonjësit" error={fieldErrors.employmentType}>
                 <select
                   className={cn(
-                    "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm",
+                    SELECT_CLS,
                     errClass("employmentType"),
                   )}
                   value={values.employmentType}
@@ -585,7 +624,7 @@ export function EmployeeFormSheet(props: {
                   <option value="CONTRACTOR">Kontraktor</option>
                 </select>
               </FormField>
-              <FormField label="Pozita" required error={fieldErrors.jobTitleId} className="md:col-span-2">
+              <FormField inline label="Pozita" required error={fieldErrors.jobTitleId}>
                 <JobTitleField
                   options={jobTitleOptions}
                   value={values.jobTitleId}
@@ -599,10 +638,10 @@ export function EmployeeFormSheet(props: {
                   onCreated={(created) => setCreatedJobTitles((prev) => [...prev, created])}
                 />
               </FormField>
-              <FormField label="Departamenti" error={fieldErrors.departmentId}>
+              <FormField inline label="Departamenti" error={fieldErrors.departmentId}>
                 <select
                   className={cn(
-                    "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    SELECT_CLS,
                     errClass("departmentId"),
                   )}
                   value={values.departmentId}
@@ -626,7 +665,7 @@ export function EmployeeFormSheet(props: {
                     + Shto departament
                   </Button>
                   {departmentOptions.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-[11.5px] leading-snug text-ink-400">
                       Nuk ka departamente — krijoni një këtu ose te{" "}
                       <Link href="/konfigurime?tab=departamentet" className="text-primary underline-offset-4 hover:underline">
                         Konfigurimet
@@ -636,10 +675,10 @@ export function EmployeeFormSheet(props: {
                   ) : null}
                 </div>
               </FormField>
-              <FormField label="Data e punësimit" required error={fieldErrors.hireDate}>
+              <FormField inline label="Data e punësimit" required error={fieldErrors.hireDate}>
                 <Input
                   type="date"
-                  className={errClass("hireDate")}
+                  className={cn("max-w-[200px]", errClass("hireDate"))}
                   value={values.hireDate}
                   onChange={(e) => {
                     clearKey("hireDate");
@@ -648,17 +687,39 @@ export function EmployeeFormSheet(props: {
                   disabled={pending}
                 />
               </FormField>
+              {mode === "create" && values.employmentType === "CONTRACTOR" ? (
+                <FormField
+                  inline
+                  label="Kontrata deri"
+                  error={fieldErrors.contractEndDate}
+                  hint="Bosh = pa afat. Paralajmërim 60 ditë para skadimit te lista e kontraktorëve."
+                >
+                  <Input
+                    type="date"
+                    className={cn("max-w-[200px]", errClass("contractEndDate"))}
+                    value={values.contractEndDate}
+                    min={values.hireDate || undefined}
+                    onChange={(e) => {
+                      clearKey("contractEndDate");
+                      setValues((s) => ({ ...s, contractEndDate: e.target.value }));
+                    }}
+                    disabled={pending}
+                  />
+                </FormField>
+              ) : null}
               {/* Compensation is FULL/STANDARD territory. A blind viewer's form
                   sends placeholder values and the server merge discards them —
                   these fields are hidden for honesty, not as the gate. */}
+              <div id="employee-form-pay" className="scroll-mt-4" aria-hidden />
               {canSeeAmounts ? (
               <>
               {values.employmentType === "CONTRACTOR" ? (
                 <FormField
+                    inline
                   label={
                     values.salaryBasis === "HOURLY"
-                      ? "Tarifa neto (€/orë)"
-                      : "Paga neto mujore (€)"
+                      ? "Tarifa (€/orë)"
+                      : "Pagesa mujore (€)"
                   }
                   required
                   error={
@@ -666,9 +727,9 @@ export function EmployeeFormSheet(props: {
                       ? fieldErrors.hourlyRate
                       : fieldErrors.baseSalaryMonthly
                   }
-                  hint="Kontraktorët nuk kanë tatim as Trust — shuma e vendosur është ajo që paguhet."
+                  hint="Kontraktorët nuk deklarohen në ATK: pa tatim, pa Trust. Shuma e vendosur paguhet e plotë."
                 >
-                  <div className="mb-2 inline-flex items-center gap-0.5 rounded-[8px] border border-input bg-muted/40 p-0.5">
+                  <div className="mb-1.5 inline-flex h-7 items-stretch overflow-hidden rounded-btn border border-line-strong">
                     {(
                       [
                         { key: "MONTHLY" as const, label: "Mujore" },
@@ -685,10 +746,10 @@ export function EmployeeFormSheet(props: {
                           setValues((s) => ({ ...s, salaryBasis: opt.key }));
                         }}
                         className={cn(
-                          "rounded-[6px] px-3 py-1 text-xs font-semibold transition-colors",
+                          "px-3 text-[12.5px] font-medium transition-colors [&+&]:border-l [&+&]:border-line-strong",
                           values.salaryBasis === opt.key
-                            ? "bg-brand-blue text-white"
-                            : "text-muted-foreground hover:text-foreground",
+                            ? "bg-tone-info-bg font-semibold text-brand-blue"
+                            : "bg-white text-ink-500 hover:text-ink-900",
                         )}
                       >
                         {opt.label}
@@ -698,7 +759,7 @@ export function EmployeeFormSheet(props: {
                   {values.salaryBasis === "HOURLY" ? (
                     <>
                       <Input
-                        className={cn("tabular-nums", errClass("hourlyRate"))}
+                        className={cn("max-w-[200px] tabular-nums", errClass("hourlyRate"))}
                         inputMode="decimal"
                         placeholder="p.sh. 4.50"
                         value={values.hourlyRate}
@@ -708,14 +769,14 @@ export function EmployeeFormSheet(props: {
                         }}
                         disabled={pending}
                       />
-                      <p className="mt-1.5 text-xs text-muted-foreground">
+                      <p className="mt-1 text-[11.5px] leading-snug text-ink-400">
                         Paguhet orë × tarifë (+ premium) te payroll-i i kontraktorëve.
                       </p>
                     </>
                   ) : (
                     <>
                       <Input
-                        className={cn("tabular-nums", errClass("baseSalaryMonthly"))}
+                        className={cn("max-w-[200px] tabular-nums", errClass("baseSalaryMonthly"))}
                         inputMode="decimal"
                         placeholder="p.sh. 350"
                         value={values.baseSalaryMonthly}
@@ -725,7 +786,7 @@ export function EmployeeFormSheet(props: {
                         }}
                         disabled={pending}
                       />
-                      <p className="mt-1.5 text-xs text-muted-foreground">
+                      <p className="mt-1 text-[11.5px] leading-snug text-ink-400">
                         Shumë fikse çdo muaj — orët e punuara nuk e ndryshojnë pagesën.
                       </p>
                     </>
@@ -733,6 +794,7 @@ export function EmployeeFormSheet(props: {
                 </FormField>
               ) : (
                 <FormField
+                    inline
                   label={values.salaryBasis === "HOURLY" ? "Paga bruto (€/orë)" : "Paga bruto (€)"}
                   required
                   error={
@@ -741,7 +803,7 @@ export function EmployeeFormSheet(props: {
                       : fieldErrors.baseSalaryMonthly
                   }
                 >
-                  <div className="mb-2 inline-flex items-center gap-0.5 rounded-[8px] border border-input bg-muted/40 p-0.5">
+                  <div className="mb-1.5 inline-flex h-7 items-stretch overflow-hidden rounded-btn border border-line-strong">
                     {(
                       [
                         { key: "MONTHLY" as const, label: "Mujore" },
@@ -758,10 +820,10 @@ export function EmployeeFormSheet(props: {
                           setValues((s) => ({ ...s, salaryBasis: opt.key }));
                         }}
                         className={cn(
-                          "rounded-[6px] px-3 py-1 text-xs font-semibold transition-colors",
+                          "px-3 text-[12.5px] font-medium transition-colors [&+&]:border-l [&+&]:border-line-strong",
                           values.salaryBasis === opt.key
-                            ? "bg-brand-blue text-white"
-                            : "text-muted-foreground hover:text-foreground",
+                            ? "bg-tone-info-bg font-semibold text-brand-blue"
+                            : "bg-white text-ink-500 hover:text-ink-900",
                         )}
                       >
                         {opt.label}
@@ -771,7 +833,7 @@ export function EmployeeFormSheet(props: {
                   {values.salaryBasis === "HOURLY" ? (
                     <>
                       <Input
-                        className={cn("tabular-nums", errClass("hourlyRate"))}
+                        className={cn("max-w-[200px] tabular-nums", errClass("hourlyRate"))}
                         inputMode="decimal"
                         placeholder="p.sh. 4.50"
                         value={values.hourlyRate}
@@ -781,7 +843,7 @@ export function EmployeeFormSheet(props: {
                         }}
                         disabled={pending}
                       />
-                      <p className="mt-1.5 text-xs text-muted-foreground">
+                      <p className="mt-1 text-[11.5px] leading-snug text-ink-400">
                         {netHourlyHint
                           ? `≈ ${netHourlyHint.netHourly} € neto/orë (≈ ${netHourlyHint.netMonthly} € neto/muaj me ${netHourlyHint.monthlyHours} orë)`
                           : "Paga mujore del nga orët e punuara × tarifa në payroll."}
@@ -789,7 +851,7 @@ export function EmployeeFormSheet(props: {
                     </>
                   ) : (
                     <Input
-                      className={cn("tabular-nums", errClass("baseSalaryMonthly"))}
+                      className={cn("max-w-[200px] tabular-nums", errClass("baseSalaryMonthly"))}
                       inputMode="decimal"
                       value={values.baseSalaryMonthly}
                       onChange={(e) => {
@@ -802,8 +864,8 @@ export function EmployeeFormSheet(props: {
                 </FormField>
               )}
               {canSetConfidential && values.employmentType === "EMPLOYEE" ? (
-                <FormField label="Pagë konfidenciale">
-                  <label className="flex h-10 cursor-pointer items-center gap-2 text-[13px] text-ink-700">
+                <FormField inline label="Pagë konfidenciale">
+                  <label className="flex min-h-8 cursor-pointer items-center gap-2 text-[13px] text-ink-700">
                     <input
                       type="checkbox"
                       checked={values.salaryConfidential}
@@ -819,9 +881,9 @@ export function EmployeeFormSheet(props: {
               ) : null}
               </>
               ) : null}
-              <FormField label="Orët javore" required error={fieldErrors.weeklyHours}>
+              <FormField inline label="Orët javore" required error={fieldErrors.weeklyHours}>
                 <Input
-                  className={cn("tabular-nums", errClass("weeklyHours"))}
+                  className={cn("max-w-[100px] tabular-nums", errClass("weeklyHours"))}
                   inputMode="decimal"
                   value={values.weeklyHours}
                   onChange={(e) => {
@@ -841,25 +903,25 @@ export function EmployeeFormSheet(props: {
           >
             <summary className="flex cursor-pointer select-none list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
               <span className="flex flex-col gap-0.5">
-                <span className="text-sm font-semibold text-foreground">
+                <span className="text-[13px] font-semibold text-ink-900">
                   {mode === "create" ? "Më shumë detaje" : "Të dhëna të tjera"}
                 </span>
                 {mode === "create" ? (
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-[12px] text-ink-500">
                     Adresa, kontakti, banka, tatimi. Mund të plotësohen edhe më vonë te profili.
                   </span>
                 ) : null}
               </span>
               <ChevronDown className="h-4 w-4 shrink-0 text-ink-400 transition-transform group-open:rotate-180" aria-hidden />
             </summary>
-            <div className="flex flex-col gap-8 border-t border-line px-4 pb-5 pt-5">
-              <section className="space-y-4">
-                <h3 className="text-sm font-semibold text-foreground">Të dhënat personale</h3>
+            <div className="flex flex-col gap-6 border-t border-line px-4 pb-4 pt-4">
+              <section className="space-y-2.5">
+                <h3 className={SECTION_TITLE}>Të dhënat personale</h3>
                 <div className={fieldGrid}>
-                  <FormField label="Data e lindjes" error={fieldErrors.dateOfBirth}>
+                  <FormField inline label="Data e lindjes" error={fieldErrors.dateOfBirth}>
                     <Input
                       type="date"
-                      className={errClass("dateOfBirth")}
+                      className={cn("max-w-[200px]", errClass("dateOfBirth"))}
                       value={values.dateOfBirth}
                       onChange={(e) => {
                         clearKey("dateOfBirth");
@@ -868,10 +930,10 @@ export function EmployeeFormSheet(props: {
                       disabled={pending}
                     />
                   </FormField>
-                  <FormField label="Gjinia" error={fieldErrors.gender}>
+                  <FormField inline label="Gjinia" error={fieldErrors.gender}>
                     <select
                       className={cn(
-                        "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        SELECT_CLS,
                         errClass("gender"),
                       )}
                       value={values.gender}
@@ -889,7 +951,7 @@ export function EmployeeFormSheet(props: {
                       ))}
                     </select>
                   </FormField>
-                  <FormField label="Telefoni" error={fieldErrors.phone}>
+                  <FormField inline label="Telefoni" error={fieldErrors.phone}>
                     <Input
                       className={errClass("phone")}
                       value={values.phone}
@@ -900,7 +962,7 @@ export function EmployeeFormSheet(props: {
                       disabled={pending}
                     />
                   </FormField>
-                  <FormField label="Email" error={fieldErrors.email}>
+                  <FormField inline label="Email" error={fieldErrors.email}>
                     <Input
                       type="email"
                       className={errClass("email")}
@@ -912,7 +974,7 @@ export function EmployeeFormSheet(props: {
                       disabled={pending}
                     />
                   </FormField>
-                  <FormField label="Adresa" className="md:col-span-2" error={fieldErrors.addressLine}>
+                  <FormField inline label="Adresa" error={fieldErrors.addressLine}>
                     <Input
                       className={errClass("addressLine")}
                       value={values.addressLine}
@@ -923,7 +985,7 @@ export function EmployeeFormSheet(props: {
                       disabled={pending}
                     />
                   </FormField>
-                  <FormField label="Qyteti" error={fieldErrors.addressCity}>
+                  <FormField inline label="Qyteti" error={fieldErrors.addressCity}>
                     <Input
                       className={errClass("addressCity")}
                       value={values.addressCity}
@@ -937,10 +999,10 @@ export function EmployeeFormSheet(props: {
                 </div>
               </section>
 
-              <section className="space-y-4">
-                <h3 className="text-sm font-semibold text-foreground">Punësimi</h3>
+              <section id="employee-form-employment" className="scroll-mt-4 space-y-2.5">
+                <h3 className={SECTION_TITLE}>Punësimi</h3>
                 <div className={fieldGrid}>
-                  <FormField label="Muaj pune praktike" error={fieldErrors.probationMonths}>
+                  <FormField inline label="Muaj pune praktike" error={fieldErrors.probationMonths}>
                     <Input
                       type="number"
                       min={0}
@@ -956,12 +1018,12 @@ export function EmployeeFormSheet(props: {
                       placeholder="p.sh. 3"
                     />
                   </FormField>
-                  <FormField label="Statusi" error={fieldErrors.status}>
+                  <FormField inline label="Statusi" error={fieldErrors.status}>
                     {initialDetail?.status === "TERMINATED" ? (
                       <>
                         {/* The service pins a terminated status regardless of what the
                             form sends; showing an editable select would be a lie. */}
-                        <div className="flex h-10 w-full items-center rounded-md border border-input bg-fill-faint px-3 text-sm text-ink-500">
+                        <div className="flex h-8 w-full items-center rounded-btn border border-line bg-fill-faint px-2 text-[13px] text-ink-500">
                           I larguar
                         </div>
                         <p className="mt-1 text-[11.5px] text-ink-400">
@@ -971,7 +1033,7 @@ export function EmployeeFormSheet(props: {
                     ) : (
                       <select
                         className={cn(
-                          "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm",
+                          SELECT_CLS,
                           errClass("status"),
                         )}
                         value={values.status}
@@ -991,10 +1053,10 @@ export function EmployeeFormSheet(props: {
                       </select>
                     )}
                   </FormField>
-                  <FormField label="Lloji i punës" error={fieldErrors.workArrangement}>
+                  <FormField inline label="Lloji i punës" error={fieldErrors.workArrangement}>
                     <select
                       className={cn(
-                        "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm",
+                        SELECT_CLS,
                         errClass("workArrangement"),
                       )}
                       value={values.workArrangement}
@@ -1014,7 +1076,7 @@ export function EmployeeFormSheet(props: {
                       ))}
                     </select>
                   </FormField>
-                  <FormField label="Vendi i punës" error={fieldErrors.workplace}>
+                  <FormField inline label="Vendi i punës" error={fieldErrors.workplace}>
                     <Input
                       className={errClass("workplace")}
                       value={values.workplace}
@@ -1026,7 +1088,7 @@ export function EmployeeFormSheet(props: {
                       disabled={pending}
                     />
                   </FormField>
-                  <FormField label="Kualifikimi" error={fieldErrors.qualification}>
+                  <FormField inline label="Kualifikimi" error={fieldErrors.qualification}>
                     <Input
                       className={errClass("qualification")}
                       value={values.qualification}
@@ -1039,6 +1101,7 @@ export function EmployeeFormSheet(props: {
                     />
                   </FormField>
                   <FormField
+                    inline
                     label="Përvoja para kësaj kompanie (vite)"
                     hint="Neni 37.2: +1 ditë pushimi vjetor për çdo 5 vjet përvojë totale pune. Vërtetohet me vërtetim përvoje ose Trust."
                     error={fieldErrors.priorWorkExperienceYears}
@@ -1055,7 +1118,7 @@ export function EmployeeFormSheet(props: {
                     />
                   </FormField>
                   {timeClockEnabled ? (
-                    <FormField label="Kodi i kartelës" error={fieldErrors.badgeCode}>
+                    <FormField inline label="Kodi i kartelës" error={fieldErrors.badgeCode}>
                       <Input
                         className={errClass("badgeCode")}
                         value={values.badgeCode}
@@ -1071,13 +1134,13 @@ export function EmployeeFormSheet(props: {
                 </div>
               </section>
 
-              <section className="space-y-4">
-                <h3 className="text-sm font-semibold text-foreground">Banka dhe tatimi</h3>
+              <section id="employee-form-bank" className="scroll-mt-4 space-y-2.5">
+                <h3 className={SECTION_TITLE}>Banka dhe tatimi</h3>
                 <div className={fieldGrid}>
-                  <FormField label="Banka" error={fieldErrors.bankName}>
+                  <FormField inline label="Banka" error={fieldErrors.bankName}>
                     <select
                       className={cn(
-                        "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        SELECT_CLS,
                         errClass("bankName"),
                       )}
                       value={values.bankName}
@@ -1105,6 +1168,7 @@ export function EmployeeFormSheet(props: {
                     </select>
                   </FormField>
                   <FormField
+                    inline
                     label="Numri i llogarisë"
                     hint="16 shifra."
                     error={fieldErrors.bankAccountIban ?? bankAccountLiveError}
@@ -1126,11 +1190,11 @@ export function EmployeeFormSheet(props: {
                       disabled={pending}
                     />
                   </FormField>
-                  <div className="flex flex-col gap-4 rounded-md border border-border bg-muted/30 p-4 md:col-span-2">
+                  <div className="flex flex-col gap-3 rounded-btn border border-line bg-fill-faint p-3">
                     <div className="flex items-center justify-between gap-4">
                       <div className="space-y-1">
                         <Label>Shtetas i huaj</Label>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-[11.5px] leading-snug text-ink-400">
                           Me leje qëndrimi të përkohshëm — i përjashtuar nga Trusti; tatimi aplikohet
                           (Ligji 04/L-101).
                         </p>
@@ -1153,7 +1217,7 @@ export function EmployeeFormSheet(props: {
                       <div className="flex items-center justify-between gap-4">
                         <div className="space-y-1">
                           <Label htmlFor="residence-permit-expiry">Skadimi i lejes së qëndrimit</Label>
-                          <p className="text-xs text-muted-foreground">
+                          <p className="text-[11.5px] leading-snug text-ink-400">
                             Paneli ju njofton para skadimit.
                           </p>
                         </div>
@@ -1172,7 +1236,7 @@ export function EmployeeFormSheet(props: {
                     <div className="flex items-center justify-between gap-4">
                       <div className="space-y-1">
                         <Label>Apliko Trustin</Label>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-[11.5px] leading-snug text-ink-400">
                           Kontraktorët: gjithmonë jo. Shtetasit e huaj: jo, përveç kontributit vullnetar.
                         </p>
                       </div>
@@ -1185,7 +1249,7 @@ export function EmployeeFormSheet(props: {
                     <div className="flex items-center justify-between gap-4">
                       <div className="space-y-1">
                         <Label>Apliko tatimin</Label>
-                        <p className="text-xs text-muted-foreground">Kontraktorët: gjithmonë jo.</p>
+                        <p className="text-[11.5px] leading-snug text-ink-400">Kontraktorët: gjithmonë jo.</p>
                       </div>
                       <Switch
                         checked={values.applyTax}
@@ -1204,7 +1268,7 @@ export function EmployeeFormSheet(props: {
                     >
                       <div className="space-y-1">
                         <Label htmlFor="employer-primacy">Punësim</Label>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-[11.5px] leading-snug text-ink-400">
                           {contractorLocks
                             ? "Nuk aplikohet për kontraktorët — pa tatim, pa normë primare a sekondare."
                             : "Sekondar = tatim me normë fikse te ky punëdhënës (Ligji mbi TAP). Vetë punonjësi mban përgjegjësinë ta deklarojë saktë."}
@@ -1212,7 +1276,7 @@ export function EmployeeFormSheet(props: {
                       </div>
                       <select
                         id="employer-primacy"
-                        className="flex h-9 w-40 shrink-0 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-70"
+                        className="flex h-8 w-40 shrink-0 rounded-btn border border-line-strong bg-white px-2 text-[13px] transition-colors focus-visible:border-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/25 disabled:cursor-not-allowed disabled:opacity-70"
                         value={values.employerPrimacy}
                         disabled={pending || contractorLocks}
                         onChange={(e) =>
@@ -1230,10 +1294,10 @@ export function EmployeeFormSheet(props: {
                 </div>
               </section>
 
-              <section className="space-y-4">
-                <h3 className="text-sm font-semibold text-foreground">Kontakti emergjent</h3>
+              <section className="space-y-2.5">
+                <h3 className={SECTION_TITLE}>Kontakti emergjent</h3>
                 <div className={fieldGrid}>
-                  <FormField label="Emri" error={fieldErrors.emergencyContactName}>
+                  <FormField inline label="Emri" error={fieldErrors.emergencyContactName}>
                     <Input
                       className={errClass("emergencyContactName")}
                       value={values.emergencyContactName}
@@ -1244,7 +1308,7 @@ export function EmployeeFormSheet(props: {
                       disabled={pending}
                     />
                   </FormField>
-                  <FormField label="Telefoni" error={fieldErrors.emergencyContactPhone}>
+                  <FormField inline label="Telefoni" error={fieldErrors.emergencyContactPhone}>
                     <Input
                       className={errClass("emergencyContactPhone")}
                       value={values.emergencyContactPhone}
@@ -1256,9 +1320,9 @@ export function EmployeeFormSheet(props: {
                     />
                   </FormField>
                   <FormField
+                    inline
                     label="Raporti familjar"
                     error={fieldErrors.emergencyContactRelationship}
-                    className="md:col-span-2"
                   >
                     <Input
                       className={errClass("emergencyContactRelationship")}
@@ -1273,13 +1337,13 @@ export function EmployeeFormSheet(props: {
                 </div>
               </section>
 
-              <section className="space-y-4">
-                <h3 className="text-sm font-semibold text-foreground">Shtesë</h3>
+              <section className="space-y-2.5">
+                <h3 className={SECTION_TITLE}>Shtesë</h3>
                 <FormStack className="max-w-none gap-4">
-                  <FormField label="Shënime të brendshme" error={fieldErrors.internalNotes}>
+                  <FormField inline label="Shënime të brendshme" error={fieldErrors.internalNotes}>
                     <textarea
                       className={cn(
-                        "min-h-[88px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm",
+                        "min-h-[72px] w-full rounded-btn border border-line-strong bg-white px-2 py-1.5 text-[13px] text-ink-900 focus-visible:border-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/25",
                         errClass("internalNotes"),
                       )}
                       value={values.internalNotes}
@@ -1290,10 +1354,10 @@ export function EmployeeFormSheet(props: {
                       disabled={pending}
                     />
                   </FormField>
-                  <div id="documents-missing-flag" className="flex items-center justify-between rounded-md border border-border bg-muted/30 px-4 py-3">
-                    <div className="space-y-1">
-                      <Label>Dokumente mungojnë</Label>
-                      <p className="text-xs text-muted-foreground">Për gjurmueshmëri HR — jo payroll.</p>
+                  <div id="documents-missing-flag" className="flex items-center justify-between gap-3 rounded-btn border border-line bg-fill-faint px-3 py-2">
+                    <div className="space-y-0.5">
+                      <Label className="text-[13px] text-ink-900">Dokumente mungojnë</Label>
+                      <p className="text-[11.5px] text-ink-500">Për gjurmueshmëri HR — jo payroll.</p>
                     </div>
                     <Switch
                       checked={values.documentsMissing}
@@ -1307,10 +1371,10 @@ export function EmployeeFormSheet(props: {
           </details>
 
           {offerContract ? (
-            <label className="flex cursor-pointer items-center gap-2.5 rounded-md bg-fill-faint px-3.5 py-3 text-[13px] text-ink-700">
+            <label className="flex cursor-pointer items-center gap-2 text-[13px] text-ink-700">
               <input
                 type="checkbox"
-                className="h-4 w-4 rounded border-line"
+                className="h-3.5 w-3.5 accent-brand-blue"
                 checked={openContract}
                 onChange={(e) => setOpenContract(e.target.checked)}
                 disabled={pending}
@@ -1319,13 +1383,26 @@ export function EmployeeFormSheet(props: {
             </label>
           ) : null}
 
-          <div className="sticky bottom-0 flex justify-end gap-2 border-t border-border bg-background pt-4">
-            <Button type="button" variant="secondary" disabled={pending} onClick={() => onOpenChange(false)}>
-              Anulo
-            </Button>
-            <Button type="button" disabled={pending} onClick={() => void submit()}>
-              {pending ? "Duke ruajtur…" : mode === "create" ? "Krijo punonjës" : "Ruaj ndryshimet"}
-            </Button>
+          <div className="sticky bottom-0 -mx-5 flex items-center gap-2 border-t border-line bg-white px-5 py-2.5">
+            <span className="hidden text-[11.5px] text-ink-400 sm:inline">
+              Fushat me <span className="text-tone-danger-fg">*</span> janë të detyrueshme
+            </span>
+            <div className="ml-auto flex gap-1.5">
+              <Button type="button" variant="secondary" disabled={pending} onClick={() => onOpenChange(false)}>
+                Anulo
+              </Button>
+              <Button type="button" disabled={pending} onClick={() => void submit()}>
+                {pending
+                  ? "Duke ruajtur…"
+                  : mode === "edit"
+                    ? "Ruaj ndryshimet"
+                    : values.employmentType === "CONTRACTOR"
+                      ? "Ruaj kontraktorin"
+                      : offerContract && openContract
+                        ? "Ruaj dhe hap kontratën"
+                        : "Ruaj punonjësin"}
+              </Button>
+            </div>
           </div>
         </div>
       </SheetContent>

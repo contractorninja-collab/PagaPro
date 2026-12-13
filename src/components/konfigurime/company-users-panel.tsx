@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useCan } from "@/components/layout/capability-provider";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/konfigurime/settings-card";
 import { Badge } from "@/components/ui/badge";
 import {
   listCompanyMembersAction,
@@ -74,15 +74,15 @@ export function CompanyUsersPanel() {
       </CardHeader>
       <CardContent>
         {members === null ? (
-          <p className="text-sm text-muted-foreground">Duke u ngarkuar…</p>
+          <p className="text-[13px] text-ink-500">Duke u ngarkuar…</p>
         ) : members.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nuk ka përdorues.</p>
+          <p className="text-[13px] text-ink-500">Nuk ka përdorues.</p>
         ) : (
           <ul className="divide-y divide-line-soft">
             {members.map((m) => (
-              <li key={m.membershipId} className="flex flex-wrap items-center gap-3 py-3">
+              <li key={m.membershipId} className="flex flex-wrap items-center gap-3 py-2">
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13.5px] font-semibold text-ink-900">
+                  <p className="text-[13px] font-medium text-ink-900">
                     {m.displayName?.trim() || m.email}
                     {m.isSelf ? <span className="ml-2 text-[11px] font-medium text-ink-400">(ju)</span> : null}
                   </p>
@@ -99,7 +99,7 @@ export function CompanyUsersPanel() {
                   onChange={(e) =>
                     void changeAccess(m, e.target.value as CompanyMemberRow["salaryAccess"])
                   }
-                  className="h-9 rounded-lg border border-line bg-white px-2 text-[13px] text-ink-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="h-8 rounded-btn border border-line-strong bg-white px-2 text-[12.5px] text-ink-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {ACCESS_LABELS.map((o) => (
                     <option key={o.value} value={o.value}>

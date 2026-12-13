@@ -11,7 +11,7 @@ import { saveJobTitleAction } from "@/modules/job-titles/actions/job-title-actio
 const NEW = "__new__";
 
 const SELECT =
-  "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "flex h-8 w-full rounded-btn border border-line-strong bg-white px-2 text-[13px] text-ink-900 transition-colors focus-visible:border-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/25";
 
 /**
  * Pick a position, or create one right here.
@@ -119,7 +119,7 @@ export function JobTitleField(props: {
       {showCreate ? (
         <div
           className={cn(
-            "space-y-3 rounded-md border bg-tone-info-bg p-3",
+            "space-y-3 rounded-btn border border-line bg-tone-info-bg p-3",
             invalid ? "border-destructive" : "border-brand-blue/25",
           )}
         >
@@ -148,7 +148,7 @@ export function JobTitleField(props: {
               disabled={disabled || pending}
               aria-invalid={Boolean(errors.description) || undefined}
               className={cn(
-                "w-full rounded-md border border-input bg-white px-3 py-2 text-sm",
+                "w-full rounded-btn border border-line-strong bg-white px-2 py-1.5 text-[13px]",
                 errors.description && "border-destructive",
               )}
             />

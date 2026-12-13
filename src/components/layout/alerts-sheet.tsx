@@ -129,7 +129,7 @@ export function AlertsSheet({
           aria-label={`Njoftime${count > 0 ? ` — ${count} aktive` : ""}`}
           aria-expanded={open}
           onClick={handleOpen}
-          className="relative flex h-9 w-9 items-center justify-center rounded-[9px] bg-white/[0.07] text-slate-300 transition-colors hover:bg-white/[0.12] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+          className="relative flex h-7 w-7 items-center justify-center rounded-btn bg-white/[0.07] text-slate-300 transition-colors hover:bg-white/[0.12] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
         >
           <Bell className="h-4 w-4" />
           {count > 0 && (

@@ -1,33 +1,18 @@
-import Link from "next/link";
-import { cn } from "@/lib/utils";
+import { SubNavTabs } from "@/components/layout/sub-nav-tabs";
 
 /**
- * Segmented Rregullt / Kontraktor switch for the Pagat area. Rendered only when
- * the company has contractorPayrollEnabled — a single-flow company never sees it.
+ * Rregullt / Kontraktor tabs for the Pagat area, drawn at the sub-bar's bottom
+ * edge. Rendered only when the company has contractorPayrollEnabled — a
+ * single-flow company never sees it.
  */
 export function PayrollModeSwitch({ mode }: { mode: "regular" | "kontraktor" }) {
-  const pill =
-    "inline-flex h-9 items-center rounded-[8px] px-4 text-[13px] font-semibold transition-colors";
   return (
-    <div className="mb-4 inline-flex items-center gap-1 rounded-[10px] border border-line bg-white p-1">
-      <Link
-        href="/pagat"
-        className={cn(
-          pill,
-          mode === "regular" ? "bg-brand-blue text-white" : "text-ink-500 hover:bg-fill",
-        )}
-      >
-        Rregullt
-      </Link>
-      <Link
-        href="/pagat/kontraktor"
-        className={cn(
-          pill,
-          mode === "kontraktor" ? "bg-brand-blue text-white" : "text-ink-500 hover:bg-fill",
-        )}
-      >
-        Kontraktor
-      </Link>
-    </div>
+    <SubNavTabs
+      label="Lloji i payroll-it"
+      tabs={[
+        { key: "regular", label: "Punonjësit", href: "/pagat", active: mode === "regular" },
+        { key: "kontraktor", label: "Kontraktorët", href: "/pagat/kontraktor", active: mode === "kontraktor" },
+      ]}
+    />
   );
 }

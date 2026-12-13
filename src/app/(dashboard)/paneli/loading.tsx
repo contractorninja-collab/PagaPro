@@ -39,7 +39,7 @@ function CardSkeleton({ lines = 4 }: { lines?: number }) {
 export default function PaneliLoading() {
   return (
     <>
-      <div className="-mx-4 -mt-4 mb-6 border-b border-line bg-white px-4 py-[22px] md:-mx-10 md:-mt-6 md:px-10">
+      <div className="-mx-4 -mt-4 mb-5 border-b border-line bg-white px-4 py-4 md:-mx-6 md:-mt-5 md:px-6">
         <Skeleton className="mb-1.5 h-3 w-44" />
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
           <Skeleton className="h-8 w-56" />

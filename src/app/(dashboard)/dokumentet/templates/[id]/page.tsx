@@ -6,7 +6,6 @@ import { DOCUMENT_CATEGORY_LABELS } from "@/modules/documents/components/documen
 import {
   DocChip,
   docBtnSecondaryDense,
-  docCard,
   docTableCell,
   docTableHead,
 } from "@/modules/documents/components/doc-ui";
@@ -31,6 +30,7 @@ export default async function TemplateDetailPage({
     <>
       <AppSubBar
         dense
+        flush
         backHref="/dokumentet/templates"
         backLabel="Shabllonet"
         title={template.name}
@@ -38,20 +38,25 @@ export default async function TemplateDetailPage({
           template.templateSubtype ? ` · ${template.templateSubtype}` : ""
         }`}
       />
-      <div className="space-y-5">
-        <div className={cn(docCard, "overflow-hidden")}>
-          <div className="border-b border-line-soft px-4 py-3">
-            <h2 className="text-[13.5px] font-bold text-ink-900">Versionet</h2>
+      <div className="-mx-4 md:-mx-6">
+        <div className="bg-white">
+          <div className="flex h-11 items-center border-b border-line px-4 md:px-6">
+            <h2 className="text-[13px] font-semibold text-ink-900">
+              Versionet
+              <span className="ml-1.5 font-normal tabular-nums text-ink-400">{template.versions.length}</span>
+            </h2>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] border-collapse text-left">
               <thead>
-                <tr className="border-b border-line-soft bg-fill-faint">
-                  <th className={docTableHead}>Versioni</th>
+                <tr>
+                  <th className={cn(docTableHead, "md:pl-6")}>Versioni</th>
                   <th className={docTableHead}>Detektimi</th>
                   <th className={docTableHead}>Mapuar</th>
                   <th className={docTableHead}>Publikuar</th>
-                  <th className={cn(docTableHead, "text-right")}>Veprime</th>
+                  <th className={cn(docTableHead, "text-right md:last:pr-6")}>
+                    <span className="sr-only">Veprime</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -62,30 +67,30 @@ export default async function TemplateDetailPage({
                   return (
                     <tr
                       key={v.id}
-                      className="border-b border-fill transition-colors last:border-0 hover:bg-fill-faint"
+                      className="transition-colors hover:bg-fill-faint"
                     >
-                      <td className={cn(docTableCell, "text-[13px] font-semibold tabular-nums text-ink-900")}>
+                      <td className={cn(docTableCell, "font-medium tabular-nums text-ink-900 md:first:pl-6")}>
                         v{v.versionNumber}
                       </td>
-                      <td className={cn(docTableCell, "text-[13px] text-ink-700")}>
+                      <td className={cn(docTableCell, "text-ink-700")}>
                         {v.detectionMode ?? "—"}
-                        <span className="mt-0.5 block text-[12px] text-ink-400">
+                        <span className="ml-2 text-[12px] text-ink-400">
                           {blankCount} bosh ·{" "}
                           {Array.isArray(v.detectedPlaceholders) ? v.detectedPlaceholders.length : 0}{" "}
                           tags
                         </span>
                       </td>
                       <td className={docTableCell}>
-                        <DocChip tone={v.isMapped ? "success" : "neutral"}>
+                        <DocChip tone={v.isMapped ? "success" : "neutral"} className="text-[12px]">
                           {v.isMapped ? "Po" : "Jo"}
                         </DocChip>
                       </td>
                       <td className={docTableCell}>
-                        <DocChip tone={v.isPublished ? "success" : "neutral"}>
+                        <DocChip tone={v.isPublished ? "success" : "neutral"} className="text-[12px]">
                           {v.isPublished ? "Po" : "Jo"}
                         </DocChip>
                       </td>
-                      <td className={cn(docTableCell, "text-right")}>
+                      <td className={cn(docTableCell, "text-right md:last:pr-6")}>
                         {(blankCount > 0 || v.detectionMode === "MIXED") && canWriteDocuments ? (
                           <Link
                             href={`/dokumentet/templates/${template.id}/mapping?versionId=${v.id}`}

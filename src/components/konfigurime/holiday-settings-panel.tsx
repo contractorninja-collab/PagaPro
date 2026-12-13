@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useCan } from "@/components/layout/capability-provider";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/konfigurime/settings-card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -135,17 +135,17 @@ export function HolidaySettingsPanel({
 
   return (
     <Card>
-      <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+      <CardHeader className="gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <CardTitle>Festat publike &amp; ditët e pushimit</CardTitle>
           <CardDescription>
             Konfigurimi vjetor për kompaninë aktive. Payroll-i përjashton automatikisht fundjavat dhe festat{" "}
-            <strong className="text-foreground">aktive</strong> nga norma mujore e orëve të rregullta.
+            <strong className="text-ink-900">aktive</strong> nga norma mujore e orëve të rregullta.
           </CardDescription>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <div className="space-y-1">
-            <Label htmlFor="holiday-year">Viti</Label>
+            <Label className="text-[11.5px] font-medium text-ink-500" htmlFor="holiday-year">Viti</Label>
             <Input
               id="holiday-year"
               type="number"
@@ -166,32 +166,32 @@ export function HolidaySettingsPanel({
           </Button>
         </div>
       </CardHeader>
-      <CardContent className="space-y-8">
-        <div className="overflow-x-auto rounded-md border border-border">
-          <table className="w-full min-w-[640px] border-collapse text-sm">
+      <CardContent className="space-y-4">
+        <div className="relative overflow-x-auto rounded-lg border border-line">
+          <table className="w-full min-w-[640px] border-collapse text-[13px]">
             <thead>
-              <tr className="border-b border-line-soft bg-fill-faint text-left text-[11px] font-bold uppercase tracking-[0.04em] text-ink-400">
-                <th className="px-3 py-2">Data</th>
-                <th className="px-3 py-2">Emërtimi</th>
-                <th className="px-3 py-2">Kategori</th>
-                <th className="px-3 py-2">Aktive</th>
-                <th className="px-3 py-2 text-right">Veprim</th>
+              <tr className="border-b border-line-soft bg-fill-faint text-left text-[11.5px] font-medium text-ink-500">
+                <th className="h-8 px-3">Data</th>
+                <th className="h-8 px-3">Emërtimi</th>
+                <th className="h-8 px-3">Kategori</th>
+                <th className="h-8 px-3">Aktive</th>
+                <th className="h-8 px-3 text-right">Veprim</th>
               </tr>
             </thead>
             <tbody>
               {holidays.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">
+                  <td colSpan={5} className="px-3 py-6 text-center text-ink-500">
                     Nuk ka rreshta për {year}. Importoni festat zyrtare ose shtoni një festë të personalizuar.
                   </td>
                 </tr>
               ) : (
                 holidays.map((h) => (
-                  <tr key={h.id} className="border-b border-border last:border-0">
-                    <td className="whitespace-nowrap px-3 py-2">
+                  <tr key={h.id} className="border-b border-line-soft last:border-0">
+                    <td className="whitespace-nowrap px-3 py-1">
                       <Input
                         type="date"
-                        className="h-9 w-[150px] font-mono text-xs"
+                        className="h-7 w-[150px] font-mono text-[11.5px]"
                         value={h.observedOn}
                         disabled={locked}
                         onChange={(e) => {
@@ -204,9 +204,9 @@ export function HolidaySettingsPanel({
                         aria-label={`Data e festës ${h.name}`}
                       />
                     </td>
-                    <td className="px-3 py-2">{h.name}</td>
-                    <td className="px-3 py-2 text-xs text-muted-foreground">{CATEGORY_LABELS[h.category]}</td>
-                    <td className="px-3 py-2">
+                    <td className="h-[34px] px-3 py-1">{h.name}</td>
+                    <td className="h-[34px] px-3 py-1 text-[11.5px] text-ink-500">{CATEGORY_LABELS[h.category]}</td>
+                    <td className="h-[34px] px-3 py-1">
                       <Switch
                         checked={h.isActive}
                         disabled={locked}
@@ -214,7 +214,7 @@ export function HolidaySettingsPanel({
                         aria-label={`Aktive ${h.observedOn}`}
                       />
                     </td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="h-[34px] px-3 py-1 text-right">
                       <Button type="button" variant="ghost" size="sm" disabled={locked} onClick={() => void handleDelete(h.id)}>
                         Fshi
                       </Button>
@@ -226,9 +226,9 @@ export function HolidaySettingsPanel({
           </table>
         </div>
 
-        <div className="grid gap-4 rounded-md border border-border bg-muted/15 p-4 md:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 rounded-lg border border-line-soft bg-fill-faint p-3 md:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1 md:col-span-2 lg:col-span-1">
-            <Label htmlFor="new-holiday-date">Data (YYYY-MM-DD)</Label>
+            <Label className="text-[11.5px] font-medium text-ink-500" htmlFor="new-holiday-date">Data (YYYY-MM-DD)</Label>
             <Input
               id="new-holiday-date"
               type="date"
@@ -238,7 +238,7 @@ export function HolidaySettingsPanel({
             />
           </div>
           <div className="space-y-1 md:col-span-2">
-            <Label htmlFor="new-holiday-name">Emërtimi</Label>
+            <Label className="text-[11.5px] font-medium text-ink-500" htmlFor="new-holiday-name">Emërtimi</Label>
             <Input
               id="new-holiday-name"
               disabled={locked}
@@ -248,11 +248,11 @@ export function HolidaySettingsPanel({
             />
           </div>
           <div className="space-y-1">
-            <Label htmlFor="new-holiday-cat">Kategori</Label>
+            <Label className="text-[11.5px] font-medium text-ink-500" htmlFor="new-holiday-cat">Kategori</Label>
             <select
               id="new-holiday-cat"
               disabled={locked}
-              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              className="flex h-8 w-full rounded-btn border border-line-strong bg-white px-2.5 text-[13px] text-ink-900 focus-visible:border-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/25"
               value={newCategory}
               onChange={(e) => setNewCategory(e.target.value as CompanyHolidayCategory)}
             >
@@ -268,8 +268,8 @@ export function HolidaySettingsPanel({
           </div>
         </div>
 
-        <p className="text-xs text-muted-foreground">
-          Festat <strong className="text-foreground">jo aktive</strong> mbeten në historik por nuk ndikojnë në llogaritjen e ditëve të punës.
+        <p className="text-[11.5px] text-ink-500">
+          Festat <strong className="text-ink-900">jo aktive</strong> mbeten në historik por nuk ndikojnë në llogaritjen e ditëve të punës.
           Në krijimin e parë të payroll settings për kompaninë, sistemi mbush automatikisht vetëm vitin UTC aktual me festat zyrtare fikse të
           Kosovës — vetëm nëse nuk ekziston asnjë festë për atë vit (pastaj mund të ndryshohen). JSON legacy në payroll_settings (shtesa/përjashtime)
           përzihet me këtë listë.

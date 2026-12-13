@@ -52,25 +52,20 @@ export function ContractorPayrollsPageClient(props: { rows: ContractorPeriodList
   return (
     <>
       <AppSubBar
-        eyebrow="Payroll"
-        title="Pagat — Kontraktor"
-        description="Payroll i veçantë për kontraktorë: orë × tarifë orare, bruto = neto (pa tatim, pa Trust)."
+        title="Pagat"
+        description="Kontraktorët paguhen veçmas: pagë fikse ose orë × tarifë, bruto = neto (pa tatim, pa Trust)."
+        tabs={<PayrollModeSwitch mode="kontraktor" />}
         actions={
           !canPreparePayroll ? null : (
-          <Button
-            type="button"
-            className="h-10 gap-[7px] rounded-[10px] bg-brand-blue px-[18px] text-[13.5px] font-semibold text-white hover:bg-brand-blue-strong"
-            onClick={() => setCreateOpen(true)}
-          >
-            <Plus className="h-4 w-4" strokeWidth={2.2} aria-hidden />
-            Krijo periudhë
-          </Button>
+            <Button type="button" onClick={() => setCreateOpen(true)}>
+              <Plus className="h-3.5 w-3.5" aria-hidden />
+              Krijo periudhë
+            </Button>
           )
         }
       />
 
       <div>
-        <PayrollModeSwitch mode="kontraktor" />
 
         {props.rows.length === 0 ? (
           <div className="rounded-[12px] border border-dashed border-line bg-white p-10 text-center">
