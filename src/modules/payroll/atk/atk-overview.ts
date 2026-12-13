@@ -4,16 +4,20 @@ import { isAtkStatusEligible } from "@/modules/payroll/atk/atk-export-eligibilit
 /**
  * Where one month stands against its monthly ATK declaration.
  *
- * The app cannot see the ATK portal, so "ready" means the official workbook
- * exists for an approved month — the filing itself happens outside PagaPRO.
+ * The app cannot see the ATK portal: filing and payment happen outside
+ * PagaPRO and are recorded here by hand.
  *
- * - `ready`        approved, workbook generated
+ * - `done`         declared in EDI and paid
+ * - `declared`     declared, payment not yet recorded
+ * - `ready`        approved, workbook generated, not yet declared
  * - `no_file`      approved, no workbook yet
  * - `in_progress`  payroll exists but is not approved
  * - `missing`      no payroll for a month that has ended
  * - `open`         the month has not ended yet, nothing to declare
  */
 export type AtkMonthState =
+  | "done"
+  | "declared"
   | "ready"
   | "no_file"
   | "in_progress"
@@ -26,6 +30,10 @@ export interface AtkMonthInput {
   month: number;
   payrollStatus: PayrollPeriodStatus | null;
   hasActiveExport: boolean;
+  /** A declaration date has been recorded for the month. */
+  declared?: boolean;
+  /** A payment date has been recorded for the month. */
+  paid?: boolean;
 }
 
 export interface AtkMonthAssessment {
@@ -34,7 +42,7 @@ export interface AtkMonthAssessment {
   dueDate: string;
   /** Whole days from `now` (Kosovo calendar day) to the deadline; negative once passed. */
   daysLeft: number;
-  /** Deadline passed and the month is not ready. */
+  /** Deadline passed and the month is not both declared and paid. */
   overdue: boolean;
   /** The calendar month is over (Kosovo time). */
   monthEnded: boolean;
@@ -71,13 +79,16 @@ export function assessAtkMonth(
   let state: AtkMonthState;
   if (input.payrollStatus == null) state = monthEnded ? "missing" : "open";
   else if (!isAtkStatusEligible(input.payrollStatus)) state = "in_progress";
+  else if (input.declared) state = input.paid ? "done" : "declared";
   else state = input.hasActiveExport ? "ready" : "no_file";
 
   return {
     state,
     dueDate: due.toISOString().slice(0, 10),
     daysLeft,
-    overdue: daysLeft < 0 && state !== "ready" && state !== "open",
+    // Declaration and payment share the deadline: the month is settled only
+    // once both are recorded.
+    overdue: daysLeft < 0 && state !== "done" && state !== "open",
     monthEnded,
   };
 }
@@ -101,4 +112,37 @@ export function atkMonthsForYear(
   const out: number[] = [];
   for (let m = last; m >= first; m--) out.push(m);
   return out;
+}
+
+export type AtkFilingDateProblem = "invalid" | "future" | "before_period";
+
+/**
+ * A recorded declaration or payment date must be a real calendar date, not in
+ * the future (Kosovo time), and not before the payroll month starts.
+ */
+export function checkAtkFilingDate(
+  isoDate: string,
+  year: number,
+  month: number,
+  now: Date,
+): AtkFilingDateProblem | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!m) return "invalid";
+  const t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const d = new Date(t);
+  if (
+    d.getUTCFullYear() !== Number(m[1]) ||
+    d.getUTCMonth() !== Number(m[2]) - 1 ||
+    d.getUTCDate() !== Number(m[3])
+  ) {
+    return "invalid";
+  }
+  if (t > kosovoToday(now)) return "future";
+  if (t < Date.UTC(year, month - 1, 1)) return "before_period";
+  return null;
+}
+
+/** Today's date in Kosovo as YYYY-MM-DD. */
+export function kosovoTodayIso(now: Date): string {
+  return new Date(kosovoToday(now)).toISOString().slice(0, 10);
 }

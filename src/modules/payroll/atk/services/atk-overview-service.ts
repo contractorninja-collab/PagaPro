@@ -23,8 +23,18 @@ export interface AtkOverviewMonth extends AtkMonthAssessment {
   pit: string | null;
   pensionEmployee: string | null;
   pensionEmployer: string | null;
+  /** Both 5% shares together. */
+  pensionTotal: string | null;
   total: string | null;
   activeExport: { id: string; filename: string; generatedAt: Date } | null;
+  /** What was recorded by hand about the filing outside PagaPRO. */
+  filing: {
+    declaredOn: string | null;
+    declaredReference: string | null;
+    declaredByLabel: string | null;
+    paidOn: string | null;
+    paidByLabel: string | null;
+  };
 }
 
 export interface AtkOverview {
@@ -39,10 +49,21 @@ export interface AtkOverview {
   amountsVisible: boolean;
 }
 
+function isoDay(d: Date | null | undefined): string | null {
+  return d ? d.toISOString().slice(0, 10) : null;
+}
+
+function personLabel(
+  u: { displayName: string | null; email: string } | null | undefined,
+) {
+  return u ? u.displayName?.trim() || u.email : null;
+}
+
 /**
  * One row per month of `year`: the payroll's state, what it owes ATK (PIT and
  * both pension shares, contractors excluded exactly as the workbook excludes
- * them) and whether the official workbook exists. Read-only.
+ * them), whether the official workbook exists, and the declaration and
+ * payment dates recorded for it.
  */
 export async function getAtkOverview(
   companyId: string,
@@ -63,6 +84,15 @@ export async function getAtkOverview(
             orderBy: { generatedAt: "desc" },
             take: 1,
             select: { id: true, filename: true, generatedAt: true },
+          },
+          atkFiling: {
+            select: {
+              declaredOn: true,
+              declaredReference: true,
+              paidOn: true,
+              declaredBy: { select: { displayName: true, email: true } },
+              paidBy: { select: { displayName: true, email: true } },
+            },
           },
         },
       }),
@@ -117,6 +147,8 @@ export async function getAtkOverview(
         month,
         payrollStatus: p?.status ?? null,
         hasActiveExport: Boolean(exp),
+        declared: Boolean(p?.atkFiling?.declaredOn),
+        paid: Boolean(p?.atkFiling?.paidOn),
       },
       now,
     );
@@ -137,8 +169,16 @@ export async function getAtkOverview(
       pit: show ? pit.toFixed(2) : null,
       pensionEmployee: show ? pe.toFixed(2) : null,
       pensionEmployer: show ? pr.toFixed(2) : null,
+      pensionTotal: show ? pe.plus(pr).toFixed(2) : null,
       total: show ? total.toFixed(2) : null,
       activeExport: exp,
+      filing: {
+        declaredOn: isoDay(p?.atkFiling?.declaredOn),
+        declaredReference: p?.atkFiling?.declaredReference ?? null,
+        declaredByLabel: personLabel(p?.atkFiling?.declaredBy),
+        paidOn: isoDay(p?.atkFiling?.paidOn),
+        paidByLabel: personLabel(p?.atkFiling?.paidBy),
+      },
     };
   });
 

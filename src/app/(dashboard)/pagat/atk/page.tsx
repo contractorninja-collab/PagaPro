@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AppSubBar } from "@/components/layout/app-sub-bar";
 import { AtkOverviewView } from "@/modules/payroll/components/atk-overview-view";
 import { getAtkOverview } from "@/modules/payroll/atk/services/atk-overview-service";
+import { kosovoTodayIso } from "@/modules/payroll/atk/atk-overview";
 import {
   permissionSubjectOf,
   requireCompanyContextPage,
@@ -20,8 +21,8 @@ export default async function AtkOverviewPage({
   const context = await requireCompanyContextPage();
   const { companyId } = context;
   const subject = permissionSubjectOf(context);
-  const canDownload =
-    can(subject, "payroll.prepare") && can(subject, "salaries.full");
+  const canRecord = can(subject, "payroll.prepare");
+  const canDownload = canRecord && can(subject, "salaries.full");
 
   const sp = await searchParams;
   const raw = Array.isArray(sp.viti) ? sp.viti[0] : sp.viti;
@@ -35,10 +36,15 @@ export default async function AtkOverviewPage({
         <AppSubBar
           eyebrow="Pagat"
           title="Deklarimet ATK"
-          description="Çdo muaj i vitit përballë deklaratës mujore: çfarë detyrohet, deri kur dhe a është gati skedari."
+          description="Çdo muaj i vitit përballë deklaratës mujore: çfarë detyrohet, deri kur, dhe a është deklaruar e paguar."
           flush
         />
-        <AtkOverviewView overview={overview} canDownload={canDownload} />
+        <AtkOverviewView
+          overview={overview}
+          canDownload={canDownload}
+          canRecord={canRecord}
+          today={kosovoTodayIso(now)}
+        />
       </>
     );
   } catch (err) {
