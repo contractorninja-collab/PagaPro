@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Building2, Check, ChevronDown, Search, Settings2, Users } from "lucide-react";
+import { Building2, Check, ChevronDown, Settings2, Users } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,6 +13,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { AlertsSheet } from "@/components/layout/alerts-sheet";
+import {
+  CommandPaletteProvider,
+  CommandPaletteTrigger,
+} from "@/components/layout/command-palette/command-palette";
 import { SIDEBAR_MODULES } from "@/components/layout/nav-config";
 import { TopNavItem } from "@/components/layout/top-nav-menu";
 import { PagaProLogo, PagaProMark } from "@/components/branding/logo";
@@ -57,8 +60,6 @@ export function AppTopNav({
   timeClockEnabled?: boolean;
 }) {
   const navTabs = NAV_TABS.filter((m) => !m.requiresTimeClock || timeClockEnabled);
-  const router = useRouter();
-  const [query, setQuery] = useState("");
   const [switching, setSwitching] = useState(false);
   const tenantMissing = activeCompanyLabel == null;
   /** Customers running several legal entities under one brand; everyone else sees no change. */
@@ -83,13 +84,8 @@ export function AppTopNav({
     window.location.assign(res.redirectTo);
   }
 
-  function onSearch(e: React.FormEvent) {
-    e.preventDefault();
-    const q = query.trim();
-    router.push(q ? `/punonjesit?q=${encodeURIComponent(q)}` : "/punonjesit");
-  }
-
   return (
+    <CommandPaletteProvider timeClockEnabled={timeClockEnabled}>
     <header className="sticky top-0 z-30 flex h-11 shrink-0 items-center gap-3 bg-brand-navy px-4 md:gap-5 md:px-6">
       <Link
         href="/paneli"
@@ -109,21 +105,7 @@ export function AppTopNav({
       </nav>
 
       <div className="flex flex-1 items-center justify-end gap-2.5 md:flex-none">
-        <form
-          onSubmit={onSearch}
-          className="hidden h-7 items-center gap-2 rounded-btn bg-white/[0.07] px-2.5 lg:flex"
-          role="search"
-        >
-          <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Kërko punonjës…"
-            aria-label="Kërko punonjës"
-            className="w-[160px] bg-transparent text-[12.5px] text-slate-100 placeholder:text-slate-500 focus:outline-none"
-          />
-        </form>
+        <CommandPaletteTrigger />
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -225,5 +207,6 @@ export function AppTopNav({
         </DropdownMenu>
       </div>
     </header>
+    </CommandPaletteProvider>
   );
 }
