@@ -1,3 +1,4 @@
+const { maintenanceAdapter } = require("../src/lib/scoped-pg.cjs");
 /**
  * Reports bank account numbers that fail the 16-digit rule, and can repair the
  * ones whose repair is unambiguous.
@@ -186,7 +187,7 @@ async function main() {
   }
   const schema = resolveSchema();
   const key = loadKey();
-  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }, { schema }) });
+  const prisma = new PrismaClient({ adapter: maintenanceAdapter(new PrismaPg({ connectionString }, { schema })) });
 
   console.log(`[bank-accounts] ${APPLY ? "APPLY (writing)" : "REPORT (nothing is written)"} · schema "${schema}"`);
   if (!key) {

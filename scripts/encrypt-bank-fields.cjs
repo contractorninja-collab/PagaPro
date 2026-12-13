@@ -1,3 +1,4 @@
+const { maintenanceAdapter } = require("../src/lib/scoped-pg.cjs");
 /**
  * Encrypts plaintext bank account numbers (Employee.bankAccountIban and
  * EmployeeBankAccount.iban) in place.
@@ -77,7 +78,7 @@ async function main() {
 
   const schema = resolveSchema();
   const prisma = new PrismaClient({
-    adapter: new PrismaPg({ connectionString }, { schema }),
+    adapter: maintenanceAdapter(new PrismaPg({ connectionString }, { schema })),
   });
 
   const employees = await prisma.employee.findMany({

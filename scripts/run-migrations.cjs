@@ -129,7 +129,7 @@ async function main() {
     return;
   }
 
-  if (new URL(resolveConnectionString()).username.startsWith("pagapro_runtime")) {
+  if (/^pagapro_(?:tenant_)?runtime(?:\.|$)/.test(new URL(resolveConnectionString()).username)) {
     throw new Error("Pending database migrations must be applied with a separate administrator connection before deploying. The production runtime role cannot change schemas.");
   }
   console.log(

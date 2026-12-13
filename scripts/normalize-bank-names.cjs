@@ -1,3 +1,4 @@
+const { maintenanceAdapter } = require("../src/lib/scoped-pg.cjs");
 /**
  * Maps bank names already in the database onto the ten licensed Kosovo banks.
  *
@@ -92,7 +93,7 @@ async function main() {
     return;
   }
   const schema = resolveSchema();
-  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }, { schema }) });
+  const prisma = new PrismaClient({ adapter: maintenanceAdapter(new PrismaPg({ connectionString }, { schema })) });
 
   const mode = APPLY ? "APPLY (writing)" : "DRY RUN (nothing is written)";
   console.log(`[normalize-bank-names] ${mode} · schema "${schema}"`);

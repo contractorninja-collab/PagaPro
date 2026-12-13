@@ -1,3 +1,4 @@
+const { maintenanceAdapter } = require("../src/lib/scoped-pg.cjs");
 /* eslint-disable */
 /**
  * Bootstraps a platform-admin login — the account that can reach the admin
@@ -57,7 +58,7 @@ async function main() {
 
   console.log("Target database host:", new URL(conn).hostname);
 
-  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: conn }) });
+  const prisma = new PrismaClient({ adapter: maintenanceAdapter(new PrismaPg({ connectionString: conn })) });
   try {
     const tempPassword = generateTempPassword();
     const passwordHash = await bcrypt.hash(tempPassword, BCRYPT_ROUNDS);

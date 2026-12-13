@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { withDatabaseScope } from "@/lib/database-context";
 import { runMonthlyLeaveAccrualForCompany } from "@/modules/leaves/services/leave-accrual-service";
 
 export const dynamic = "force-dynamic";
@@ -42,49 +43,51 @@ export async function GET(req: Request): Promise<NextResponse> {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
 
-  const months = completedMonthsUtc(new Date());
-  const companies = await prisma.company.findMany({
-    where: { status: "ACTIVE" },
-    select: { id: true, legalName: true },
-    orderBy: { legalName: "asc" },
-  });
+  return withDatabaseScope({ purpose: "maintenance" }, async () => {
+    const months = completedMonthsUtc(new Date());
+    const companies = await prisma.company.findMany({
+      where: { status: "ACTIVE" },
+      select: { id: true, legalName: true },
+      orderBy: { legalName: "asc" },
+    });
 
-  let created = 0;
-  let skipped = 0;
-  const failures: string[] = [];
+    let created = 0;
+    let skipped = 0;
+    const failures: string[] = [];
 
-  for (const company of companies) {
-    for (const m of months) {
-      try {
-        const r = await runMonthlyLeaveAccrualForCompany({
-          companyId: company.id,
-          periodYear: m.year,
-          periodMonth: m.month,
-        });
-        created += r.created;
-        skipped += r.skipped;
-        if (r.created > 0) {
-          console.log(
-            `[cron/leave-accrual] ${company.legalName}: ${m.year}-${String(m.month).padStart(2, "0")} +${r.created} rows`,
-          );
+    for (const company of companies) {
+      for (const m of months) {
+        try {
+          const r = await runMonthlyLeaveAccrualForCompany({
+            companyId: company.id,
+            periodYear: m.year,
+            periodMonth: m.month,
+          });
+          created += r.created;
+          skipped += r.skipped;
+          if (r.created > 0) {
+            console.log(
+              `[cron/leave-accrual] ${company.legalName}: ${m.year}-${String(m.month).padStart(2, "0")} +${r.created} rows`,
+            );
+          }
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : "unknown error";
+          failures.push(`${company.legalName} ${m.year}-${String(m.month).padStart(2, "0")}: ${msg}`);
+          console.error(`[cron/leave-accrual] FAILED ${company.legalName} ${m.year}-${m.month}: ${msg}`);
         }
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : "unknown error";
-        failures.push(`${company.legalName} ${m.year}-${String(m.month).padStart(2, "0")}: ${msg}`);
-        console.error(`[cron/leave-accrual] FAILED ${company.legalName} ${m.year}-${m.month}: ${msg}`);
       }
     }
-  }
 
-  console.log(
-    `[cron/leave-accrual] done — ${companies.length} companies, ${months.length} months, created ${created}, skipped ${skipped}, failures ${failures.length}`,
-  );
-  return NextResponse.json({
-    ok: failures.length === 0,
-    companies: companies.length,
-    monthsChecked: months.length,
-    created,
-    skipped,
-    failures,
+    console.log(
+      `[cron/leave-accrual] done — ${companies.length} companies, ${months.length} months, created ${created}, skipped ${skipped}, failures ${failures.length}`,
+    );
+    return NextResponse.json({
+      ok: failures.length === 0,
+      companies: companies.length,
+      monthsChecked: months.length,
+      created,
+      skipped,
+      failures,
+    });
   });
 }

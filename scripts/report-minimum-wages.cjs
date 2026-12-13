@@ -1,3 +1,4 @@
+const { maintenanceAdapter } = require("../src/lib/scoped-pg.cjs");
 /**
  * Reports the minimum wage each company is actually measured against.
  *
@@ -65,7 +66,7 @@ async function main() {
     return;
   }
   const schema = resolveSchema();
-  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }, { schema }) });
+  const prisma = new PrismaClient({ adapter: maintenanceAdapter(new PrismaPg({ connectionString }, { schema })) });
 
   console.log(`[minimum-wages] ${APPLY ? "APPLY (writing)" : "DRY RUN (nothing is written)"} · schema "${schema}" · default ${STATUTORY_DEFAULT}`);
 

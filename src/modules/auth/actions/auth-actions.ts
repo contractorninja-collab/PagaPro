@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { ADMIN_BASE_PATH } from "@/lib/admin-path";
 import { prisma } from "@/lib/prisma";
+import { withDatabaseScope } from "@/lib/database-context";
 import { hashPassword, verifyPassword } from "@/modules/auth/services/password";
 import {
   isLoginThrottled,
@@ -37,46 +38,55 @@ export async function loginAction(raw: unknown): Promise<AuthActionResult> {
     }
     const { email, password } = parsed.data;
 
-    /**
-     * Throttle before touching the password: five failures in fifteen minutes
-     * ends the conversation, for existing and non-existing addresses alike —
-     * differing behavior is exactly what an enumeration attack measures.
-     */
-    if (await isLoginThrottled(email)) {
-      return { ok: false, error: THROTTLED_MESSAGE };
-    }
-    const ip =
-      (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim()?.slice(0, 64) ?? null;
+    return await withDatabaseScope({ purpose: "login", loginEmail: email }, () => loginForEmail(email, password));
+  } catch (err) {
+    console.error("[loginAction] unexpected:", err);
+    return { ok: false, error: "Hyrja dështoi papritur. Provoni përsëri." };
+  }
+}
 
-    const user = await prisma.user.findUnique({
-      where: { email },
-      select: {
-        id: true,
-        status: true,
-        passwordHash: true,
-        isPlatformAdmin: true,
-        mustChangePassword: true,
-        memberships: {
-          where: { isActive: true, company: { status: "ACTIVE" } },
-          orderBy: { createdAt: "asc" },
-          select: { companyId: true },
-        },
+async function loginForEmail(email: string, password: string): Promise<AuthActionResult> {
+  /**
+   * Throttle before touching the password: five failures in fifteen minutes
+   * ends the conversation, for existing and non-existing addresses alike —
+   * differing behavior is exactly what an enumeration attack measures.
+   */
+  if (await isLoginThrottled(email)) {
+    return { ok: false, error: THROTTLED_MESSAGE };
+  }
+  const ip =
+    (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim()?.slice(0, 64) ?? null;
+
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: {
+      id: true,
+      status: true,
+      passwordHash: true,
+      isPlatformAdmin: true,
+      mustChangePassword: true,
+      memberships: {
+        where: { isActive: true, company: { status: "ACTIVE" } },
+        orderBy: { createdAt: "asc" },
+        select: { companyId: true },
       },
-    });
+    },
+  });
 
-    if (!user?.passwordHash) {
-      await recordLoginAttempt({ email, ip, success: false });
-      return { ok: false, error: INVALID_CREDENTIALS };
-    }
-    if (user.status === "DISABLED") {
-      return { ok: false, error: "Llogaria juaj është çaktivizuar. Kontaktoni administratorin." };
-    }
+  if (!user?.passwordHash) {
+    await recordLoginAttempt({ email, ip, success: false });
+    return { ok: false, error: INVALID_CREDENTIALS };
+  }
+  if (user.status === "DISABLED") {
+    return { ok: false, error: "Llogaria juaj është çaktivizuar. Kontaktoni administratorin." };
+  }
 
-    const valid = await verifyPassword(password, user.passwordHash);
-    if (!valid) {
-      await recordLoginAttempt({ email, ip, success: false });
-      return { ok: false, error: INVALID_CREDENTIALS };
-    }
+  const valid = await verifyPassword(password, user.passwordHash);
+  if (!valid) {
+    await recordLoginAttempt({ email, ip, success: false });
+    return { ok: false, error: INVALID_CREDENTIALS };
+  }
+  return withDatabaseScope({ purpose: "login_verified", authUserId: user.id }, async () => {
     await recordLoginAttempt({ email, ip, success: true });
 
     if (!user.isPlatformAdmin && user.memberships.length === 0) {
@@ -109,10 +119,7 @@ export async function loginAction(raw: unknown): Promise<AuthActionResult> {
     if (user.mustChangePassword) return { ok: true, redirectTo: "/ndrysho-fjalekalimin" };
     if (user.isPlatformAdmin && !requestedCompanyId) return { ok: true, redirectTo: ADMIN_BASE_PATH };
     return { ok: true, redirectTo: "/paneli" };
-  } catch (err) {
-    console.error("[loginAction] unexpected:", err);
-    return { ok: false, error: "Hyrja dështoi papritur. Provoni përsëri." };
-  }
+  });
 }
 
 /**

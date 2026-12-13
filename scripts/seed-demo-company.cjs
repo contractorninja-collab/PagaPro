@@ -1,3 +1,4 @@
+const { maintenanceAdapter } = require("../src/lib/scoped-pg.cjs");
 /**
  * DEMO USER — a permanent, stable demo tenant for sales demonstrations.
  *
@@ -162,7 +163,7 @@ async function main() {
     return;
   }
   const prisma = new PrismaClient({
-    adapter: new PrismaPg({ connectionString }, { schema: resolveSchema() }),
+    adapter: maintenanceAdapter(new PrismaPg({ connectionString }, { schema: resolveSchema() })),
   });
   const P = "[seed-demo]";
   try {

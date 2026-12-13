@@ -1,3 +1,4 @@
+const { maintenanceAdapter } = require("../src/lib/scoped-pg.cjs");
 /**
  * Renames the two Bajram holidays on companies that already have them.
  *
@@ -68,7 +69,7 @@ async function main() {
     return;
   }
   const schema = resolveSchema();
-  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }, { schema }) });
+  const prisma = new PrismaClient({ adapter: maintenanceAdapter(new PrismaPg({ connectionString }, { schema })) });
 
   console.log(`[bajram-rename] ${APPLY ? "APPLY (writing)" : "DRY RUN (nothing is written)"} · schema "${schema}"`);
 

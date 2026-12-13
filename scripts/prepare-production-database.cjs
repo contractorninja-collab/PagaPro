@@ -60,7 +60,7 @@ async function main() {
     return;
   }
 
-  if (connectionUrl.username.startsWith("pagapro_runtime")) {
+  if (/^pagapro_(?:tenant_)?runtime(?:\.|$)/.test(connectionUrl.username)) {
     throw new Error("Database bootstrap requires a separate administrator connection; the runtime role cannot change schemas.");
   }
   await client.query(`CREATE SCHEMA IF NOT EXISTS "${databaseSchema}"`);

@@ -35,6 +35,13 @@ export async function resolveRequestCompanyIdFromHost(): Promise<string | null> 
   const host = await resolveRequestHost();
   if (!host || isAdminHost(host)) return null;
 
+  if (process.env.PAGAPRO_RLS_CONTEXT_KEY) {
+    const rows = await prisma.$queryRaw<Array<{ id: string | null }>>`
+      SELECT pagapro_security.request_company_id() AS id
+    `;
+    return rows[0]?.id ?? null;
+  }
+
   const slug = tenantSlugFromHost(host);
   const company = await prisma.company.findFirst({
     where: {

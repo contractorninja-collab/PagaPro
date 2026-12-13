@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { withDatabaseScope } from "@/lib/database-context";
 
 /**
  * Kiosk devices authenticate with their own bearer token, never a user session.
@@ -140,37 +141,39 @@ export async function redeemPairingCode(
   const normalized = code.trim().toUpperCase();
   if (!normalized) return { ok: false, error: "Kodi i lidhjes mungon." };
 
-  const device = await prisma.timeClockDevice.findUnique({
-    where: { pairingCode: normalized },
-    include: { company: { select: { legalName: true, tradeName: true, timeClockEnabled: true } } },
-  });
-  if (!device) return { ok: false, error: "Kod i pavlefshëm lidhjeje." };
-  if (!device.company.timeClockEnabled) {
-    return { ok: false, error: "Moduli i orarit nuk është aktiv për këtë kompani." };
-  }
-  if (!device.isActive) return { ok: false, error: "Pajisja është çaktivizuar." };
-  if (device.pairingCodeExpires && device.pairingCodeExpires.getTime() < Date.now()) {
-    return { ok: false, error: "Kodi i lidhjes ka skaduar — gjeneroni një të ri." };
-  }
+  return withDatabaseScope({ purpose: "pairing", pairingCode: normalized }, async () => {
+    const device = await prisma.timeClockDevice.findUnique({
+      where: { pairingCode: normalized },
+      include: { company: { select: { legalName: true, tradeName: true, timeClockEnabled: true } } },
+    });
+    if (!device) return { ok: false, error: "Kod i pavlefshëm lidhjeje." };
+    if (!device.company.timeClockEnabled) {
+      return { ok: false, error: "Moduli i orarit nuk është aktiv për këtë kompani." };
+    }
+    if (!device.isActive) return { ok: false, error: "Pajisja është çaktivizuar." };
+    if (device.pairingCodeExpires && device.pairingCodeExpires.getTime() < Date.now()) {
+      return { ok: false, error: "Kodi i lidhjes ka skaduar — gjeneroni një të ri." };
+    }
 
-  const token = randomBytes(32).toString("hex");
-  await prisma.timeClockDevice.update({
-    where: { id: device.id },
-    data: {
-      tokenHash: hashDeviceToken(token),
-      pairingCode: null,
-      pairingCodeExpires: null,
-      pairedAt: new Date(),
-      lastSeenAt: new Date(),
-    },
-  });
+    const token = randomBytes(32).toString("hex");
+    await withDatabaseScope({ purpose: "pairing_verified", deviceId: device.id }, () => prisma.timeClockDevice.update({
+      where: { id: device.id },
+      data: {
+        tokenHash: hashDeviceToken(token),
+        pairingCode: null,
+        pairingCodeExpires: null,
+        pairedAt: new Date(),
+        lastSeenAt: new Date(),
+      },
+    }));
 
-  return {
-    ok: true,
-    token,
-    deviceLabel: device.label,
-    companyName: device.company.tradeName?.trim() || device.company.legalName,
-  };
+    return {
+      ok: true,
+      token,
+      deviceLabel: device.label,
+      companyName: device.company.tradeName?.trim() || device.company.legalName,
+    };
+  });
 }
 
 export interface AuthenticatedDevice {

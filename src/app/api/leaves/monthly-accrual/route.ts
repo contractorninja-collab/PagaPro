@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { withDatabaseScope } from "@/lib/database-context";
 import { runMonthlyLeaveAccrualForCompany } from "@/modules/leaves/services/leave-accrual-service";
 import { companyContextHttpError, getCompanyContext } from "@/server/company-context";
 
@@ -17,7 +18,7 @@ const postBodySchema = z.object({
  * - **Browser / HR UI**: same-origin session — resolves company from `pp_active_company_id` (no `companyId` in body).
  * - **Automation**: `Authorization: Bearer <LEAVE_ACCRUAL_JOB_SECRET>` and JSON `{ companyId, periodYear, periodMonth }`.
  */
-export async function POST(req: Request): Promise<NextResponse> {
+async function postAccrual(req: Request): Promise<NextResponse> {
   let json: unknown;
   try {
     json = await req.json();
@@ -80,4 +81,12 @@ export async function POST(req: Request): Promise<NextResponse> {
     const message = e instanceof Error ? e.message : "Accrual failed";
     return NextResponse.json({ ok: false, error: message }, { status: 500 });
   }
+}
+
+export async function POST(req: Request): Promise<NextResponse> {
+  const secret = process.env.LEAVE_ACCRUAL_JOB_SECRET?.trim();
+  if (secret && req.headers.get("authorization")?.trim() === `Bearer ${secret}`) {
+    return withDatabaseScope({ purpose: "maintenance" }, () => postAccrual(req));
+  }
+  return postAccrual(req);
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { withDatabaseScope } from "@/lib/database-context";
 import { authenticateDevice } from "@/modules/timeclock/services/timeclock-device-service";
 import {
   recentPunchFeed,
@@ -22,7 +23,7 @@ function bearer(req: Request): string | null {
  * to that device's company — a stolen token can record attendance and read back
  * the same screen the tablet already shows, and nothing else.
  */
-export async function POST(req: Request): Promise<NextResponse> {
+async function postPunch(req: Request): Promise<NextResponse> {
   const device = await authenticateDevice(bearer(req));
   if (!device) {
     return NextResponse.json(
@@ -72,7 +73,7 @@ export async function POST(req: Request): Promise<NextResponse> {
 }
 
 /** Feed refresh for a screen that has been idle — same auth, no write. */
-export async function GET(req: Request): Promise<NextResponse> {
+async function getFeed(req: Request): Promise<NextResponse> {
   const device = await authenticateDevice(bearer(req));
   if (!device) {
     return NextResponse.json(
@@ -86,4 +87,12 @@ export async function GET(req: Request): Promise<NextResponse> {
     { ok: true, deviceLabel: device.label, feed },
     { headers: { "Cache-Control": "no-store" } },
   );
+}
+
+export async function POST(req: Request): Promise<NextResponse> {
+  return withDatabaseScope({ purpose: "device", deviceToken: bearer(req) ?? "" }, () => postPunch(req));
+}
+
+export async function GET(req: Request): Promise<NextResponse> {
+  return withDatabaseScope({ purpose: "device", deviceToken: bearer(req) ?? "" }, () => getFeed(req));
 }
