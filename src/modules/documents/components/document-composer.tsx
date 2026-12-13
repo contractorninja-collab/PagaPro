@@ -428,7 +428,7 @@ export function DocumentComposer(props: {
                       <label className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-[13px] hover:bg-fill-faint">
                         <input
                           type="checkbox"
-                          className="h-4 w-4 accent-[#2563EB]"
+                          className="h-4 w-4 accent-brand-blue"
                           checked={multiIds.has(s.id)}
                           onChange={() =>
                             setMultiIds((prev) => {
@@ -505,13 +505,13 @@ export function DocumentComposer(props: {
           <div
             className={cn(
               "space-y-3 rounded-lg border px-3.5 py-3",
-              missingKeys.size > 0 ? "border-[#fecdca] bg-[#fffbfa]" : "border-[#abefc6] bg-[#f6fef9]",
+              missingKeys.size > 0 ? "border-tone-danger-border bg-tone-danger-bg" : "border-tone-success-dot/30 bg-tone-success-bg",
             )}
           >
             <p
               className={cn(
                 "flex items-center gap-2 text-[13px] font-semibold",
-                missingKeys.size > 0 ? "text-[#b42318]" : "text-[#067647]",
+                missingKeys.size > 0 ? "text-tone-danger-fg" : "text-tone-success-fg",
               )}
             >
               {missingKeys.size > 0 ? (
@@ -530,7 +530,7 @@ export function DocumentComposer(props: {
                 <label key={key} className={label}>
                   {fieldLabel}
                   <input
-                    className={cn(docInput, missingKeys.has(key) && "border-[#fda29b]")}
+                    className={cn(docInput, missingKeys.has(key) && "border-tone-danger-fg/40")}
                     value={overrides[key] ?? ""}
                     onChange={(e) => setOverrides((prev) => ({ ...prev, [key]: e.target.value }))}
                   />
@@ -589,7 +589,7 @@ export function DocumentComposer(props: {
               </div>
             ) : null}
             {result.failed.length > 0 ? (
-              <ul className="m-0 list-disc space-y-1 pl-5 text-[12.5px] text-[#b42318]">
+              <ul className="m-0 list-disc space-y-1 pl-5 text-[12.5px] text-tone-danger-fg">
                 {result.failed.map((f) => (
                   <li key={`${f.subjectLabel}-${f.error}`}>
                     {f.subjectLabel}: {f.error}

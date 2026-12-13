@@ -232,6 +232,26 @@ export async function listOnLeaveToday(companyId: string, now = new Date()) {
 }
 
 /**
+ * Approved leave starting in the next `days` days, with its documents — the
+ * Kërkesat tab's "what is coming" list, where a missing decision can still be
+ * produced before the person leaves. Leave already under way is "Sot në pushim".
+ */
+export async function listUpcomingApprovedLeave(companyId: string, now = new Date(), days = 30) {
+  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const horizon = new Date(dayStart.getTime() + (days + 1) * 24 * 60 * 60 * 1000 - 1);
+  return prisma.leaveRequest.findMany({
+    where: {
+      companyId,
+      status: "APPROVED",
+      startDate: { gt: new Date(dayStart.getTime() + 24 * 60 * 60 * 1000 - 1), lte: horizon },
+    },
+    orderBy: [{ startDate: "asc" }],
+    take: 50,
+    include: LEAVE_ROW_INCLUDE_WITH_DOCUMENTS,
+  });
+}
+
+/**
  * Approved leave whose payroll hours never landed. Stale payroll is otherwise
  * only discoverable by opening one request's timeline and reading it.
  */

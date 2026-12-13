@@ -17,8 +17,10 @@ import {
   listLeaveRequestsPage,
   listLeaveTemplatesPicklist,
   listOnLeaveToday,
+  listUpcomingApprovedLeave,
   listWallchartRoster,
 } from "@/modules/leaves/services/leave-query-service";
+import { loadLeaveRulesSummary } from "@/modules/leaves/services/leave-rules-service";
 import { getMergedHolidayIsoSetForUtcRange } from "@/modules/leaves/services/leave-working-time-service";
 import { buildLeaveQueueDecisions } from "@/modules/leaves/services/leave-queue-decision-service";
 import { AppSubBar } from "@/components/layout/app-sub-bar";
@@ -175,18 +177,19 @@ function chipFromRow(row: PushimetLeaveRowDto): PushimetCalendarChipDto {
 }
 
 function DashboardFallback() {
-  // Mirrors the real client layout (3-up stat tiles, full-width bands) — a
-  // fallback drawing a different page makes hydration look like a bug.
+  // Mirrors the real client layout (tab strip, queue beside the register form) —
+  // a fallback drawing a different page makes hydration look like a bug.
   return (
     <div className="animate-pulse space-y-6" aria-hidden>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <div className="h-[72px] rounded-xl border border-line bg-white" />
-        <div className="h-[72px] rounded-xl border border-line bg-white" />
-        <div className="h-[72px] rounded-xl border border-line bg-white" />
+      <div className="h-9 border-b border-line" />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="space-y-6">
+          <div className="h-40 rounded-xl border border-line bg-white" />
+          <div className="h-48 rounded-xl border border-line bg-white" />
+          <div className="h-20 rounded-xl border border-line bg-white" />
+        </div>
+        <div className="h-[460px] rounded-xl border border-line bg-white" />
       </div>
-      <div className="h-40 rounded-xl border border-line bg-white" />
-      <div className="h-72 rounded-xl border border-line bg-white" />
-      <div className="h-64 rounded-xl border border-line bg-white" />
     </div>
   );
 }
@@ -229,6 +232,8 @@ export default async function PushimetPage({
   let syncSkips = 0;
   let syncSkipRows: Awaited<ReturnType<typeof listPayrollSyncSkips>> = [];
   let lastAccrual: { year: number; month: number } | null = null;
+  let upcomingRaw: Awaited<ReturnType<typeof listUpcomingApprovedLeave>> = [];
+  let rules: Awaited<ReturnType<typeof loadLeaveRulesSummary>>;
 
   try {
     /**
@@ -267,6 +272,8 @@ export default async function PushimetPage({
       syncSkips,
       syncSkipRows,
       lastAccrual,
+      upcomingRaw,
+      rules,
     ] = await Promise.all([
       listLeaveRequestsPage(companyId, filters, pageNumber),
       // The wallchart spans its six-week grid regardless of the list's paging.
@@ -285,6 +292,8 @@ export default async function PushimetPage({
       countPayrollSyncSkips(companyId),
       listPayrollSyncSkips(companyId),
       latestAccrualPeriod(companyId),
+      listUpcomingApprovedLeave(companyId, now),
+      loadLeaveRulesSummary(companyId, now),
     ]);
   } catch (err) {
     console.error("[pagapro] PushimetPage: query failed", err);
@@ -321,6 +330,7 @@ export default async function PushimetPage({
   ]);
   const chips = calendarRaw.map(serializeLeaveRow).map(chipFromRow);
   const onLeaveToday = onLeaveTodayRaw.map(serializeLeaveRow);
+  const upcoming = upcomingRaw.map(serializeLeaveRow);
 
   const employees: PushimetEmployeeOptionDto[] = employeesRaw.map((e) => ({
     id: e.id,
@@ -380,9 +390,7 @@ export default async function PushimetPage({
   return (
     <>
       <AppSubBar
-        eyebrow="Menaxhimi i pushimeve"
         title="Pushimet"
-        description="Rrjedhë operative për kërkesat, miratimet, balancat dhe lidhjen me payroll dhe dokumentet, të izoluara sipas kompanisë aktive."
         actions={<NewLeaveRequestButton employees={employees} />}
       />
       <div className="space-y-6">
@@ -414,6 +422,10 @@ export default async function PushimetPage({
             total: listPage.total,
           }}
           health={{ payrollSyncSkips: syncSkips, lastAccrual }}
+          upcoming={upcoming}
+          employees={employees}
+          rules={rules}
+          filtersActive={Boolean(employeeId || departmentId || typeRaw || statusRaw)}
           filtersSlot={
             <PushimetFiltersForm
               employees={employees}

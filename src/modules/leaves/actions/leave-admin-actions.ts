@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { runMonthlyLeaveAccrualForCompany } from "@/modules/leaves/services/leave-accrual-service";
+import { updateLeaveRules } from "@/modules/leaves/services/leave-rules-service";
+import { leaveRulesUpdateSchema } from "@/modules/leaves/validators/leave-schemas";
 import { requireCapability } from "@/server/company-context";
 
 const monthlyAccrualBodySchema = z.object({
@@ -36,5 +38,46 @@ export async function postMonthlyLeaveAccrualAction(
     return { ok: true, data };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Akumulimi dështoi." };
+  }
+}
+
+/**
+ * The Rregullat tab's save. Gated on company.settings, like every other change
+ * to how the company's rules work.
+ */
+export async function saveLeaveRulesAction(
+  raw: unknown,
+): Promise<
+  | { ok: true; data: { recomputed: boolean } }
+  | { ok: false; error: string; fieldErrors?: Record<string, string> }
+> {
+  const ctx = await requireCapability("company.settings");
+  if (!ctx.ok) return { ok: false, error: ctx.error };
+  const { companyId } = ctx.context;
+
+  const parsed = leaveRulesUpdateSchema.safeParse(raw);
+  if (!parsed.success) {
+    const fieldErrors: Record<string, string> = {};
+    for (const issue of parsed.error.issues) {
+      const key = issue.path.join(".");
+      if (key && !fieldErrors[key]) fieldErrors[key] = issue.message;
+    }
+    return { ok: false, error: "Kontrolloni fushat e shënuara.", fieldErrors };
+  }
+
+  try {
+    const r = await updateLeaveRules(companyId, parsed.data);
+    if (!r.ok) {
+      return {
+        ok: false,
+        error: "Kompania nuk ka ende konfigurim. Ruani njëherë Konfigurimet dhe provoni sërish.",
+      };
+    }
+    revalidatePath("/pushimet");
+    revalidatePath("/konfigurime");
+    return { ok: true, data: { recomputed: r.recomputed } };
+  } catch (e) {
+    console.error("[saveLeaveRulesAction] failed:", e);
+    return { ok: false, error: "Ruajtja dështoi papritur." };
   }
 }

@@ -72,3 +72,21 @@ export const leaveRangePreviewSchema = z.object({
   startDateIso: z.string().min(1),
   endDateIso: z.string().min(1),
 });
+
+/** Days in each month of a non-leap year: a carry-over date must exist every year. */
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+export const leaveRulesUpdateSchema = z
+  .object({
+    tenureEnabled: z.boolean(),
+    carryOverExpiryMonth: z.number().int().min(1).max(12),
+    carryOverExpiryDay: z.number().int().min(1).max(31),
+    allowNegativeBalance: z.boolean(),
+    warnInsufficientBalance: z.boolean(),
+    warnCarryOverExpiry: z.boolean(),
+    enforceSplitLeaveRule: z.boolean(),
+  })
+  .refine((v) => v.carryOverExpiryDay <= DAYS_IN_MONTH[v.carryOverExpiryMonth - 1]!, {
+    path: ["carryOverExpiryDay"],
+    message: "Kjo datë nuk ekziston çdo vit.",
+  });

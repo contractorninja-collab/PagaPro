@@ -2,18 +2,9 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { toast } from "sonner";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
-  Download,
-  FileText,
-  Info,
-  RefreshCw,
-  type LucideIcon,
-} from "lucide-react";
+import { AlertTriangle, Download, Info, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,14 +13,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
 import { LeaveWallchart } from "@/modules/leaves/wallchart/leave-wallchart";
 import { AnnualLeaveBalancePanel } from "@/modules/leaves/components/annual-leave-balance-panel";
 import { OtherLeaveBalancePanel } from "@/modules/leaves/components/other-leave-balance-panel";
 import { useCan } from "@/components/layout/capability-provider";
 import type { AttentionContext } from "@/modules/leaves/helpers/leave-balance-attention";
 import type { LeaveQueueDecision } from "@/modules/leaves/services/leave-queue-decision-service";
-import type { PayrollSyncSkipRow, LeaveBalanceTotals } from "@/modules/leaves/services/leave-query-service";
+import type {
+  PayrollSyncSkipRow,
+  LeaveBalanceTotals,
+} from "@/modules/leaves/services/leave-query-service";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { LeaveRequestsMobileList } from "@/modules/leaves/components/leave-requests-mobile-list";
 import { LeaveRequestsTable } from "@/modules/leaves/components/leave-requests-table";
@@ -43,10 +36,8 @@ import {
   LEAVE_TYPE_TONES,
   LeaveFlagPills,
   LeaveTypePill,
-  MICRO_LABEL,
   TonePill,
   type LeaveConflictFlag,
-  type SemanticTone,
 } from "@/modules/leaves/components/leave-ui";
 import { formatSqDate } from "@/modules/employees/components/employees-labels";
 import {
@@ -58,7 +49,17 @@ import {
   type BulkApproveOutcome,
 } from "@/modules/leaves/actions/leave-actions";
 import { LEAVE_TYPE_LABELS_SQ } from "@/modules/leaves/helpers/leave-type-metadata";
+import { LeaveRequestForm } from "@/modules/leaves/components/leave-request-form";
+import { LeaveRulesPanel } from "@/modules/leaves/components/leave-rules-panel";
+import { fmtDays } from "@/modules/leaves/helpers/leave-balance-view";
+import type { LeaveRulesSummary } from "@/modules/leaves/services/leave-rules-service";
+import {
+  PUSHIMET_TABS,
+  parsePushimetTab,
+  type PushimetTab,
+} from "@/modules/leaves/helpers/pushimet-tabs";
 import type {
+  PushimetEmployeeOptionDto,
   PushimetBalanceRowDto,
   PushimetCalendarChipDto,
   PushimetLeaveRowDto,
@@ -69,61 +70,6 @@ import type {
 function shiftMonth(year: number, month: number, delta: number): { year: number; month: number } {
   const d = new Date(Date.UTC(year, month - 1 + delta, 1));
   return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1 };
-}
-
-const STAT_TONES: Record<SemanticTone, string> = {
-  info: "bg-[#eff6ff] text-brand-blue",
-  success: "bg-[#ecfdf5] text-[#15803d]",
-  warning: "bg-[#fffbeb] text-[#b45309]",
-  destructive: "bg-[#fef2f2] text-[#dc2626]",
-  neutral: "bg-fill text-ink-500",
-};
-
-/**
- * A company-wide count. When `href` is given the whole tile filters the list
- * below — the numbers used to be unclickable, so seeing "7 në pritje" and then
- * finding them meant re-entering the same thing in the filter form.
- */
-function StatCard({
-  label,
-  value,
-  icon: Icon,
-  tone,
-  href,
-}: {
-  label: string;
-  value: number;
-  icon: LucideIcon;
-  tone: SemanticTone;
-  href?: string;
-}) {
-  const body = (
-    <>
-      <span
-        className={`flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[10px] ${STAT_TONES[tone]}`}
-      >
-        <Icon className="h-[18px] w-[18px]" aria-hidden />
-      </span>
-      <div className="min-w-0">
-        <p className={`truncate ${MICRO_LABEL}`}>{label}</p>
-        <p className="mt-0.5 text-[24px] font-extrabold leading-none tabular-nums tracking-[-0.02em] text-ink-900">
-          {value}
-        </p>
-      </div>
-    </>
-  );
-
-  if (!href) {
-    return <div className={`flex items-center gap-3.5 p-4 ${LEAVE_CARD}`}>{body}</div>;
-  }
-  return (
-    <Link
-      href={href}
-      className={`flex items-center gap-3.5 p-4 transition-colors hover:bg-fill-faint ${LEAVE_CARD}`}
-    >
-      {body}
-    </Link>
-  );
 }
 
 export function PushimetDashboardClient(props: {
@@ -164,12 +110,40 @@ export function PushimetDashboardClient(props: {
     warnCarryOverExpiry: boolean;
     warnInsufficientBalance: boolean;
   };
-  /** Rendered right after the stat tiles — overview before controls. */
+  /** The history list's filters, rendered above it on the Kërkesat tab. */
   filtersSlot?: ReactNode;
+  /** True when the URL narrows the list (and the wallchart) by person, department, type or status. */
+  filtersActive: boolean;
+  /** Approved leave starting in the next 30 days. */
+  upcoming: PushimetLeaveRowDto[];
+  /** For the inline "Regjistro pushim" form. */
+  employees: PushimetEmployeeOptionDto[];
+  rules: LeaveRulesSummary;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [pendingUi, startTransition] = useTransition();
+
+  const shikoParam = searchParams.get("shiko");
+  const [tab, setTab] = useState<PushimetTab>(() => parsePushimetTab(shikoParam));
+  // A link that changes `?shiko=` (the stale-accrual note, a bookmark) moves the tab.
+  useEffect(() => {
+    setTab(parsePushimetTab(shikoParam));
+  }, [shikoParam]);
+
+  /**
+   * Switching tabs is instant — every tab's data is already on the page — and
+   * the URL follows, so a tab can be bookmarked or sent and the month arrows,
+   * which copy the query string, keep you on the tab you were on.
+   */
+  function selectTab(next: PushimetTab) {
+    setTab(next);
+    const p = new URLSearchParams(window.location.search);
+    if (next === "kerkesat") p.delete("shiko");
+    else p.set("shiko", next);
+    const qs = p.toString();
+    window.history.replaceState(null, "", qs ? `/pushimet?${qs}` : "/pushimet");
+  }
 
   const [rejectId, setRejectId] = useState<string | null>(null);
   const [skipsOpen, setSkipsOpen] = useState(false);
@@ -226,7 +200,9 @@ export function PushimetDashboardClient(props: {
       if (!outcome) return;
       if (outcome.failures.length === 0) {
         toast.success(
-          outcome.approved === 1 ? "1 kërkesë u miratua." : `${outcome.approved} kërkesa u miratuan.`,
+          outcome.approved === 1
+            ? "1 kërkesë u miratua."
+            : `${outcome.approved} kërkesa u miratuan.`,
         );
         setBulkOpen(false);
         setSelected(new Set());
@@ -355,22 +331,6 @@ export function PushimetDashboardClient(props: {
     return monthsBehind >= 2;
   }, [props.health.lastAccrual]);
 
-  /**
-   * A stat tile's filter link. Status filters are company-wide questions, so
-   * they clear the employee/department/type narrowing rather than compounding
-   * with it — otherwise the tile's number and the resulting list disagree.
-   */
-  const statusHref = (status: string, monthScoped: boolean) => {
-    const now = new Date();
-    const p = new URLSearchParams();
-    p.set("status", status);
-    p.set("year", String(now.getUTCFullYear()));
-    // `0` = the whole year, so the list matches the tile instead of showing
-    // only the slice that happens to fall in the month on screen.
-    p.set("month", monthScoped ? String(now.getUTCMonth() + 1) : "0");
-    return `/pushimet?${p.toString()}`;
-  };
-
   const pageHref = (page: number) => {
     const p = new URLSearchParams(searchParams.toString());
     p.set("page", String(Math.max(1, page)));
@@ -390,7 +350,11 @@ export function PushimetDashboardClient(props: {
         toast.error(r.error);
         return;
       }
-      toast.success("Pushimi u miratua.");
+      if (r.data?.document.generated === false) {
+        toast.warning(`Pushimi u miratua, por vendimi nuk u gjenerua: ${r.data.document.reason}`);
+      } else {
+        toast.success("Pushimi u miratua. Vendimi është te Dokumentet.");
+      }
       refresh();
     } finally {
       setBusyId(null);
@@ -452,103 +416,635 @@ export function PushimetDashboardClient(props: {
     setGenId(id);
   }
 
+  const attentionTotal =
+    props.balanceTotals.carryExpiringSoonCount + props.balanceTotals.negativeCount;
+
   return (
     <div className={`space-y-6 ${pendingUi ? "opacity-80 transition-opacity" : ""}`}>
-      {pendingUi ? (
-        <div className="flex justify-end">
-          <Skeleton className="h-4 w-24" />
-        </div>
-      ) : null}
+      <div
+        role="tablist"
+        aria-label="Pushimet"
+        className="-mt-2 flex gap-6 overflow-x-auto border-b border-line"
+        onKeyDown={(e) => {
+          const i = PUSHIMET_TABS.findIndex((t) => t.id === tab);
+          const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+          if (!d) return;
+          e.preventDefault();
+          const next = PUSHIMET_TABS[(i + d + PUSHIMET_TABS.length) % PUSHIMET_TABS.length]!.id;
+          selectTab(next);
+          document.getElementById(`pushimet-tab-${next}`)?.focus();
+        }}
+      >
+        {PUSHIMET_TABS.map((t) => {
+          const active = t.id === tab;
+          return (
+            <button
+              key={t.id}
+              id={`pushimet-tab-${t.id}`}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              aria-controls={`pushimet-panel-${t.id}`}
+              tabIndex={active ? 0 : -1}
+              onClick={() => selectTab(t.id)}
+              className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 pb-2.5 pt-1 text-[13.5px] font-semibold transition-colors ${
+                active
+                  ? "border-brand-blue text-ink-900"
+                  : "border-transparent text-ink-500 hover:border-line hover:text-ink-700"
+              }`}
+            >
+              {t.label}
+              {t.id === "kerkesat" && props.pendingRows.length > 0 ? (
+                <span className="rounded-full bg-[#dbe6fe] px-1.5 py-px text-[11.5px] font-bold tabular-nums text-[#1d4ed8]">
+                  {props.pendingRows.length}
+                </span>
+              ) : null}
+              {t.id === "bilancet" && attentionTotal > 0 ? (
+                <span className="rounded-full bg-[#fef0c7] px-1.5 py-px text-[11.5px] font-bold tabular-nums text-[#b54708]">
+                  {attentionTotal}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
 
-      {/* Company-wide, deliberately independent of the filters below — the
-          label says so rather than letting the numbers look filtered. */}
-      <section className="space-y-2">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <StatCard
-            label="Në pritje"
-            value={props.stats.pending}
-            icon={Clock}
-            tone="warning"
-            href={statusHref("PENDING", false)}
-          />
-          <StatCard
-            label="Miratuar këtë muaj"
-            value={props.stats.approvedThisUtcMonth}
-            icon={CheckCircle2}
-            tone="success"
-            href={statusHref("APPROVED", true)}
-          />
-          <StatCard
-            label="Draft"
-            value={props.stats.draft}
-            icon={FileText}
-            tone="neutral"
-            href={statusHref("DRAFT", false)}
-          />
-        </div>
-        <p className="text-[11.5px] text-ink-400">
-          Shifrat janë për gjithë kompaninë dhe nuk ndikohen nga filtrat më poshtë. Klikoni një kuti
-          për ta filtruar listën.
-        </p>
-      </section>
+      {/* ---------------------------------------------------------------- Kërkesat */}
+      <div
+        role="tabpanel"
+        id="pushimet-panel-kerkesat"
+        aria-labelledby="pushimet-tab-kerkesat"
+        hidden={tab !== "kerkesat"}
+      >
+        {/* The grid sits inside the panel: a display class on the panel itself
+          would override `hidden`. */}
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
+          <div className="min-w-0 space-y-6">
+            {props.health.payrollSyncSkips > 0 ? (
+              <div
+                className={`flex items-center gap-3.5 border-l-[3px] border-l-[#f59e0b] px-4 py-3 ${LEAVE_CARD}`}
+              >
+                <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] bg-[#fef3c7]">
+                  <AlertTriangle className="h-4 w-4 text-[#b45309]" aria-hidden />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13.5px] font-bold text-ink-900">
+                    {props.health.payrollSyncSkips} ndryshime pushimi nuk arritën te pagat
+                  </p>
+                  <p className="text-[12.5px] text-ink-500">
+                    Orët e pushimit në ato paga janë të vjetruara.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className={BTN_SECONDARY_DENSE}
+                  onClick={() => setSkipsOpen(true)}
+                >
+                  Shiko listën
+                </button>
+              </div>
+            ) : null}
 
-      {props.filtersSlot}
+            {accrualStale ? (
+              <div
+                className={`flex items-center gap-3.5 border-l-[3px] border-l-[#94a3b8] px-4 py-3 ${LEAVE_CARD}`}
+              >
+                <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] bg-fill">
+                  <Info className="h-4 w-4 text-ink-500" aria-hidden />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13.5px] font-bold text-ink-900">
+                    {props.health.lastAccrual
+                      ? `Akumulimi mujor u postua së fundi për ${String(props.health.lastAccrual.month).padStart(2, "0")}/${props.health.lastAccrual.year}`
+                      : "Akumulimi mujor nuk është postuar asnjëherë"}
+                  </p>
+                  <p className="text-[12.5px] text-ink-500">
+                    Postohet vetë çdo natë. Nëse vonesa vazhdon, postojeni nga Rregullat.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className={BTN_SECONDARY_DENSE}
+                  onClick={() => selectTab("rregullat")}
+                >
+                  Hap Rregullat
+                </button>
+              </div>
+            ) : null}
 
-      {/* Health signals, each with a control. Both of these used to be text
-          that named a destination and offered no way to reach it. */}
-      {props.health.payrollSyncSkips > 0 ? (
-        <div
-          className={`flex items-center gap-3.5 border-l-[3px] border-l-[#f59e0b] px-4 py-3 ${LEAVE_CARD}`}
-        >
-          <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] bg-[#fef3c7]">
-            <AlertTriangle className="h-4 w-4 text-[#b45309]" aria-hidden />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[13.5px] font-bold text-ink-900">
-              {props.health.payrollSyncSkips} ndryshime pushimi nuk arritën te payroll-i
-            </p>
-            <p className="text-[12.5px] text-ink-500">
-              Orët e pushimit në ato payroll-e janë të vjetruara.
-            </p>
+            {props.pendingRows.length > 0 ? (
+              <div className={`overflow-hidden ${LEAVE_CARD}`}>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-soft px-5 py-4">
+                  <div className="min-w-0">
+                    <h2 className="flex items-center gap-2 text-[13.5px] font-bold tracking-[-0.01em] text-ink-900">
+                      Presin vendimin tuaj
+                      <TonePill tone="warning" size="sm">
+                        {props.pendingRows.length}
+                      </TonePill>
+                    </h2>
+                    <p className="mt-0.5 text-[12px] text-ink-500">
+                      Pas miratimit vendimi gjenerohet vetë dhe orët kalojnë te pagat.
+                    </p>
+                  </div>
+                  {props.pendingRows.length > 1 && canWriteLeave ? (
+                    <div className="flex shrink-0 items-center gap-3">
+                      <label className="flex cursor-pointer items-center gap-2 text-[12px] font-semibold text-ink-500">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 accent-[#2563EB]"
+                          checked={selectedRows.length === props.pendingRows.length}
+                          onChange={() =>
+                            setSelected(
+                              selectedRows.length === props.pendingRows.length
+                                ? new Set()
+                                : new Set(props.pendingRows.map((r) => r.id)),
+                            )
+                          }
+                          aria-label="Zgjidh të gjitha kërkesat në pritje"
+                        />
+                        Zgjidh të gjitha
+                      </label>
+                      <button
+                        type="button"
+                        className={BTN_PRIMARY_DENSE}
+                        disabled={selectedRows.length === 0}
+                        onClick={() => {
+                          setBulkResult(null);
+                          setBulkOpen(true);
+                        }}
+                      >
+                        Mirato të zgjedhurat ({selectedRows.length})
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+                <ul className="divide-y divide-fill">
+                  {props.pendingRows.map((row) => {
+                    const flags = conflictFlags(row);
+                    const d = props.queueDecisions[row.id];
+                    // The rail states the worst thing about the row before it is read.
+                    const rail =
+                      d?.severity === "block"
+                        ? "border-l-[#dc2626]"
+                        : d?.severity === "warn"
+                          ? "border-l-[#f59e0b]"
+                          : "border-l-brand-blue";
+                    return (
+                      <li
+                        key={row.id}
+                        className={`flex flex-col gap-3 border-l-[3px] px-5 py-3.5 transition-colors hover:bg-fill-faint sm:flex-row sm:items-center ${rail}`}
+                      >
+                        <div className="flex min-w-0 flex-1 items-start gap-3">
+                          {props.pendingRows.length > 1 && canWriteLeave ? (
+                            <input
+                              type="checkbox"
+                              className="mt-2.5 h-4 w-4 shrink-0 accent-[#2563EB]"
+                              checked={selected.has(row.id)}
+                              onChange={() => toggleSelected(row.id)}
+                              aria-label={`Zgjidh kërkesën e ${row.employeeName}`}
+                            />
+                          ) : null}
+                          <InitialsAvatar name={row.employeeName} />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Link
+                                href={`/pushimet/${row.id}`}
+                                className="truncate text-[13.5px] font-semibold text-ink-900 transition-colors hover:text-brand-blue"
+                              >
+                                {row.employeeName}
+                              </Link>
+                              <LeaveTypePill
+                                type={row.type}
+                                label={LEAVE_TYPE_LABELS_SQ[row.type]}
+                              />
+                            </div>
+                            <p className="mt-0.5 text-[12px] tabular-nums text-ink-500">
+                              {formatSqDate(row.startDateIso)} → {formatSqDate(row.endDateIso)}
+                              {(row.workingDays ?? row.totalDays)
+                                ? ` · ${row.workingDays ?? row.totalDays} ditë`
+                                : ""}
+                              {row.departmentName ? ` · ${row.departmentName}` : ""}
+                            </p>
+                            <LeaveFlagPills flags={flags} className="mt-1.5" />
+
+                            {/* The three things the decision actually turns on,
+                              printed rather than left behind a click. */}
+                            {d ? (
+                              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                {d.balanceAfter != null ? (
+                                  <TonePill
+                                    tone={d.goesNegative ? "destructive" : "neutral"}
+                                    size="sm"
+                                  >
+                                    {d.goesNegative
+                                      ? `Shkon në ${d.balanceAfter} ditë`
+                                      : `Mbetur ${d.balanceBefore} → ${d.balanceAfter}`}
+                                  </TonePill>
+                                ) : null}
+
+                                <TonePill tone="neutral" size="sm">
+                                  {d.departmentHeadcount != null && d.departmentLabel
+                                    ? `${d.departmentOff} nga ${d.departmentHeadcount} në ${d.departmentLabel} jashtë`
+                                    : `${d.departmentOff} kolegë jashtë atë periudhë`}
+                                </TonePill>
+
+                                <TonePill
+                                  tone={d.payrollLocked ? "destructive" : "neutral"}
+                                  size="sm"
+                                >
+                                  {d.payrollLocked
+                                    ? `Paga ${d.payrollLabel} është e kyçur — miratimi s'shkon te payroll-i`
+                                    : `Prek pagën ${d.payrollLabel}`}
+                                </TonePill>
+
+                                {d.waitingDays > 0 ? (
+                                  <TonePill
+                                    tone={d.waitingDays > 7 ? "destructive" : "neutral"}
+                                    size="sm"
+                                  >
+                                    Pret prej {d.waitingDays} ditësh
+                                  </TonePill>
+                                ) : null}
+                              </div>
+                            ) : null}
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+                          {canWriteLeave ? (
+                            <>
+                              <button
+                                type="button"
+                                className={BTN_PRIMARY_DENSE}
+                                disabled={busyId === row.id}
+                                onClick={() => void runApprove(row.id)}
+                              >
+                                Mirato
+                              </button>
+                              <button
+                                type="button"
+                                className={BTN_DESTRUCTIVE_DENSE}
+                                onClick={() => setRejectId(row.id)}
+                              >
+                                Refuzo
+                              </button>
+                            </>
+                          ) : null}
+                          {/* One label for "open this request", everywhere. */}
+                          <Link
+                            href={`/pushimet/${row.id}`}
+                            className="text-[12.5px] font-semibold text-ink-500 transition-colors hover:text-brand-blue"
+                          >
+                            Shiko detajet
+                          </Link>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : (
+              <div className={`flex items-center gap-3 px-5 py-4 ${LEAVE_CARD}`}>
+                <span className="h-2 w-2 shrink-0 rounded-full bg-[#12b76a]" aria-hidden />
+                <p className="text-[13.5px] text-ink-700">
+                  <span className="font-semibold text-ink-900">Asnjë kërkesë nuk pret vendim.</span>{" "}
+                  Kërkesat e reja dalin këtu.
+                </p>
+              </div>
+            )}
+
+            <section aria-labelledby="pushimet-upcoming" className="space-y-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2
+                  id="pushimet-upcoming"
+                  className="text-[14px] font-bold tracking-[-0.01em] text-ink-900"
+                >
+                  Të miratuara, në 30 ditët e ardhshme
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => selectTab("kalendari")}
+                  className="text-[13px] font-semibold text-brand-blue hover:underline"
+                >
+                  Hap kalendarin
+                </button>
+              </div>
+              {props.upcoming.length === 0 ? (
+                <p className={`px-5 py-4 text-[13px] text-ink-500 ${LEAVE_CARD}`}>
+                  Asnjë pushim i miratuar nuk fillon në 30 ditët e ardhshme.
+                </p>
+              ) : (
+                <ul className={`divide-y divide-fill overflow-hidden ${LEAVE_CARD}`}>
+                  {props.upcoming.map((row) => {
+                    const doc = row.documents?.[0];
+                    return (
+                      <li
+                        key={row.id}
+                        className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3"
+                      >
+                        <div className="flex min-w-0 flex-[1_1_220px] items-center gap-3">
+                          <InitialsAvatar name={row.employeeName} />
+                          <div className="min-w-0">
+                            <Link
+                              href={`/pushimet/${row.id}`}
+                              className="block truncate text-[13.5px] font-semibold text-ink-900 hover:text-brand-blue"
+                            >
+                              {row.employeeName}
+                            </Link>
+                            <p className="truncate text-[12px] text-ink-500">
+                              {LEAVE_TYPE_LABELS_SQ[row.type]}
+                              {row.departmentName ? ` · ${row.departmentName}` : ""}
+                            </p>
+                          </div>
+                        </div>
+                        <p className="text-[13px] tabular-nums text-ink-700">
+                          {formatSqDate(row.startDateIso)} → {formatSqDate(row.endDateIso)}
+                          {row.workingDays ? (
+                            <span className="font-semibold text-ink-900">
+                              {" "}
+                              · {row.workingDays} ditë
+                            </span>
+                          ) : null}
+                        </p>
+                        <div className="ml-auto shrink-0">
+                          {doc ? (
+                            <Link
+                              href={`/dokumentet/${doc.artifactId}`}
+                              className="text-[12.5px] font-semibold text-brand-blue hover:underline"
+                            >
+                              Hap dokumentin
+                            </Link>
+                          ) : canWriteDocuments ? (
+                            <button
+                              type="button"
+                              className={BTN_SECONDARY_DENSE}
+                              onClick={() => openGenerate(row.id)}
+                            >
+                              Gjenero vendimin
+                            </button>
+                          ) : (
+                            <span className="text-[12px] text-ink-400">Pa dokument</span>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+
+            {/* The company position in one line, with the way to the detail. */}
+            <section
+              aria-label={`Bilancet e kompanisë ${props.calendarYear}`}
+              className={`flex flex-wrap overflow-hidden ${LEAVE_CARD}`}
+            >
+              <div className="flex-[1_1_160px] px-5 py-3.5">
+                <p className="text-[12px] text-ink-500">Ditë që mbeten për {props.calendarYear}</p>
+                <p className="text-[18px] font-bold tabular-nums text-ink-900">
+                  {fmtDays(props.balanceTotals.remainingDays)}
+                </p>
+              </div>
+              <div className="flex-[1_1_160px] border-l border-line-soft px-5 py-3.5">
+                <p className="text-[12px] text-ink-500">Përdorur në {props.calendarYear}</p>
+                <p className="text-[18px] font-bold tabular-nums text-ink-900">
+                  {fmtDays(props.balanceTotals.usedDays)}
+                </p>
+              </div>
+              <div className="flex flex-[1_1_220px] items-center justify-between gap-3 border-l border-line-soft px-5 py-3.5">
+                <div>
+                  <p className="text-[12px] text-ink-500">Në minus ose skadojnë së shpejti</p>
+                  <p
+                    className={`text-[18px] font-bold tabular-nums ${attentionTotal > 0 ? "text-[#b54708]" : "text-ink-900"}`}
+                  >
+                    {attentionTotal}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className={BTN_SECONDARY_DENSE}
+                  onClick={() => selectTab("bilancet")}
+                >
+                  Shiko bilancet
+                </button>
+              </div>
+            </section>
+
+            <section aria-labelledby="pushimet-historiku" className="space-y-3">
+              {props.filtersSlot ? <div>{props.filtersSlot}</div> : null}
+              <div>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h2
+                    id="pushimet-historiku"
+                    className="text-[14px] font-bold tracking-[-0.01em] text-ink-900"
+                  >
+                    Historiku
+                  </h2>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <p className="text-[12px] text-ink-400">{props.page.total} kërkesa</p>
+                    <a href={exportHref} className={BTN_SECONDARY_DENSE} download>
+                      <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                      Eksporto CSV
+                    </a>
+                  </div>
+                </div>
+                <LeaveRequestsTable
+                  rows={props.rows}
+                  flagsFor={conflictFlags}
+                  busyId={busyId}
+                  onApprove={(id) => void runApprove(id)}
+                  onReject={(id) => setRejectId(id)}
+                  onCancel={(id) => void runCancel(id)}
+                  onGenerate={(id) => openGenerate(id)}
+                />
+                <LeaveRequestsMobileList
+                  rows={props.rows}
+                  flagsFor={conflictFlags}
+                  busyId={busyId}
+                  onApprove={(id) => void runApprove(id)}
+                  onReject={(id) => setRejectId(id)}
+                  onCancel={(id) => void runCancel(id)}
+                  onGenerate={(id) => openGenerate(id)}
+                />
+
+                {props.page.pageCount > 1 ? (
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[12px] text-ink-400">
+                      Faqja {props.page.page} nga {props.page.pageCount}
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={pageHref(props.page.page - 1)}
+                        aria-disabled={props.page.page <= 1}
+                        className={`${BTN_SECONDARY_DENSE} ${props.page.page <= 1 ? "pointer-events-none opacity-50" : ""}`}
+                      >
+                        E mëparshmja
+                      </Link>
+                      <Link
+                        href={pageHref(props.page.page + 1)}
+                        aria-disabled={props.page.page >= props.page.pageCount}
+                        className={`${BTN_SECONDARY_DENSE} ${props.page.page >= props.page.pageCount ? "pointer-events-none opacity-50" : ""}`}
+                      >
+                        Tjetra
+                      </Link>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            </section>
           </div>
-          <button
-            type="button"
-            className={BTN_SECONDARY_DENSE}
-            onClick={() => setSkipsOpen(true)}
-          >
-            Shiko listën
-          </button>
-        </div>
-      ) : null}
 
-      {accrualStale ? (
-        <div
-          className={`flex items-center gap-3.5 border-l-[3px] border-l-[#94a3b8] px-4 py-3 ${LEAVE_CARD}`}
-        >
-          <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] bg-fill">
-            <Info className="h-4 w-4 text-ink-500" aria-hidden />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[13.5px] font-bold text-ink-900">
-              {props.health.lastAccrual
-                ? `Akumulimi mujor u postua së fundi për ${String(props.health.lastAccrual.month).padStart(2, "0")}/${props.health.lastAccrual.year}`
-                : "Akumulimi mujor nuk është postuar asnjëherë"}
-            </p>
-            <p className="text-[12.5px] text-ink-500">
-              Postohet automatikisht çdo ditë — nëse vonesa vazhdon, posto manualisht te Konfigurimet.
-            </p>
-          </div>
-          <Link href="/konfigurime" className={BTN_SECONDARY_DENSE}>
-            Hap Konfigurimet →
-          </Link>
-        </div>
-      ) : null}
+          <aside className="min-w-0 space-y-6">
+            {canWriteLeave ? (
+              <section
+                aria-labelledby="pushimet-register"
+                className={`overflow-hidden ${LEAVE_CARD}`}
+              >
+                <h2
+                  id="pushimet-register"
+                  className="border-b border-line-soft px-4 py-3.5 text-[14px] font-bold tracking-[-0.01em] text-ink-900"
+                >
+                  Regjistro pushim
+                </h2>
+                <div className="p-4">
+                  <LeaveRequestForm
+                    employees={props.employees}
+                    idPrefix="nl-inline"
+                    approveOption
+                  />
+                </div>
+              </section>
+            ) : null}
 
-      {/* Who, why and when — the rows behind that count. */}
+            <div className={`overflow-hidden ${LEAVE_CARD}`}>
+              <div className="flex items-center justify-between gap-2 border-b border-line-soft px-4 py-3.5">
+                <h2 className="text-[13.5px] font-bold tracking-[-0.01em] text-ink-900">
+                  Sot në pushim
+                </h2>
+                {todayOff.length > 0 ? (
+                  <TonePill tone="info" size="sm">
+                    {todayOff.length}
+                  </TonePill>
+                ) : null}
+              </div>
+              {todayOff.length === 0 ? (
+                <p className="px-4 py-6 text-center text-[13px] text-ink-500">
+                  Askush nuk është në pushim sot.
+                </p>
+              ) : (
+                <ul className="divide-y divide-fill">
+                  {todayOff.map((c) => {
+                    const tone = LEAVE_TYPE_TONES[c.type];
+                    return (
+                      <li key={c.id}>
+                        <Link
+                          href={`/pushimet/${c.id}`}
+                          className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-fill-faint"
+                        >
+                          <span
+                            className={`h-2 w-2 shrink-0 rounded-full ${tone.dot}`}
+                            aria-hidden
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[13px] font-semibold text-ink-900">
+                              {c.employeeName}
+                            </span>
+                            <span className="block truncate text-[11.5px] text-ink-500">
+                              {LEAVE_TYPE_LABELS_SQ[c.type]} · deri më {formatSqDate(c.endDateIso)}
+                            </span>
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </aside>
+        </div>
+      </div>
+
+      {/* ---------------------------------------------------------------- Kalendari */}
+      <div
+        role="tabpanel"
+        id="pushimet-panel-kalendari"
+        aria-labelledby="pushimet-tab-kalendari"
+        hidden={tab !== "kalendari"}
+        className="space-y-3"
+      >
+        {props.filtersActive ? (
+          <p className="text-[12.5px] text-ink-500">
+            Kalendari tregon vetëm atë që përputhet me filtrat e Historikut.{" "}
+            <Link
+              href="/pushimet?shiko=kalendari"
+              className="font-semibold text-brand-blue hover:underline"
+            >
+              Hiq filtrat
+            </Link>
+          </p>
+        ) : null}
+        <LeaveWallchart
+          year={props.calendarYear}
+          month={props.calendarMonth}
+          employees={props.wallchartEmployees}
+          chips={props.chips}
+          holidayIsoDates={props.holidayIsoDates}
+          todayIso={props.todayIso}
+          prevHref={prevHref}
+          nextHref={nextHref}
+          todayHref={todayMonthHref}
+        />
+      </div>
+
+      {/* ---------------------------------------------------------------- Bilancet */}
+      <div
+        role="tabpanel"
+        id="pushimet-panel-bilancet"
+        aria-labelledby="pushimet-tab-bilancet"
+        hidden={tab !== "bilancet"}
+        className="space-y-6"
+      >
+        <AnnualLeaveBalancePanel
+          balances={props.balances}
+          companyTotals={props.balanceTotals}
+          year={props.calendarYear}
+          attention={attentionContext}
+          action={
+            !canWriteLeave ? null : (
+              <button
+                type="button"
+                className={BTN_SECONDARY_DENSE}
+                disabled={refreshing}
+                onClick={() => void runRefreshBalances()}
+                title="Rillogarit kuotat dhe mbetjet nga akumulimi dhe pushimet e miratuara"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
+                  aria-hidden
+                />
+                Rifresko balancat
+              </button>
+            )
+          }
+        />
+
+        <OtherLeaveBalancePanel balances={props.balances} attention={attentionContext} />
+
+      </div>
+
+      {/* ---------------------------------------------------------------- Rregullat */}
+      <div
+        role="tabpanel"
+        id="pushimet-panel-rregullat"
+        aria-labelledby="pushimet-tab-rregullat"
+        hidden={tab !== "rregullat"}
+      >
+        <LeaveRulesPanel rules={props.rules} lastAccrual={props.health.lastAccrual} />
+      </div>
+
+      {/* Who, why and when — the rows behind the payroll-skip count. */}
       <Sheet open={skipsOpen} onOpenChange={setSkipsOpen}>
         <SheetContent>
           <SheetHeader>
-            <SheetTitle>Ndryshime që nuk arritën te payroll-i</SheetTitle>
+            <SheetTitle>Ndryshime që nuk arritën te pagat</SheetTitle>
           </SheetHeader>
           {props.payrollSyncSkips.length === 0 ? (
             <p className="px-1 py-6 text-[13px] text-ink-500">
@@ -569,327 +1065,6 @@ export function PushimetDashboardClient(props: {
           )}
         </SheetContent>
       </Sheet>
-
-      <section className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
-        {/* Left column — one list (pending pinned), then the calendar */}
-        <div className="min-w-0 space-y-6">
-          {props.pendingRows.length > 0 ? (
-            <div className={`overflow-hidden ${LEAVE_CARD}`}>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-soft px-5 py-4">
-                <div className="min-w-0">
-                  <h2 className="flex items-center gap-2 text-[13.5px] font-bold tracking-[-0.01em] text-ink-900">
-                    Presin miratim
-                    <TonePill tone="warning" size="sm">
-                      {props.pendingRows.length}
-                    </TonePill>
-                  </h2>
-                  <p className="mt-0.5 text-[12px] text-ink-500">
-                    Reflektohet menjëherë në payroll pas miratimit.
-                  </p>
-                </div>
-                {props.pendingRows.length > 1 && canWriteLeave ? (
-                  <div className="flex shrink-0 items-center gap-3">
-                    <label className="flex cursor-pointer items-center gap-2 text-[12px] font-semibold text-ink-500">
-                      <input
-                        type="checkbox"
-                        className="h-4 w-4 accent-[#2563EB]"
-                        checked={selectedRows.length === props.pendingRows.length}
-                        onChange={() =>
-                          setSelected(
-                            selectedRows.length === props.pendingRows.length
-                              ? new Set()
-                              : new Set(props.pendingRows.map((r) => r.id)),
-                          )
-                        }
-                        aria-label="Zgjidh të gjitha kërkesat në pritje"
-                      />
-                      Zgjidh të gjitha
-                    </label>
-                    <button
-                      type="button"
-                      className={BTN_PRIMARY_DENSE}
-                      disabled={selectedRows.length === 0}
-                      onClick={() => {
-                        setBulkResult(null);
-                        setBulkOpen(true);
-                      }}
-                    >
-                      Mirato të zgjedhurat ({selectedRows.length})
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-              <ul className="divide-y divide-fill">
-                {props.pendingRows.map((row) => {
-                  const flags = conflictFlags(row);
-                  const d = props.queueDecisions[row.id];
-                  // The rail states the worst thing about the row before it is read.
-                  const rail =
-                    d?.severity === "block"
-                      ? "border-l-[#dc2626]"
-                      : d?.severity === "warn"
-                        ? "border-l-[#f59e0b]"
-                        : "border-l-brand-blue";
-                  return (
-                    <li
-                      key={row.id}
-                      className={`flex flex-col gap-3 border-l-[3px] px-5 py-3.5 transition-colors hover:bg-fill-faint sm:flex-row sm:items-center ${rail}`}
-                    >
-                      <div className="flex min-w-0 flex-1 items-start gap-3">
-                        {props.pendingRows.length > 1 && canWriteLeave ? (
-                          <input
-                            type="checkbox"
-                            className="mt-2.5 h-4 w-4 shrink-0 accent-[#2563EB]"
-                            checked={selected.has(row.id)}
-                            onChange={() => toggleSelected(row.id)}
-                            aria-label={`Zgjidh kërkesën e ${row.employeeName}`}
-                          />
-                        ) : null}
-                        <InitialsAvatar name={row.employeeName} />
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Link
-                              href={`/pushimet/${row.id}`}
-                              className="truncate text-[13.5px] font-semibold text-ink-900 transition-colors hover:text-brand-blue"
-                            >
-                              {row.employeeName}
-                            </Link>
-                            <LeaveTypePill type={row.type} label={LEAVE_TYPE_LABELS_SQ[row.type]} />
-                          </div>
-                          <p className="mt-0.5 text-[12px] tabular-nums text-ink-500">
-                            {formatSqDate(row.startDateIso)} → {formatSqDate(row.endDateIso)}
-                            {row.workingDays ?? row.totalDays
-                              ? ` · ${row.workingDays ?? row.totalDays} ditë`
-                              : ""}
-                            {row.departmentName ? ` · ${row.departmentName}` : ""}
-                          </p>
-                          <LeaveFlagPills flags={flags} className="mt-1.5" />
-
-                          {/* The three things the decision actually turns on,
-                              printed rather than left behind a click. */}
-                          {d ? (
-                            <div className="mt-1.5 flex flex-wrap gap-1.5">
-                              {d.balanceAfter != null ? (
-                                <TonePill
-                                  tone={d.goesNegative ? "destructive" : "neutral"}
-                                  size="sm"
-                                >
-                                  {d.goesNegative
-                                    ? `Shkon në ${d.balanceAfter} ditë`
-                                    : `Mbetur ${d.balanceBefore} → ${d.balanceAfter}`}
-                                </TonePill>
-                              ) : null}
-
-                              <TonePill tone="neutral" size="sm">
-                                {d.departmentHeadcount != null && d.departmentLabel
-                                  ? `${d.departmentOff} nga ${d.departmentHeadcount} në ${d.departmentLabel} jashtë`
-                                  : `${d.departmentOff} kolegë jashtë atë periudhë`}
-                              </TonePill>
-
-                              <TonePill tone={d.payrollLocked ? "destructive" : "neutral"} size="sm">
-                                {d.payrollLocked
-                                  ? `Paga ${d.payrollLabel} është e kyçur — miratimi s'shkon te payroll-i`
-                                  : `Prek pagën ${d.payrollLabel}`}
-                              </TonePill>
-
-                              {d.waitingDays > 0 ? (
-                                <TonePill
-                                  tone={d.waitingDays > 7 ? "destructive" : "neutral"}
-                                  size="sm"
-                                >
-                                  Pret prej {d.waitingDays} ditësh
-                                </TonePill>
-                              ) : null}
-                            </div>
-                          ) : null}
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
-                        {canWriteLeave ? (
-                          <>
-                            <button
-                              type="button"
-                              className={BTN_PRIMARY_DENSE}
-                              disabled={busyId === row.id}
-                              onClick={() => void runApprove(row.id)}
-                            >
-                              Mirato
-                            </button>
-                            <button
-                              type="button"
-                              className={BTN_DESTRUCTIVE_DENSE}
-                              onClick={() => setRejectId(row.id)}
-                            >
-                              Refuzo
-                            </button>
-                          </>
-                        ) : null}
-                        {/* One label for "open this request", everywhere. */}
-                        <Link
-                          href={`/pushimet/${row.id}`}
-                          className="text-[12.5px] font-semibold text-ink-500 transition-colors hover:text-brand-blue"
-                        >
-                          Shiko detajet
-                        </Link>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ) : null}
-
-          <div>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-[13.5px] font-bold tracking-[-0.01em] text-ink-900">
-                {props.pendingRows.length > 0 ? "Të vendosura" : "Kërkesat"}
-              </h2>
-              <div className="flex flex-wrap items-center gap-3">
-                <p className="text-[12px] text-ink-400">
-                  {props.page.total} kërkesa · filtrimi aplikon edhe për kalendarin
-                </p>
-                <a href={exportHref} className={BTN_SECONDARY_DENSE} download>
-                  <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-                  Shkarko CSV
-                </a>
-              </div>
-            </div>
-            <LeaveRequestsTable
-              rows={props.rows}
-              flagsFor={conflictFlags}
-              busyId={busyId}
-              onApprove={(id) => void runApprove(id)}
-              onReject={(id) => setRejectId(id)}
-              onCancel={(id) => void runCancel(id)}
-              onGenerate={(id) => openGenerate(id)}
-            />
-            <LeaveRequestsMobileList
-              rows={props.rows}
-              flagsFor={conflictFlags}
-              busyId={busyId}
-              onApprove={(id) => void runApprove(id)}
-              onReject={(id) => setRejectId(id)}
-              onCancel={(id) => void runCancel(id)}
-              onGenerate={(id) => openGenerate(id)}
-            />
-
-            {props.page.pageCount > 1 ? (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[12px] text-ink-400">
-                  Faqja {props.page.page} nga {props.page.pageCount}
-                </p>
-                <div className="flex items-center gap-2">
-                  <Link
-                    href={pageHref(props.page.page - 1)}
-                    aria-disabled={props.page.page <= 1}
-                    className={`${BTN_SECONDARY_DENSE} ${props.page.page <= 1 ? "pointer-events-none opacity-50" : ""}`}
-                  >
-                    E mëparshmja
-                  </Link>
-                  <Link
-                    href={pageHref(props.page.page + 1)}
-                    aria-disabled={props.page.page >= props.page.pageCount}
-                    className={`${BTN_SECONDARY_DENSE} ${props.page.page >= props.page.pageCount ? "pointer-events-none opacity-50" : ""}`}
-                  >
-                    Tjetra
-                  </Link>
-                </div>
-              </div>
-            ) : null}
-          </div>
-
-          {/* The team wallchart — rows are people, columns are days. It replaced
-              the month-cell calendar, which answered "who is off on day X" one
-              cell at a time and never showed who is present. */}
-          <LeaveWallchart
-            year={props.calendarYear}
-            month={props.calendarMonth}
-            employees={props.wallchartEmployees}
-            chips={props.chips}
-            holidayIsoDates={props.holidayIsoDates}
-            todayIso={props.todayIso}
-            prevHref={prevHref}
-            nextHref={nextHref}
-            todayHref={todayMonthHref}
-          />
-        </div>
-
-        {/* Right rail — who's off today, and only that. The balance sheet and
-            the other-quota table used to sit here too, which squeezed a
-            company-wide table into 340px and ran it far past the bottom of the
-            calendar, leaving the left column blank alongside it. Both now span
-            the page below this section. */}
-        <div className="min-w-0 space-y-6">
-          <div className={`overflow-hidden ${LEAVE_CARD}`}>
-            <div className="flex items-center justify-between gap-2 border-b border-line-soft px-4 py-3.5">
-              <h2 className="text-[13.5px] font-bold tracking-[-0.01em] text-ink-900">Sot në pushim</h2>
-              {todayOff.length > 0 ? (
-                <TonePill tone="info" size="sm">
-                  {todayOff.length}
-                </TonePill>
-              ) : null}
-            </div>
-            {todayOff.length === 0 ? (
-              <p className="px-4 py-6 text-center text-[13px] text-ink-500">
-                Askush nuk është në pushim sot.
-              </p>
-            ) : (
-              <ul className="divide-y divide-fill">
-                {todayOff.map((c) => {
-                  const tone = LEAVE_TYPE_TONES[c.type];
-                  return (
-                    <li key={c.id}>
-                      <Link
-                        href={`/pushimet/${c.id}`}
-                        className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-fill-faint"
-                      >
-                        <span className={`h-2 w-2 shrink-0 rounded-full ${tone.dot}`} aria-hidden />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[13px] font-semibold text-ink-900">
-                            {c.employeeName}
-                          </span>
-                          <span className="block truncate text-[11.5px] text-ink-500">
-                            {LEAVE_TYPE_LABELS_SQ[c.type]} · deri më {formatSqDate(c.endDateIso)}
-                          </span>
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-
-        </div>
-      </section>
-
-      {/* Balances span the page, under the calendar — a company-wide sheet is a
-          wide object, not a rail ornament. */}
-      <AnnualLeaveBalancePanel
-        balances={props.balances}
-        companyTotals={props.balanceTotals}
-        year={props.calendarYear}
-        attention={attentionContext}
-        action={
-          !canWriteLeave ? null : (
-          <button
-            type="button"
-            className={BTN_SECONDARY_DENSE}
-            disabled={refreshing}
-            onClick={() => void runRefreshBalances()}
-            title="Rillogarit kuotat dhe mbetjet nga akumulimi dhe pushimet e miratuara"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
-              aria-hidden
-            />
-            Rifresko balancat
-          </button>
-          )
-        }
-      />
-
-      <OtherLeaveBalancePanel balances={props.balances} attention={attentionContext} />
 
       <LeaveRejectDialog
         leaveId={rejectId}
@@ -960,7 +1135,10 @@ export function PushimetDashboardClient(props: {
                 {selectedRows.map((row) => {
                   const d = props.queueDecisions[row.id];
                   return (
-                    <li key={row.id} className="flex items-center justify-between gap-2 text-[12.5px]">
+                    <li
+                      key={row.id}
+                      className="flex items-center justify-between gap-2 text-[12.5px]"
+                    >
                       <span className="min-w-0 truncate font-medium text-ink-900">
                         {row.employeeName}
                         <span className="text-ink-400">
@@ -969,7 +1147,10 @@ export function PushimetDashboardClient(props: {
                         </span>
                       </span>
                       {d && d.severity !== "clean" ? (
-                        <TonePill tone={d.severity === "block" ? "destructive" : "warning"} size="sm">
+                        <TonePill
+                          tone={d.severity === "block" ? "destructive" : "warning"}
+                          size="sm"
+                        >
                           {d.severity === "block" ? "Bllokim" : "Kujdes"}
                         </TonePill>
                       ) : null}
@@ -1008,7 +1189,8 @@ export function PushimetDashboardClient(props: {
           </DialogHeader>
           {props.templates.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              Nuk ka shabllone aktive në kategorinë LEAVE. Ngarkoni një shabllon te Dokumentet dhe publikoni një version.
+              Nuk ka shabllone aktive në kategorinë LEAVE. Ngarkoni një shabllon te Dokumentet dhe
+              publikoni një version.
             </p>
           ) : (
             <div className="space-y-2">
@@ -1033,13 +1215,16 @@ export function PushimetDashboardClient(props: {
             <Button type="button" variant="ghost" onClick={() => setGenId(null)}>
               Mbyll
             </Button>
-            <Button type="button" disabled={props.templates.length === 0} onClick={() => void confirmGenerate()}>
+            <Button
+              type="button"
+              disabled={props.templates.length === 0}
+              onClick={() => void confirmGenerate()}
+            >
               Gjenero
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
     </div>
   );
 }
