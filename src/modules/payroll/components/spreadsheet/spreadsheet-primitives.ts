@@ -18,8 +18,8 @@ export const CELL_BASE =
 
 export function cellTone(state: CellState, deviates: boolean): string {
   if (state === "saving") return "border-brand-blue bg-white text-ink-700";
-  if (state === "saved") return "border-[#6ee7b7] bg-[#ecfdf5] text-[#047857]";
-  if (deviates) return "border-[#fde68a] bg-[#fffbeb] text-[#b45309]";
+  if (state === "saved") return "border-tone-success-border bg-tone-success-bg text-tone-success-fg";
+  if (deviates) return "border-tone-warning-border bg-tone-warning-bg text-tone-warning-fg";
   return "border-line bg-fill-faint text-ink-600";
 }
 

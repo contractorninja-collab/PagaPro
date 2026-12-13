@@ -316,7 +316,7 @@ export function PayrollSpreadsheet(props: {
 
   if (props.entries.length === 0) {
     return (
-      <div className="rounded-xl border border-line bg-white px-6 py-14 text-center shadow-card">
+      <div className="rounded-lg border border-line bg-white px-6 py-14 text-center">
         <p className="text-sm font-semibold text-ink-900">Nuk ka rreshta në këtë payroll.</p>
         <p className="mx-auto mt-2 max-w-md text-[13px] text-ink-500">
           {editable
@@ -330,13 +330,13 @@ export function PayrollSpreadsheet(props: {
   return (
     <div className="space-y-2.5">
       {mismatches.length > 0 ? (
-        <div className="flex gap-3 rounded-xl border border-[#fecaca] bg-[#fef2f2] px-4 py-3">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#dc2626]" aria-hidden />
+        <div className="flex gap-3 rounded-lg border border-tone-danger-border bg-tone-danger-bg px-4 py-3">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-tone-danger-fg" aria-hidden />
           <div className="min-w-0 space-y-1">
-            <p className="text-[13px] font-semibold text-[#7f1d1d]">
+            <p className="text-[13px] font-semibold text-tone-danger-fg">
               Totalet e serverit nuk përputhen me rreshtat
             </p>
-            <p className="text-xs text-[#991b1b]">
+            <p className="text-xs text-tone-danger-fg">
               {mismatches.map(([label, client, server]) => `${label}: ${client} ≠ ${server}`).join(" · ")}
               {" — "}rifreskoni faqen; nëse mbetet, njoftoni mbështetjen para se ta miratoni.
             </p>
@@ -345,7 +345,7 @@ export function PayrollSpreadsheet(props: {
       ) : null}
 
       <div className="hidden md:block">
-        <div className="overflow-hidden rounded-xl border border-line bg-white shadow-card">
+        <div className="overflow-hidden rounded-lg border border-line bg-white">
           <div className="relative max-h-[min(70vh,720px)] overflow-x-auto overflow-y-auto">
             <table className="w-full min-w-[1560px] border-collapse text-xs">
               {/* Two header rows: the band names what a group of columns is for, so
@@ -510,12 +510,12 @@ export function PayrollSpreadsheet(props: {
         <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 px-0.5 text-[11.5px] text-ink-400">
           <span>{props.entries.length} rreshta · kontraktorët përjashtohen</span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-2.5 rounded-[3px] border border-[#fde68a] bg-[#fffbeb]" aria-hidden />
+            <span className="inline-block h-2.5 w-2.5 rounded-[3px] border border-tone-warning-border bg-tone-warning-bg" aria-hidden />
             ndryshuar nga pritshmëria
           </span>
           {!editable ? <span>redaktimi aktiv vetëm në DRAFT</span> : null}
           {savedAt ? (
-            <span className="text-[#047857]">
+            <span className="text-tone-success-fg">
               Ruajtur {savedAt.toLocaleTimeString("sq-AL", { hour: "2-digit", minute: "2-digit" })}
             </span>
           ) : null}
@@ -535,7 +535,7 @@ export function PayrollSpreadsheet(props: {
 
       <div className="space-y-2 md:hidden">
         {props.entries.map((e) => (
-          <div key={e.id} className="rounded-xl border border-line bg-white p-3 shadow-card">
+          <div key={e.id} className="rounded-lg border border-line bg-white p-3">
             <div>
               <p className="text-sm font-semibold leading-tight text-ink-900">{e.employeeName}</p>
               <p className="text-[11px] text-ink-400">{e.jobTitle}</p>

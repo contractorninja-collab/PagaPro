@@ -93,7 +93,7 @@ export function PayrollCorrectionsPanel(props: {
       {/* Before locking, the form simply vanished with no explanation, which read
           as a broken tab. Say where the edit actually belongs. */}
       {!props.allowCreate ? (
-        <p className="flex items-start gap-2 rounded-lg border border-[#bfdbfe] bg-[#eff6ff] px-4 py-3 text-[13px] text-[#1e40af]">
+        <p className="flex items-start gap-2 rounded-lg border border-line-strong bg-tone-info-bg px-4 py-3 text-[13px] text-brand-blue">
           <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           Korrigjimet regjistrohen vetëm pasi payroll-i të jetë i kyçur. Deri atëherë ndryshoni vlerat
           drejtpërdrejt në spreadsheet.
@@ -126,7 +126,7 @@ export function PayrollCorrectionsPanel(props: {
                     <span
                       className={cn(
                         "text-[13px] font-bold [font-variant-numeric:tabular-nums]",
-                        amt.negative ? "text-[#b91c1c]" : "text-[#047857]",
+                        amt.negative ? "text-tone-danger-fg" : "text-tone-success-fg",
                       )}
                     >
                       {amt.text}

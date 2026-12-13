@@ -1,5 +1,6 @@
 /**
- * Card chrome shared by the payroll detail tabs — now sourced from THE
- * surface recipes so payroll cannot drift from the rest of the product.
+ * Box chrome shared by the payroll detail tabs (dense variant D: 8px boxes,
+ * a 40px title row).
  */
-export { CARD, CARD_TITLE } from "@/components/patterns/surface";
+export const CARD = "rounded-lg border border-line bg-white";
+export const CARD_TITLE = "border-b border-line px-4 py-2.5 text-[13px] font-semibold text-ink-900";
