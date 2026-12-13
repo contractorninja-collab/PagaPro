@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useCan } from "@/components/layout/capability-provider";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/konfigurime/settings-card";
 import {
   loadTimeclockRulesAction,
   saveTimeclockRulesAction,
@@ -26,8 +26,8 @@ const ROUNDING_OPTIONS = [0, 5, 10, 15] as const;
 const BREAK_OPTIONS = [0, 30, 45, 60] as const;
 
 const FIELD =
-  "h-9 rounded-lg border border-line bg-white px-2 text-[13px] text-ink-700 disabled:cursor-not-allowed disabled:opacity-60";
-const LABEL = "text-[11px] font-bold uppercase tracking-[0.04em] text-ink-400";
+  "h-8 rounded-btn border border-line-strong bg-white px-2 text-[12.5px] text-ink-700 disabled:cursor-not-allowed disabled:opacity-60";
+const LABEL = "text-[11.5px] font-medium text-ink-500";
 
 /**
  * The time clock's pay-policy switches: which days count as weekend, whether
@@ -82,12 +82,12 @@ export function RestDaysPanel() {
       </CardHeader>
       <CardContent className="space-y-5">
         {rules === null ? (
-          <p className="text-sm text-muted-foreground">Duke u ngarkuar…</p>
+          <p className="text-[13px] text-ink-500">Duke u ngarkuar…</p>
         ) : (
           <>
             <div className="space-y-1.5">
               <p className={LABEL}>Ditët e pushimit javor</p>
-              <p className="text-[12.5px] text-muted-foreground">
+              <p className="text-[12.5px] text-ink-500">
                 Orët në këto ditë paguhen me shtesën e fundjavës. Për një kompani që punon të
                 shtunave, hiqeni të shtunën.
               </p>
@@ -101,7 +101,7 @@ export function RestDaysPanel() {
                       aria-pressed={on}
                       disabled={busy || !canWrite}
                       onClick={() => toggleDay(d.value)}
-                      className={`h-9 w-12 rounded-lg border text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                      className={`h-8 w-11 rounded-btn border text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
                         on
                           ? "border-brand-blue bg-tone-info-bg text-brand-blue"
                           : "border-line bg-white text-ink-500 hover:bg-fill-faint"
@@ -119,7 +119,7 @@ export function RestDaysPanel() {
                 <label htmlFor="punch-rounding" className={LABEL}>
                   Rrumbullakimi i skanimeve
                 </label>
-                <p className="text-[12.5px] text-muted-foreground">
+                <p className="text-[12.5px] text-ink-500">
                   Në minutën më të afërt — simetrik, kurrë vetëm në dëm të punonjësit.
                 </p>
                 <select
@@ -144,7 +144,7 @@ export function RestDaysPanel() {
                 <label htmlFor="break-deduct" className={LABEL}>
                   Pauza e papaguar automatike
                 </label>
-                <p className="text-[12.5px] text-muted-foreground">
+                <p className="text-[12.5px] text-ink-500">
                   Zbritet nga ditët mbi 6 orë pa dalje të skanuar. Kush skanon pauzën e vet nuk
                   zbriten dy herë. Pauza 30-min e Nenit 64 mbetet e paguar — kjo është për pauza
                   shtesë sipas kontratës.

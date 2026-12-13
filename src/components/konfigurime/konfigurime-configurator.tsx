@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useCan } from "@/components/layout/capability-provider";
 import { AppSubBar } from "@/components/layout/app-sub-bar";
-import { FormField, FormStack } from "@/components/patterns/form-stack";
+import { FormField } from "@/components/patterns/form-stack";
 import { HolidaySettingsPanel } from "@/components/konfigurime/holiday-settings-panel";
 import { LeaveMonthlyAccrualPanel } from "@/components/konfigurime/leave-monthly-accrual-panel";
 import { KonfigurimePageSkeleton } from "@/components/konfigurime/konfigurime-skeleton";
@@ -19,7 +19,7 @@ import { CompanyUsersPanel } from "@/components/konfigurime/company-users-panel"
 import { JobTitlesSettingsPanel } from "@/modules/job-titles/components/job-titles-settings-panel";
 import type { KonfigurimeTabId } from "@/components/konfigurime/konfigurime-tabs";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/konfigurime/settings-card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -35,7 +35,39 @@ import { setLeaveTenureBonusAction } from "@/modules/konfigurime/actions/leave-p
 import type { SaveKonfigurimeResult } from "@/modules/konfigurime/actions/save-konfigurime";
 import type { KonfigurimePageDto, KonfigurimeRepresentativeDto } from "@/modules/konfigurime/services/konfigurime-service";
 
-const fieldGrid = "grid grid-cols-1 gap-6 md:grid-cols-2 md:items-start";
+const fieldGrid = "grid max-w-[760px] grid-cols-1 gap-3";
+
+/** Settings navigation: grouped like Stripe's, a flat tab list underneath. */
+const NAV_GROUPS: Array<{ label: string; items: Array<{ id: KonfigurimeTabId; label: string }> }> = [
+  {
+    label: "Kompania",
+    items: [
+      { id: "kompania", label: "Të dhënat" },
+      { id: "autorizuari", label: "Personi i autorizuar" },
+      { id: "dokumentet", label: "Logoja" },
+      { id: "perdoruesit", label: "Përdoruesit" },
+    ],
+  },
+  {
+    label: "Organizimi",
+    items: [
+      { id: "departamentet", label: "Departamentet" },
+      { id: "pozitat", label: "Pozitat" },
+    ],
+  },
+  {
+    label: "Politikat",
+    items: [
+      { id: "pagat", label: "Pagat" },
+      { id: "pushimet", label: "Pushimet" },
+      { id: "festat", label: "Festat" },
+    ],
+  },
+  { label: "Sistemi", items: [{ id: "njoftimet", label: "Njoftimet" }] },
+];
+
+const NAV_TRIGGER =
+  "h-8 px-1 md:mb-0 md:h-7 md:w-full md:justify-start md:rounded-btn md:border-b-0 md:px-2.5 md:py-0 md:font-normal md:data-[state=active]:bg-fill md:data-[state=active]:font-medium";
 
 /**
  * Lets the setup card drive the same save as the main button without
@@ -130,19 +162,19 @@ function NotificationToggle({
   disabled?: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-      <div className="min-w-0 space-y-1">
-        <Label htmlFor={id} className="text-sm font-medium leading-snug text-foreground">
+    <div className="flex items-center justify-between gap-4 px-4 py-2.5">
+      <div className="min-w-0">
+        <Label htmlFor={id} className="text-[13px] font-medium leading-snug text-ink-900">
           {title}
         </Label>
-        {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
+        {description ? <p className="text-[12px] text-ink-500">{description}</p> : null}
       </div>
       <Switch
         id={id}
         checked={checked}
         disabled={disabled}
         onCheckedChange={onCheckedChange}
-        className="shrink-0 sm:mt-0"
+        className="shrink-0"
       />
     </div>
   );
@@ -410,22 +442,52 @@ export function KonfigurimeConfigurator({
   return (
     <>
       <AppSubBar
-        eyebrow="Parametrat e kompanisë"
+        flush
         title="Konfigurimet"
-        description="Parametra të kompanisë, përfaqësuesi ligjor, pagat, festat publike, dokumentet, pushimet dhe njoftimet — të izoluara për kompaninë aktive."
+        description="Parametrat e kompanisë aktive — vlejnë vetëm për të."
         actions={
-          <div className="flex flex-col items-end gap-2">
+          <div className="flex flex-col items-end gap-1">
             <Button type="submit" form="konfigurime-form" className="hidden md:inline-flex" disabled={locked}>
               {pending ? "Duke ruajtur…" : "Ruaj ndryshimet"}
             </Button>
             {formError ? (
-              <p className="max-w-xs text-right text-xs font-medium text-destructive" role="alert">
+              <p className="max-w-xs text-right text-[11.5px] font-medium text-tone-danger-fg" role="alert">
                 {formError}
               </p>
             ) : null}
           </div>
         }
       />
+      <Tabs
+        value={activeTab}
+        onValueChange={(v) => setActiveTab(v as KonfigurimeTabId)}
+        orientation="vertical"
+        className="pt-4 md:grid md:grid-cols-[180px_minmax(0,1fr)] md:items-start md:gap-6"
+      >
+        <TabsList
+          aria-label="Seksionet e konfigurimeve"
+          className="-mx-4 mb-3 flex w-[calc(100%+2rem)] max-w-none gap-4 px-4 md:sticky md:top-[60px] md:mx-0 md:mb-0 md:w-full md:flex-col md:items-stretch md:gap-0 md:border-b-0 md:px-0"
+        >
+          {NAV_GROUPS.map((group, gi) => (
+            <div key={group.label} className="contents md:block">
+              <p
+                className={cn(
+                  "hidden px-2.5 pb-1 text-[11px] font-medium text-ink-400 md:block",
+                  gi > 0 && "pt-3",
+                )}
+              >
+                {group.label}
+              </p>
+              {group.items.map((item) => (
+                <TabsTrigger key={item.id} value={item.id} className={NAV_TRIGGER}>
+                  {item.label}
+                </TabsTrigger>
+              ))}
+            </div>
+          ))}
+        </TabsList>
+
+        <div className="min-w-0 space-y-4">
       {/* Sits OUTSIDE the form on purpose — see the rules in setup-wizard-card. */}
       <SetupWizardCard
         initial={initial}
@@ -461,22 +523,8 @@ export function KonfigurimeConfigurator({
         }}
         onFinished={() => router.refresh()}
       />
-      <form id="konfigurime-form" className={cn("space-y-8 pb-28 md:pb-8", className)} onSubmit={(e) => void handleSubmit(e)}>
-        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as KonfigurimeTabId)} className="w-full">
-          <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 sm:h-10 sm:flex-nowrap">
-            <TabsTrigger value="kompania">Kompania</TabsTrigger>
-            <TabsTrigger value="autorizuari">Personi i autorizuar</TabsTrigger>
-            <TabsTrigger value="departamentet">Departamentet</TabsTrigger>
-            <TabsTrigger value="pozitat">Pozitat</TabsTrigger>
-            <TabsTrigger value="pagat">Pagat</TabsTrigger>
-            <TabsTrigger value="festat">Festat</TabsTrigger>
-            <TabsTrigger value="dokumentet">Dokumentet</TabsTrigger>
-            <TabsTrigger value="pushimet">Pushimet</TabsTrigger>
-            <TabsTrigger value="njoftimet">Njoftimet</TabsTrigger>
-            <TabsTrigger value="perdoruesit">Përdoruesit</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="kompania">
+      <form id="konfigurime-form" className={cn("pb-28 md:pb-8", className)} onSubmit={(e) => void handleSubmit(e)}>
+          <TabsContent className="mt-0" value="kompania">
             <Card>
               <CardHeader>
                 <CardTitle>Të dhënat e kompanisë</CardTitle>
@@ -486,7 +534,7 @@ export function KonfigurimeConfigurator({
               </CardHeader>
               <CardContent>
                 <div className={fieldGrid}>
-                  <FormField label="Emri i Kompanisë" required hint="Si në regjistrimin e biznesit." error={fieldErrors["company.legalName"]}>
+                  <FormField inline label="Emri i Kompanisë" required hint="Si në regjistrimin e biznesit." error={fieldErrors["company.legalName"]}>
                     <Input
                       id="company-name"
                       className={cn(fieldErrors["company.legalName"] && "border-destructive ring-1 ring-destructive/35")}
@@ -501,7 +549,7 @@ export function KonfigurimeConfigurator({
                       disabled={locked}
                     />
                   </FormField>
-                  <FormField label="NUI" hint="Numri unik identifikues (fiskal)." error={fieldErrors["company.fiscalNumber"]}>
+                  <FormField inline label="NUI" hint="Numri unik identifikues (fiskal)." error={fieldErrors["company.fiscalNumber"]}>
                     <Input
                       id="company-nui"
                       className={cn(fieldErrors["company.fiscalNumber"] && "border-destructive ring-1 ring-destructive/35")}
@@ -515,7 +563,7 @@ export function KonfigurimeConfigurator({
                       disabled={locked}
                     />
                   </FormField>
-                  <FormField label="Adresa" className="md:col-span-2" error={fieldErrors["company.addressLine"]}>
+                  <FormField inline label="Adresa" error={fieldErrors["company.addressLine"]}>
                     <Input
                       id="company-address"
                       className={cn(fieldErrors["company.addressLine"] && "border-destructive ring-1 ring-destructive/35")}
@@ -530,7 +578,7 @@ export function KonfigurimeConfigurator({
                       disabled={locked}
                     />
                   </FormField>
-                  <FormField label="Email" error={fieldErrors["company.email"]}>
+                  <FormField inline label="Email" error={fieldErrors["company.email"]}>
                     <Input
                       id="company-email"
                       type="email"
@@ -546,7 +594,7 @@ export function KonfigurimeConfigurator({
                       disabled={locked}
                     />
                   </FormField>
-                  <FormField label="Telefoni" error={fieldErrors["company.phone"]}>
+                  <FormField inline label="Telefoni" error={fieldErrors["company.phone"]}>
                     <Input
                       id="company-phone"
                       type="tel"
@@ -562,7 +610,7 @@ export function KonfigurimeConfigurator({
                       disabled={locked}
                     />
                   </FormField>
-                  <FormField label="Website" className="md:col-span-2" error={fieldErrors["company.website"]}>
+                  <FormField inline label="Website" error={fieldErrors["company.website"]}>
                     <Input
                       id="company-web"
                       type="text"
@@ -583,37 +631,37 @@ export function KonfigurimeConfigurator({
             </Card>
           </TabsContent>
 
-          <TabsContent value="autorizuari">
+          <TabsContent className="mt-0" value="autorizuari">
             <Card>
-              <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <CardHeader className="gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <CardTitle>Përfaqësuesit e autorizuar</CardTitle>
                   <CardDescription>Personat që nënshkruajnë dokumentet zyrtare dhe kontratat.</CardDescription>
                 </div>
                 <Button type="button" variant="secondary" size="sm" onClick={addRep} disabled={locked} className="shrink-0">
-                  <UserPlus className="mr-2 h-4 w-4" />
+                  <UserPlus aria-hidden />
                   Shto përfaqësues
                 </Button>
               </CardHeader>
-              <CardContent className="space-y-10">
+              <CardContent className="space-y-3">
                 {fieldErrors.representatives ? (
-                  <p className="rounded-md border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm font-medium text-destructive" role="alert">
+                  <p className="rounded-btn border border-tone-danger-border bg-tone-danger-bg px-3 py-2 text-[12.5px] font-medium text-tone-danger-fg" role="alert">
                     {fieldErrors.representatives}
                   </p>
                 ) : null}
                 {reps.map((rep, idx) => (
                   <div
                     key={rep.rowKey}
-                    className="rounded-lg border border-border bg-muted/30 p-4 md:p-6"
+                    className="rounded-lg border border-line-soft bg-fill-faint p-3"
                   >
-                    <div className="mb-4 flex items-center justify-between gap-2">
-                      <p className="text-sm font-semibold text-foreground">Përfaqësuesi {idx + 1}</p>
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <p className="text-[12.5px] font-semibold text-ink-900">Përfaqësuesi {idx + 1}</p>
                       {reps.length > 1 ? (
                         <Button
                           type="button"
                           variant="ghost"
                           size="sm"
-                          className="text-destructive hover:text-destructive"
+                          className="text-tone-danger-fg hover:text-tone-danger-fg"
                           disabled={locked}
                           onClick={() => removeRep(idx)}
                         >
@@ -629,6 +677,7 @@ export function KonfigurimeConfigurator({
                       return (
                         <div className={fieldGrid}>
                           <FormField
+                      inline
                             label="Punonjësi"
                             required
                             hint="Përfaqësuesi zgjidhet nga punonjësit e regjistruar."
@@ -637,7 +686,7 @@ export function KonfigurimeConfigurator({
                             <select
                               id={`rep-employee-${rep.rowKey}`}
                               className={cn(
-                                "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                "flex h-8 w-full rounded-btn border border-line-strong bg-white px-2.5 text-[13px] text-ink-900 focus-visible:border-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/25",
                                 fieldErrors[`representatives.${idx}.employeeId`] && "border-destructive ring-1 ring-destructive/35",
                               )}
                               aria-invalid={Boolean(fieldErrors[`representatives.${idx}.employeeId`]) || undefined}
@@ -666,20 +715,20 @@ export function KonfigurimeConfigurator({
                               ))}
                             </select>
                             {employeeOptions.length === 0 ? (
-                              <p className="mt-2 text-xs text-muted-foreground">
+                              <p className="text-[11.5px] text-ink-500">
                                 Nuk ka punonjës aktivë ende — shtojeni direkt me hapësirën më poshtë.
                               </p>
                             ) : null}
                             {canWriteEmployees ? (
                               <Link
                                 href="/punonjesit?shto=1"
-                                className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary underline-offset-4 hover:underline"
+                                className="inline-flex items-center gap-1 text-[12px] font-medium text-brand-blue underline-offset-4 hover:underline"
                               >
                                 + Shto Punonjës
                               </Link>
                             ) : null}
                           </FormField>
-                          <FormField label="Pozita" hint="Plotësohet automatikisht nga pozita e punonjësit.">
+                          <FormField inline label="Pozita" hint="Plotësohet automatikisht nga pozita e punonjësit.">
                             <Input
                               id={`rep-role-${rep.rowKey}`}
                               value={positionValue}
@@ -688,13 +737,13 @@ export function KonfigurimeConfigurator({
                               disabled
                             />
                             {rep.employeeId && !positionValue ? (
-                              <p className="mt-2 text-xs text-destructive">
+                              <p className="text-[11.5px] text-tone-danger-fg">
                                 Ky punonjës nuk ka pozitë. Vendosni pozitën te profili i punonjësit.
                               </p>
                             ) : null}
                             <Link
                               href="/konfigurime?tab=pozitat"
-                              className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary underline-offset-4 hover:underline"
+                              className="inline-flex items-center gap-1 text-[12px] font-medium text-brand-blue underline-offset-4 hover:underline"
                             >
                               + Shto Pozitë
                             </Link>
@@ -708,7 +757,7 @@ export function KonfigurimeConfigurator({
             </Card>
           </TabsContent>
 
-          <TabsContent value="pagat">
+          <TabsContent className="mt-0" value="pagat">
             <Card>
               <CardHeader>
                 <CardTitle>Paracaktimet e pagave</CardTitle>
@@ -718,7 +767,7 @@ export function KonfigurimeConfigurator({
               </CardHeader>
               <CardContent>
                 <div className={fieldGrid}>
-                  <FormField label="Paga minimale aktuale" hint="Euro." error={fieldErrors["configuration.minimumSalaryCurrent"]}>
+                  <FormField inline label="Paga minimale aktuale" hint="Euro." error={fieldErrors["configuration.minimumSalaryCurrent"]}>
                     <div className="relative">
                       <Input
                         id="pay-min-current"
@@ -735,7 +784,7 @@ export function KonfigurimeConfigurator({
                         inputMode="decimal"
                         disabled={locked}
                       />
-                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+                      <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[12.5px] text-ink-400">
                         €
                       </span>
                     </div>
@@ -744,6 +793,7 @@ export function KonfigurimeConfigurator({
                       aktive që nga 1 korriku dhe jetohet te "Paga minimale aktuale".
                       Vlera e ruajtur në databazë vazhdon të dërgohet e paprekur. */}
                   <FormField
+                      inline
                     label="Përqindja e Trustit"
                     hint="E njëjta për punonjës dhe punëdhënës (% në bruto; p.sh. 5 për 5% secili)."
                     error={fieldErrors["configuration.trustContributionPercent"]}
@@ -764,12 +814,12 @@ export function KonfigurimeConfigurator({
                         inputMode="decimal"
                         disabled={locked}
                       />
-                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+                      <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[12.5px] text-ink-400">
                         %
                       </span>
                     </div>
                   </FormField>
-                  <FormField label="Orët standarde javore" error={fieldErrors["configuration.standardWeeklyHours"]}>
+                  <FormField inline label="Orët standarde javore" error={fieldErrors["configuration.standardWeeklyHours"]}>
                     <Input
                       id="weekly-hours"
                       className={cn(
@@ -793,32 +843,32 @@ export function KonfigurimeConfigurator({
             {/* Kiosk-hour policies — meaningless without the time clock, so a
                 company without the entitlement never sees the panel at all. */}
             {initial.timeClockEnabled ? (
-              <div className="mt-4">
+              <div className="mt-3">
                 <RestDaysPanel />
               </div>
             ) : null}
           </TabsContent>
 
-          <TabsContent value="departamentet">
+          <TabsContent className="mt-0" value="departamentet">
             <DepartmentsSettingsPanel initialDepartments={initial.departments} />
           </TabsContent>
 
-          <TabsContent value="pozitat">
+          <TabsContent className="mt-0" value="pozitat">
             <JobTitlesSettingsPanel
               initialJobTitles={initial.jobTitles}
               departments={initial.departments.map((d) => d.name)}
             />
           </TabsContent>
 
-          <TabsContent value="festat">
+          <TabsContent className="mt-0" value="festat">
             <HolidaySettingsPanel
               defaultYear={initial.holidaySettings.defaultYear}
               initialHolidays={initial.holidaySettings.holidays}
             />
           </TabsContent>
 
-          <TabsContent value="dokumentet">
-            <div className="space-y-6">
+          <TabsContent className="mt-0" value="dokumentet">
+            <div className="space-y-3">
               <Card>
                 <CardHeader>
                   <CardTitle>Logoja e kompanisë</CardTitle>
@@ -828,7 +878,7 @@ export function KonfigurimeConfigurator({
                 </CardHeader>
                 <CardContent>
                   <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-                    <div className="flex h-28 w-full max-w-56 items-center justify-center overflow-hidden rounded-md border border-border bg-white p-4">
+                    <div className="flex h-24 w-full max-w-52 items-center justify-center overflow-hidden rounded-lg border border-line bg-fill-faint p-3">
                       {companyLogoPreview || (initial.companyLogoStorageKey && !removeCompanyLogo) ? (
                         <Image
                           src={companyLogoPreview ?? `/api/konfigurime/asset?key=${encodeURIComponent(initial.companyLogoStorageKey ?? "")}`}
@@ -839,14 +889,14 @@ export function KonfigurimeConfigurator({
                           className="max-h-full max-w-full object-contain"
                         />
                       ) : (
-                        <span className="text-sm text-muted-foreground">Nuk ka logo</span>
+                        <span className="text-[12.5px] text-ink-400">Nuk ka logo</span>
                       )}
                     </div>
                     <div className="space-y-2">
                       <div className="flex flex-wrap gap-2">
-                        <Button type="button" variant="outlinePrimary" asChild disabled={locked}>
+                        <Button type="button" variant="secondary" asChild disabled={locked}>
                           <label htmlFor="company-logo" className="cursor-pointer">
-                            <ImagePlus className="mr-2 h-4 w-4" />
+                            <ImagePlus aria-hidden />
                             {initial.companyLogoStorageKey && !removeCompanyLogo ? "Zëvendëso" : "Ngarko logon"}
                           </label>
                         </Button>
@@ -854,7 +904,7 @@ export function KonfigurimeConfigurator({
                           id="company-logo"
                           type="file"
                           accept="image/png,image/jpeg,image/webp"
-                          className="sr-only"
+                          className="sr-only !h-px !w-px"
                           disabled={locked}
                           onChange={(event) => {
                             const file = event.target.files?.[0] ?? null;
@@ -876,7 +926,7 @@ export function KonfigurimeConfigurator({
                         {(initial.companyLogoStorageKey || companyLogoFile) && !removeCompanyLogo ? (
                           <Button
                             type="button"
-                            variant="outlinePrimary"
+                            variant="ghost"
                             disabled={locked}
                             onClick={() => {
                               setCompanyLogoFile(null);
@@ -884,12 +934,12 @@ export function KonfigurimeConfigurator({
                               setRemoveCompanyLogo(true);
                             }}
                           >
-                            <Trash2 className="mr-2 h-4 w-4" />
+                            <Trash2 aria-hidden />
                             Hiq logon
                           </Button>
                         ) : null}
                       </div>
-                      <p className="max-w-md text-xs leading-5 text-muted-foreground">
+                      <p className="max-w-md text-[11.5px] leading-snug text-ink-500">
                         Dimensionet e rekomanduara: 600 × 310 px. Në dokumente logoja shfaqet deri në
                         35 × 18 mm, duke ruajtur proporcionet.
                       </p>
@@ -903,8 +953,8 @@ export function KonfigurimeConfigurator({
             </div>
           </TabsContent>
 
-          <TabsContent value="pushimet">
-            <div className="space-y-6">
+          <TabsContent className="mt-0" value="pushimet">
+            <div className="space-y-3">
               <Card>
                 <CardHeader>
                   <CardTitle>Pushimet — kuota referuese</CardTitle>
@@ -915,7 +965,7 @@ export function KonfigurimeConfigurator({
                 </CardHeader>
                 <CardContent>
                   <div className={fieldGrid}>
-                    <FormField label="Ditët vjetore" hint="Numër ditësh në vit." error={fieldErrors["configuration.annualLeaveDaysDefault"]}>
+                    <FormField inline label="Ditët vjetore" hint="Numër ditësh në vit." error={fieldErrors["configuration.annualLeaveDaysDefault"]}>
                       <Input
                         id="leave-annual"
                         className={cn(
@@ -932,7 +982,7 @@ export function KonfigurimeConfigurator({
                         disabled={locked}
                       />
                     </FormField>
-                    <FormField label="Leje personale" error={fieldErrors["configuration.personalLeaveDaysDefault"]}>
+                    <FormField inline label="Leje personale" error={fieldErrors["configuration.personalLeaveDaysDefault"]}>
                       <Input
                         id="leave-personal"
                         className={cn(
@@ -950,6 +1000,7 @@ export function KonfigurimeConfigurator({
                       />
                     </FormField>
                     <FormField
+                      inline
                       label="Ditë pune / javë"
                       hint="Baza e pushimit vjetor = ditë pune × 4 (parazgjedhje 5 → 20 ditë)."
                       error={fieldErrors["configuration.workingDaysPerWeek"]}
@@ -972,6 +1023,7 @@ export function KonfigurimeConfigurator({
                       />
                     </FormField>
                     <FormField
+                      inline
                       label="Pushim mjekësor (ditë pune/vit)"
                       hint="Parazgjedhja ligjore: 20 ditë pune në vit kalendarik. Lëndimi në punë / sëmundja profesionale nuk përdor këtë kuotë."
                       error={fieldErrors["configuration.medicalLeaveDaysDefault"]}
@@ -994,8 +1046,9 @@ export function KonfigurimeConfigurator({
                       />
                     </FormField>
                     <FormField
+                      inline
                       label="Shënime HR — pushim mjekësor"
-                      className="md:col-span-2"
+                     
                       hint="Politika shtesë e kompanisë, përfshirë trajtimin e lëndimit në punë (jashtë kuotës 20-ditore)."
                       error={fieldErrors["configuration.medicalLeavePolicyNote"]}
                     >
@@ -1024,7 +1077,7 @@ export function KonfigurimeConfigurator({
             </div>
           </TabsContent>
 
-          <TabsContent value="njoftimet">
+          <TabsContent className="mt-0" value="njoftimet">
             <Card>
               <CardHeader>
                 <CardTitle>Njoftimet</CardTitle>
@@ -1033,7 +1086,7 @@ export function KonfigurimeConfigurator({
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="flex max-w-2xl flex-col gap-3">
+                <div className="-mx-4 -my-3 divide-y divide-line-soft">
                   <NotificationToggle
                     id="notify-contract-expiry"
                     title="Kontrata afër skadimit"
@@ -1071,13 +1124,14 @@ export function KonfigurimeConfigurator({
             </Card>
           </TabsContent>
 
-          <TabsContent value="perdoruesit">
+          <TabsContent className="mt-0" value="perdoruesit">
             <CompanyUsersPanel />
           </TabsContent>
-        </Tabs>
       </form>
+        </div>
+      </Tabs>
 
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur md:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur md:hidden">
         <Button type="submit" form="konfigurime-form" className="w-full" size="lg" disabled={locked}>
           {pending ? "Duke ruajtur…" : "Ruaj ndryshimet"}
         </Button>
@@ -1121,12 +1175,12 @@ function TenureBonusCard(props: {
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-start justify-between space-y-0 gap-4">
-        <div className="space-y-1.5">
+      <CardHeader className="flex-row items-start justify-between gap-4 border-b-0">
+        <div className="space-y-0.5">
           <CardTitle>Ditët shtesë sipas përvojës (Neni 37)</CardTitle>
           <CardDescription>
             Ligji i Punës Nr. 03/L-212, Neni 37.2: punëmarrësi fiton{" "}
-            <strong className="text-foreground">
+            <strong className="font-medium text-ink-900">
               +{props.daysPerBlock} ditë pushimi vjetor për çdo {props.everyYears} vjet
             </strong>{" "}
             të plota përvojë pune. Kur është aktiv, sistemi e llogarit automatikisht nga data e

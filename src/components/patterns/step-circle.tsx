@@ -13,24 +13,24 @@ export type StepCircleState = "done" | "active" | "idle" | "blocked";
 export function StepCircle({ state, index }: { state: StepCircleState; index: number }) {
   if (state === "done") {
     return (
-      <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-brand-blue text-white">
-        <Check className="h-3.5 w-3.5" aria-hidden />
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-blue text-white">
+        <Check className="h-3 w-3" aria-hidden />
       </span>
     );
   }
   if (state === "blocked") {
     return (
-      <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-fill text-ink-300">
-        <Lock className="h-3 w-3" aria-hidden />
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-fill text-ink-300">
+        <Lock className="h-2.5 w-2.5" aria-hidden />
       </span>
     );
   }
   return (
     <span
       className={cn(
-        "flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full text-[12px] font-bold",
+        "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold",
         state === "active"
-          ? "border-2 border-brand-blue bg-[#eff6ff] text-brand-blue"
+          ? "border-[1.5px] border-brand-blue bg-tone-info-bg text-brand-blue"
           : "bg-fill text-ink-400",
       )}
     >

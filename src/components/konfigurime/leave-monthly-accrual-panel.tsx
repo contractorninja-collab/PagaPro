@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useCan } from "@/components/layout/capability-provider";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/konfigurime/settings-card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { postMonthlyLeaveAccrualAction } from "@/modules/leaves/actions/leave-admin-actions";
@@ -59,15 +59,15 @@ export function LeaveMonthlyAccrualPanel() {
         <CardDescription>
           Akumulimi postohet <span className="font-medium">automatikisht çdo ditë</span> për muajt e përfunduar — nuk
           ka nevojë për postim manual. Ky panel shërben vetëm për plotësime historike më të vjetra se 12 muaj ose për
-          verifikim. Poston rreshta në <span className="font-mono text-xs">leave_accrual_ledger</span> për punonjësit{" "}
+          verifikim. Poston rreshta në <span className="font-mono text-[11.5px]">leave_accrual_ledger</span> për punonjësit{" "}
           <span className="font-medium">ACTIVE</span>/<span className="font-medium">ON_LEAVE</span> sipas politikës së
           kompanisë; operacion idempotent për çdo kombinim punonjës–muaj.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid max-w-md grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label htmlFor="accrual-year">Viti (UTC)</Label>
+        <div className="grid max-w-xs grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <Label className="text-[11.5px] font-medium text-ink-500" htmlFor="accrual-year">Viti (UTC)</Label>
             <Input
               id="accrual-year"
               className="tabular-nums"
@@ -77,8 +77,8 @@ export function LeaveMonthlyAccrualPanel() {
               disabled={pending}
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="accrual-month">Muaji (1–12)</Label>
+          <div className="space-y-1">
+            <Label className="text-[11.5px] font-medium text-ink-500" htmlFor="accrual-month">Muaji (1–12)</Label>
             <Input
               id="accrual-month"
               className="tabular-nums"
@@ -93,7 +93,7 @@ export function LeaveMonthlyAccrualPanel() {
           <Button type="button" disabled={pending || !canWriteLeave} onClick={() => runPost()}>
             {pending ? "Duke u përpunuar…" : "Posto akumulimin për këtë muaj"}
           </Button>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-[11.5px] text-ink-500">
             Automatizimi: <span className="font-mono">/api/cron/leave-accrual</span> thirret çdo ditë (Vercel Cron) dhe
             mbulon 12 muajt e fundit të përfunduar për të gjitha kompanitë aktive.
           </p>
