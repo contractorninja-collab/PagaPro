@@ -2,20 +2,16 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useCan } from "@/components/layout/capability-provider";
 import { AppSubBar } from "@/components/layout/app-sub-bar";
 import { LeaveStatusBadge } from "@/modules/leaves/components/leave-status-badge";
-import {
-  BTN_DESTRUCTIVE,
-  BTN_PRIMARY,
-  BTN_SECONDARY,
-  BTN_SECONDARY_DENSE,
-  LEAVE_CARD,
-  MICRO_LABEL,
-  TonePill,
-} from "@/modules/leaves/components/leave-ui";
+import { FileText } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { LEAVE_TYPE_TONES } from "@/modules/leaves/components/leave-ui";
+import { formatLeaveRange } from "@/modules/leaves/helpers/leave-date-range";
+import { fmtDays } from "@/modules/leaves/helpers/leave-balance-view";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -33,7 +29,11 @@ import {
   revokeLeaveRequestAction,
 } from "@/modules/leaves/actions/leave-actions";
 import { formatSqDate } from "@/modules/employees/components/employees-labels";
-import { LEAVE_TYPE_LABELS_SQ, LEAVE_SUBTYPE_LABELS_SQ , leaveEventLabelSq } from "@/modules/leaves/helpers/leave-type-metadata";
+import {
+  LEAVE_TYPE_LABELS_SQ,
+  LEAVE_SUBTYPE_LABELS_SQ,
+  leaveEventLabelSq,
+} from "@/modules/leaves/helpers/leave-type-metadata";
 import { payrollImpactLabel } from "@/modules/leaves/helpers/payroll-impact-label";
 import { LEAVE_STATUS_LABELS_SQ } from "@/modules/leaves/helpers/leave-status-labels";
 import type {
@@ -43,7 +43,12 @@ import type {
 
 export type PushimetDetailSerialized = {
   row: PushimetLeaveRowDto;
-  documents: { leaveDocumentId: string; artifactId: string; title: string | null; createdAtIso: string }[];
+  documents: {
+    leaveDocumentId: string;
+    artifactId: string;
+    title: string | null;
+    createdAtIso: string;
+  }[];
   createdByLabel: string | null;
 };
 
@@ -69,13 +74,14 @@ export type PushimetBalanceSerialized = {
   carryOverDays: string;
 };
 
-const CARD_TITLE = "text-[13.5px] font-bold tracking-[-0.01em] text-ink-900";
-const HAIRLINE = "my-4 border-t border-line-soft";
-const DT = "text-[12px] text-ink-400";
-const DD = "text-[13px] font-medium text-[#111827]";
-const DD_MUTED = "text-[13px] text-ink-500";
-const BAL_TH = "px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-ink-400";
-const BAL_TD = "px-4 py-2.5 tabular-nums";
+const BAL_TH =
+  "h-8 whitespace-nowrap border-y border-line-soft bg-fill-faint px-3 text-left align-middle text-[11.5px] font-medium text-ink-500 first:pl-4 last:pr-4 md:first:pl-5 md:last:pr-5";
+const BAL_TD =
+  "h-[34px] whitespace-nowrap border-b border-line-soft px-3 align-middle text-[13px] text-ink-700 first:pl-4 last:pr-4 md:first:pl-5 md:last:pr-5";
+const CONTROL =
+  "h-8 w-full rounded-btn border border-line-strong bg-white px-2.5 text-[13px] text-ink-900 focus-visible:border-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30";
+const TEXTAREA =
+  "w-full rounded-btn border border-line-strong bg-white px-2.5 py-2 text-[13px] text-ink-900 placeholder:text-ink-400 focus-visible:border-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30";
 
 export function PushimetDetailClient(props: {
   detail: PushimetDetailSerialized;
@@ -95,7 +101,9 @@ export function PushimetDetailClient(props: {
   const [revokeOpen, setRevokeOpen] = useState(false);
   const [revokeReason, setRevokeReason] = useState("");
   const [genOpen, setGenOpen] = useState(false);
-  const [genTemplateId, setGenTemplateId] = useState(props.templates[0]?.id ?? "");
+  const [genTemplateId, setGenTemplateId] = useState(
+    props.templates[0]?.id ?? "",
+  );
   const [linkInterruptOpen, setLinkInterruptOpen] = useState(false);
   const [sickInterruptLeaveId, setSickInterruptLeaveId] = useState("");
 
@@ -202,51 +210,108 @@ export function PushimetDetailClient(props: {
         ? "Statusi nuk gjeneron rreshta payroll."
         : "Pas miratimit, sistemi sinjalizon automatikisht payroll-in për periudhat përkatëse.";
 
+  const days = row.workingDays ?? row.totalDays;
+  const facts: { label: string; value: ReactNode }[] = [
+    {
+      label: "Periudha",
+      value: formatLeaveRange(row.startDateIso, row.endDateIso),
+    },
+    {
+      label: "Ditë pune",
+      value: row.workingDays ? fmtDays(row.workingDays) : "—",
+    },
+    {
+      label: "Ditë kalendari",
+      value: row.totalDays ? fmtDays(row.totalDays) : "—",
+    },
+    { label: "Orë", value: row.totalHours ? fmtDays(row.totalHours) : "—" },
+    { label: "Pagat", value: payrollImpactLabel(row) },
+  ];
+
   return (
     <>
       <AppSubBar
         dense
         backHref="/pushimet"
-        backLabel="Kthehu te lista"
-        title={`Pushimi — ${LEAVE_TYPE_LABELS_SQ[row.type]}`}
+        backLabel="Pushimet"
+        title={
+          <>
+            {row.employeeName}
+            <span className="font-normal text-ink-400"> · </span>
+            {LEAVE_TYPE_LABELS_SQ[row.type]}
+          </>
+        }
         status={<LeaveStatusBadge status={row.status} />}
         description={
           <>
-            {row.employeeName}
-            {row.departmentName ? ` · ${row.departmentName}` : ""} · ID:{" "}
-            <span className="font-mono tabular-nums">{row.id}</span>
+            <span>
+              {row.departmentName ?? "Pa departament"}
+              {days ? ` · ${fmtDays(days)} ditë` : ""}
+              {" · "}
+              <Link
+                href={`/punonjesit/${row.employeeId}`}
+                className="font-medium text-brand-blue hover:underline"
+              >
+                Profili i punonjësit
+              </Link>
+            </span>
           </>
+        }
+        tabs={
+          <dl className="m-0 flex flex-wrap gap-x-8 gap-y-2 border-t border-line-soft pb-3 pt-2.5">
+            {facts.map((f) => (
+              <div key={f.label} className="min-w-0">
+                <dt className="text-[11px] text-ink-500">{f.label}</dt>
+                <dd className="m-0 font-display text-[15px] font-bold tabular-nums leading-tight text-ink-900">
+                  {f.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
         }
         actions={
           <>
             {row.status === "PENDING" && canWriteLeave ? (
               <>
-                <button type="button" className={BTN_PRIMARY} onClick={() => void approve()}>
+                <Button type="button" onClick={() => void approve()}>
                   Mirato
-                </button>
-                <button type="button" className={BTN_DESTRUCTIVE} onClick={() => setRejectOpen(true)}>
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructiveOutline"
+                  onClick={() => setRejectOpen(true)}
+                >
                   Refuzo
-                </button>
+                </Button>
               </>
             ) : null}
-            {(row.status === "DRAFT" || row.status === "PENDING") && canWriteLeave ? (
-              <button type="button" className={BTN_SECONDARY} onClick={() => void cancel()}>
+            {(row.status === "DRAFT" || row.status === "PENDING") &&
+            canWriteLeave ? (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => void cancel()}
+              >
                 Anulo
-              </button>
+              </Button>
             ) : null}
             {row.status === "APPROVED" ? (
               <>
                 {/* Two capabilities in one branch: the document is
                     documents.write, revoking the leave is leave.write. */}
-                {canWriteDocuments ? (
-                  <button type="button" className={BTN_PRIMARY} onClick={() => setGenOpen(true)}>
-                    Gjenero dokument
-                  </button>
-                ) : null}
                 {canWriteLeave ? (
-                  <button type="button" className={BTN_SECONDARY} onClick={() => setRevokeOpen(true)}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setRevokeOpen(true)}
+                  >
                     Revoko
-                  </button>
+                  </Button>
+                ) : null}
+                {canWriteDocuments ? (
+                  <Button type="button" onClick={() => setGenOpen(true)}>
+                    Gjenero dokument
+                  </Button>
                 ) : null}
               </>
             ) : null}
@@ -254,310 +319,300 @@ export function PushimetDetailClient(props: {
         }
       />
 
-      <div className="space-y-6">
-        <div className="grid gap-6 lg:grid-cols-2">
-          <section className={`p-5 ${LEAVE_CARD}`}>
-            <h2 className={CARD_TITLE}>Detajet e kërkesës</h2>
-            <div className={HAIRLINE} />
-            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <dt className={DT}>Lloji</dt>
-                <dd className={DD}>{LEAVE_TYPE_LABELS_SQ[row.type]}</dd>
-              </div>
-              <div>
-                <dt className={DT}>Nën-lloji</dt>
-                <dd className={DD}>{LEAVE_SUBTYPE_LABELS_SQ[row.subtype]}</dd>
-              </div>
-              <div>
-                <dt className={DT}>Ndikimi payroll</dt>
-                <dd className={DD_MUTED}>{payrollImpactLabel(row)}</dd>
-              </div>
-              <div>
-                <dt className={DT}>Fillimi</dt>
-                <dd className={`${DD} tabular-nums`}>{formatSqDate(row.startDateIso)}</dd>
-              </div>
-              <div>
-                <dt className={DT}>Mbarimi</dt>
-                <dd className={`${DD} tabular-nums`}>{formatSqDate(row.endDateIso)}</dd>
-              </div>
-              <div>
-                <dt className={DT}>Ditë kalendari</dt>
-                <dd className={`${DD_MUTED} tabular-nums`}>{row.totalDays ?? "—"}</dd>
-              </div>
-              <div>
-                <dt className={DT}>Ditë pune</dt>
-                <dd className={`${DD_MUTED} tabular-nums`}>{row.workingDays ?? "—"}</dd>
-              </div>
-              <div className="sm:col-span-2">
-                <dt className={DT}>Orë të përgjithshme</dt>
-                <dd className={`${DD_MUTED} tabular-nums`}>{row.totalHours ?? "—"}</dd>
-              </div>
-              <div className="sm:col-span-2">
-                <dt className={DT}>Arsyeja</dt>
-                <dd className={`${DD_MUTED} whitespace-pre-wrap`}>{row.reason?.trim() || "—"}</dd>
-              </div>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
+          <Section title="Kërkesa">
+            <dl className="m-0 grid grid-cols-1 gap-x-8 sm:grid-cols-2">
+              <Field label="Lloji" value={LEAVE_TYPE_LABELS_SQ[row.type]} />
+              <Field
+                label="Nën-lloji"
+                value={
+                  row.subtype === "NONE"
+                    ? "—"
+                    : LEAVE_SUBTYPE_LABELS_SQ[row.subtype]
+                }
+              />
+              <Field
+                label="Fillimi"
+                value={formatSqDate(row.startDateIso)}
+                className="tabular-nums"
+              />
+              <Field
+                label="Mbarimi"
+                value={formatSqDate(row.endDateIso)}
+                className="tabular-nums"
+              />
+              <Field
+                label="Ditë kalendari"
+                value={row.totalDays ?? "—"}
+                className="tabular-nums"
+              />
+              <Field
+                label="Ditë pune"
+                value={row.workingDays ?? "—"}
+                className="tabular-nums"
+              />
+              <Field
+                label="Orë gjithsej"
+                value={row.totalHours ?? "—"}
+                className="tabular-nums"
+              />
+              <Field
+                label="Statusi"
+                value={LEAVE_STATUS_LABELS_SQ[row.status]}
+              />
+              <Field
+                label="Arsyeja"
+                value={
+                  <span className="whitespace-pre-wrap">
+                    {row.reason?.trim() || "—"}
+                  </span>
+                }
+                wide
+              />
               {row.rejectionReason ? (
-                <div className="sm:col-span-2">
-                  <dt className={DT}>Refuzimi</dt>
-                  <dd className="whitespace-pre-wrap text-[13px] text-[#dc2626]">{row.rejectionReason}</dd>
-                </div>
+                <Field
+                  label="Refuzimi"
+                  value={
+                    <span className="whitespace-pre-wrap">
+                      {row.rejectionReason}
+                    </span>
+                  }
+                  className="text-tone-danger-fg"
+                  wide
+                />
               ) : null}
               {row.balanceOverrideApprovedBy ? (
-                <div className="sm:col-span-2">
-                  <dt className={DT}>Tejkalim bilanci (borxh ditësh)</dt>
-                  <dd className="text-[13px] text-amber-700">
-                    Aprovuar me shkrim nga: {row.balanceOverrideApprovedBy}. Bilanci shkon në minus
-                    dhe rimbushet me akumulimin e muajve në vijim.
-                  </dd>
-                </div>
+                <Field
+                  label="Tejkalim bilanci"
+                  value={`Aprovuar me shkrim nga: ${row.balanceOverrideApprovedBy}. Bilanci shkon në minus dhe rimbushet me akumulimin e muajve në vijim.`}
+                  className="text-tone-warning-fg"
+                  wide
+                />
               ) : null}
-              <div>
-                <dt className={DT}>Vendimi</dt>
-                <dd className={DD_MUTED}>
-                  {row.decidedAtIso ? formatSqDate(row.decidedAtIso) : "—"}
-                  {row.decidedByLabel ? ` · ${row.decidedByLabel}` : ""}
-                </dd>
-              </div>
-              <div>
-                <dt className={DT}>Krijuar nga</dt>
-                <dd className={DD_MUTED}>{props.detail.createdByLabel ?? "—"}</dd>
-              </div>
+              <Field
+                label="Vendimi"
+                value={
+                  row.decidedAtIso
+                    ? `${formatSqDate(row.decidedAtIso)}${row.decidedByLabel ? ` · ${row.decidedByLabel}` : ""}`
+                    : "—"
+                }
+              />
+              <Field
+                label="Krijuar nga"
+                value={props.detail.createdByLabel ?? "—"}
+              />
             </dl>
-            {row.type === "PUSHIM_VJETOR" && row.status === "APPROVED" ? (
-              <div className="mt-4 space-y-2 border-t border-line-soft pt-4">
-                <p className={MICRO_LABEL}>Ndërprerje gjatë pushimit vjetor (Art 34.2)</p>
-                {row.interruptedByLeaveRequestId ? (
-                  <p className="text-[13px] text-ink-500">
-                    I lidhur me pushimin mjekësor:{" "}
-                    <Link
-                      href={`/pushimet/${row.interruptedByLeaveRequestId}`}
-                      className="font-semibold text-brand-blue underline-offset-4 hover:underline"
-                    >
-                      {row.interruptedByLeaveRequestId.slice(0, 12)}…
-                    </Link>
-                  </p>
-                ) : (
-                  <>
-                    <p className="text-[12px] leading-relaxed text-ink-500">
-                      Nëse punonjësi është përfshirë nga pushimi mjekësor gjatë këtij intervali, lidhni kërkesën
-                      mjekësore për të shmangur dyfishimin e orëve në payroll.
-                    </p>
-                    <button
-                      type="button"
-                      className={BTN_SECONDARY_DENSE}
-                      disabled={!canWriteLeave}
-                      onClick={() => setLinkInterruptOpen(true)}
-                    >
-                      Lidh pushim mjekësor…
-                    </button>
-                  </>
-                )}
-              </div>
-            ) : null}
-            {row.status === "APPROVED" ? (
-              <p className="mt-4 rounded-[10px] border border-line bg-fill-faint p-3 text-[12px] leading-relaxed text-ink-500">
-                {payrollNarrative}
-              </p>
-            ) : (
-              <p className="mt-4 rounded-[10px] border border-line p-3 text-[12px] leading-relaxed text-ink-500">
-                {payrollNarrative}
-              </p>
-            )}
-          </section>
+            <p className="m-0 mt-2.5 text-[12px] leading-relaxed text-ink-500">
+              {payrollNarrative}
+            </p>
+          </Section>
 
-          <section className={`p-5 ${LEAVE_CARD}`}>
-            <h2 className={CARD_TITLE}>Dokumentet e gjeneruara</h2>
-            <div className={HAIRLINE} />
-            {props.detail.documents.length === 0 ? (
-              <p className="text-[13px] text-ink-500">
-                Ende pa dokument. Pas miratimit, gjeneroni nga shabllonet LEAVE dhe arkiva përditësohet
-                automatikisht.
+          {row.type === "PUSHIM_VJETOR" && row.status === "APPROVED" ? (
+            <Section title="Ndërprerje gjatë pushimit vjetor (Neni 34.2)">
+              {row.interruptedByLeaveRequestId ? (
+                <p className="m-0 text-[13px] text-ink-700">
+                  I lidhur me pushimin mjekësor:{" "}
+                  <Link
+                    href={`/pushimet/${row.interruptedByLeaveRequestId}`}
+                    className="font-medium text-brand-blue hover:underline"
+                  >
+                    {row.interruptedByLeaveRequestId.slice(0, 12)}…
+                  </Link>
+                </p>
+              ) : (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <p className="m-0 min-w-0 flex-[1_1_320px] text-[12.5px] leading-relaxed text-ink-500">
+                    Nëse punonjësi është sëmurë gjatë këtij intervali, lidhni
+                    kërkesën mjekësore për të shmangur dyfishimin e orëve në
+                    pagë.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={!canWriteLeave}
+                    onClick={() => setLinkInterruptOpen(true)}
+                  >
+                    Lidh pushim mjekësor…
+                  </Button>
+                </div>
+              )}
+            </Section>
+          ) : null}
+
+          <Section title="Bilanci i punonjësit">
+            {props.balancesByYear.length === 0 ? (
+              <p className="m-0 text-[12.5px] text-ink-500">
+                Nuk ka të dhëna bilanci për punonjësin.
               </p>
             ) : (
-              <ul className="space-y-2">
+              <div className="-mx-4 overflow-x-auto md:-mx-5">
+                <table className="w-full min-w-[620px] border-separate border-spacing-0">
+                  <thead>
+                    <tr>
+                      <th className={BAL_TH}>Viti · lloji</th>
+                      <th className={`${BAL_TH} text-right`}>Kuota</th>
+                      <th className={`${BAL_TH} text-right`}>Akumuluar</th>
+                      <th className={`${BAL_TH} text-right`}>Bartur</th>
+                      <th className={`${BAL_TH} text-right`}>Përdorur</th>
+                      <th className={`${BAL_TH} text-right`}>Në pritje</th>
+                      <th className={`${BAL_TH} text-right`}>Mbetur</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {props.balancesByYear.flatMap((group) =>
+                      group.rows.map((b) => {
+                        const annual = b.leaveType === "PUSHIM_VJETOR";
+                        const negative = parseFloat(b.remainingDays) < 0;
+                        return (
+                          <tr key={b.id} className="hover:bg-fill-faint">
+                            <td className={BAL_TD}>
+                              <span className="tabular-nums text-ink-400">
+                                {group.year}
+                              </span>{" "}
+                              <span className="text-ink-900">
+                                {LEAVE_TYPE_LABELS_SQ[b.leaveType]}
+                              </span>
+                            </td>
+                            <td className={`${BAL_TD} text-right tabular-nums`}>
+                              {fmtDays(b.yearlyQuota)}
+                            </td>
+                            <td className={`${BAL_TD} text-right tabular-nums`}>
+                              {annual ? fmtDays(b.accruedDays) : "—"}
+                            </td>
+                            <td className={`${BAL_TD} text-right tabular-nums`}>
+                              {annual ? fmtDays(b.carryOverDays) : "—"}
+                            </td>
+                            <td className={`${BAL_TD} text-right tabular-nums`}>
+                              {fmtDays(b.usedDays)}
+                            </td>
+                            <td className={`${BAL_TD} text-right tabular-nums`}>
+                              {annual ? fmtDays(b.pendingDays) : "—"}
+                            </td>
+                            <td
+                              className={`${BAL_TD} text-right font-semibold tabular-nums ${
+                                negative
+                                  ? "text-tone-danger-fg"
+                                  : "text-ink-900"
+                              }`}
+                            >
+                              {fmtDays(b.remainingDays)}
+                            </td>
+                          </tr>
+                        );
+                      }),
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-ink-400">
+              Akumuluar = ditët e fituara deri sot. Festat zyrtare dhe pushimi
+              mjekësor i miratuar gjatë pushimit vjetor nuk zbriten nga bilanci
+              (Neni 34).
+            </p>
+          </Section>
+
+          <Section title="Aktiviteti">
+            {props.timeline.length === 0 ? (
+              <p className="m-0 text-[12.5px] text-ink-500">
+                Ende pa ngjarje të lidhura.
+              </p>
+            ) : (
+              <ol className="m-0 list-none p-0">
+                {props.timeline.map((ev) => (
+                  <li
+                    key={ev.id}
+                    className="grid grid-cols-[92px_minmax(0,1fr)] gap-3 border-b border-line-soft py-1.5 text-[13px] last:border-0"
+                  >
+                    <span className="tabular-nums text-ink-400">
+                      {formatSqDate(ev.occurredAtIso)}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="m-0 text-ink-900">
+                        {ev.title}
+                        <span className="ml-2 text-[11.5px] text-ink-400">
+                          {leaveEventLabelSq(ev.eventType)}
+                          {ev.actorLabel ? ` · ${ev.actorLabel}` : ""}
+                        </span>
+                      </p>
+                      {ev.body ? (
+                        <p className="m-0 mt-0.5 whitespace-pre-wrap text-[12px] text-ink-500">
+                          {ev.body}
+                        </p>
+                      ) : null}
+                      {/* The raw JSON is audit material, not reading material — it
+                          stays available but folded away instead of dumped inline. */}
+                      {ev.metadataJson ? (
+                        <details className="mt-1">
+                          <summary className="cursor-pointer text-[11.5px] font-medium text-ink-400 hover:text-brand-blue">
+                            Të dhëna teknike
+                          </summary>
+                          <pre className="mt-1 max-h-40 overflow-auto rounded-btn border border-line-soft bg-fill-faint p-2 text-[11px] leading-snug text-ink-500">
+                            {ev.metadataJson}
+                          </pre>
+                        </details>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Section>
+        </div>
+
+        <aside className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
+          <RailBlock title="Dokumentet">
+            {props.detail.documents.length === 0 ? (
+              <p className="m-0 text-[12.5px] text-ink-500">
+                Ende pa dokument. Pas miratimit gjenerohet nga shabllonet e
+                pushimit.
+              </p>
+            ) : (
+              <ul className="m-0 list-none space-y-1.5 p-0">
                 {props.detail.documents.map((d) => (
                   <li
                     key={d.leaveDocumentId}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-line-soft px-3 py-2 transition-colors hover:bg-fill-faint"
+                    className="flex items-start gap-2 text-[12.5px]"
                   >
-                    <div className="min-w-0">
-                      <p className="truncate text-[13px] font-semibold text-ink-900">{d.title ?? "Dokument"}</p>
-                      <p className="text-[11.5px] tabular-nums text-ink-400">
-                        {d.createdAtIso.slice(0, 19).replace("T", " ")}
-                      </p>
-                    </div>
-                    <Link href={`/dokumentet/${d.artifactId}`} className={BTN_SECONDARY_DENSE}>
-                      Hape
-                    </Link>
+                    <FileText
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-400"
+                      aria-hidden
+                    />
+                    <span className="min-w-0">
+                      <Link
+                        href={`/dokumentet/${d.artifactId}`}
+                        className="block truncate font-medium text-ink-900 hover:text-brand-blue hover:underline"
+                      >
+                        {d.title ?? "Dokument"}
+                      </Link>
+                      <span className="text-[11.5px] tabular-nums text-ink-400">
+                        {formatSqDate(d.createdAtIso)}
+                      </span>
+                    </span>
                   </li>
                 ))}
               </ul>
             )}
-          </section>
-        </div>
+          </RailBlock>
 
-        <section className="space-y-3">
-          <div>
-            <h2 className={CARD_TITLE}>Gjendje ditësh sipas vitit</h2>
-            <p className="mt-1 text-[12px] leading-relaxed text-ink-500">
-              Akumuluar tregon ditët e pushimit të fituara deri në periudhën e zgjedhur. Festat zyrtare dhe
-              pushimi mjekësor i aprovuar gjatë pushimit vjetor nuk zbriten nga bilanci i pushimit vjetor.
-            </p>
-          </div>
-          {props.balancesByYear.length === 0 ? (
-            <p className="text-[13px] text-ink-500">Nuk ka të dhëna balancë për punonjësin.</p>
-          ) : (
-            props.balancesByYear.map((group) => (
-              <div key={group.year} className={`overflow-hidden ${LEAVE_CARD}`}>
-                <div className="border-b border-line-soft bg-fill-faint px-4 py-2 text-[12px] font-bold tabular-nums text-ink-900">
-                  Viti {group.year}
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[640px] border-collapse text-[13px] text-[#111827]">
-                    <thead>
-                      <tr className="border-b border-line-soft bg-fill-faint">
-                        <th className={BAL_TH}>Lloji</th>
-                        <th className={`${BAL_TH} text-right`}>Kuota vjetore</th>
-                        <th className={`${BAL_TH} text-right`}>Akumuluar</th>
-                        <th className={`${BAL_TH} text-right`}>Bartur</th>
-                        <th className={`${BAL_TH} text-right`}>Përdorur</th>
-                        <th className={`${BAL_TH} text-right`}>Në pritje</th>
-                        <th className={`${BAL_TH} text-right`}>Mbetur</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {group.rows.map((b) => (
-                        <tr
-                          key={b.id}
-                          className="border-b border-fill transition-colors last:border-0 hover:bg-fill-faint"
-                        >
-                          <td className="px-4 py-2.5 font-medium text-ink-900">
-                            {LEAVE_TYPE_LABELS_SQ[b.leaveType]}
-                          </td>
-                          <td className={`${BAL_TD} text-right`}>{b.yearlyQuota}</td>
-                          <td className={`${BAL_TD} text-right`}>
-                            {b.leaveType === "PUSHIM_VJETOR" ? b.accruedDays : "—"}
-                          </td>
-                          <td className={`${BAL_TD} text-right`}>
-                            {b.leaveType === "PUSHIM_VJETOR" ? b.carryOverDays : "—"}
-                          </td>
-                          <td className={`${BAL_TD} text-right`}>{b.usedDays}</td>
-                          <td className={`${BAL_TD} text-right`}>
-                            {b.leaveType === "PUSHIM_VJETOR" ? b.pendingDays : "—"}
-                          </td>
-                          <td className={`${BAL_TD} text-right`}>
-                            {parseFloat(b.remainingDays) < 0 ? (
-                              <TonePill tone="destructive" size="sm">{b.remainingDays}</TonePill>
-                            ) : (
-                              b.remainingDays
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            ))
-          )}
-        </section>
+          <RailBlock title="Në vijim">
+            <LeaveMiniList
+              rows={props.upcoming}
+              currentId={row.id}
+              empty="Asnjë pushim tjetër në horizont."
+            />
+          </RailBlock>
 
-        <div className="grid gap-6 lg:grid-cols-2">
-          <section className={`p-5 ${LEAVE_CARD}`}>
-            <h2 className={CARD_TITLE}>Pushimet në vijim</h2>
-            <div className={HAIRLINE} />
-            {props.upcoming.length === 0 ? (
-              <p className="text-[13px] text-ink-500">Nuk ka pushime aktive në horizont.</p>
-            ) : (
-              <ul className="space-y-2">
-                {props.upcoming.map((u) => (
-                  <li key={u.id}>
-                    <Link
-                      href={`/pushimet/${u.id}`}
-                      className={`flex flex-col rounded-[10px] border px-3 py-2 transition-colors hover:bg-fill-faint ${
-                        u.id === row.id ? "border-brand-blue/50 bg-[#eff6ff]" : "border-line-soft"
-                      }`}
-                    >
-                      <span className="text-[13px] font-semibold text-ink-900">
-                        {LEAVE_TYPE_LABELS_SQ[u.type]} · {LEAVE_STATUS_LABELS_SQ[u.status]}
-                      </span>
-                      <span className="text-[11.5px] tabular-nums text-ink-500">
-                        {formatSqDate(u.startDateIso)} → {formatSqDate(u.endDateIso)}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className={`p-5 ${LEAVE_CARD}`}>
-            <h2 className={CARD_TITLE}>Historiku i shkurtër</h2>
-            <div className={HAIRLINE} />
-            {props.history.length === 0 ? (
-              <p className="text-[13px] text-ink-500">Nuk ka historik.</p>
-            ) : (
-              <ul className="space-y-2">
-                {props.history.map((h) => (
-                  <li key={h.id}>
-                    <Link
-                      href={`/pushimet/${h.id}`}
-                      className="block rounded-[10px] border border-line-soft px-3 py-2 transition-colors hover:bg-fill-faint"
-                    >
-                      <span className="text-[13px] font-semibold text-ink-900">
-                        {LEAVE_TYPE_LABELS_SQ[h.type]} · {LEAVE_STATUS_LABELS_SQ[h.status]}
-                      </span>
-                      <span className="block text-[11.5px] tabular-nums text-ink-500">
-                        {formatSqDate(h.startDateIso)} → {formatSqDate(h.endDateIso)}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
-
-        <section className={`p-5 ${LEAVE_CARD}`}>
-          <h2 className={CARD_TITLE}>Kronologjia & aktiviteti</h2>
-          <p className="mt-1 text-[12px] text-ink-500">
-            Ngjarjet e lidhura me këtë kërkesë (timeline HR + metadata për audit).
-          </p>
-          <div className={HAIRLINE} />
-          {props.timeline.length === 0 ? (
-            <p className="text-[13px] text-ink-500">Ende pa ngjarje të lidhura.</p>
-          ) : (
-            <ul className="space-y-4">
-              {props.timeline.map((ev) => (
-                <li key={ev.id} className="border-l-2 border-[#bfdbfe] pl-4">
-                  <p className="text-[11.5px] tabular-nums text-ink-400">
-                    {formatSqDate(ev.occurredAtIso)}
-                  </p>
-                  <p className="text-[13.5px] font-semibold text-ink-900">{ev.title}</p>
-                  <p className={MICRO_LABEL}>{leaveEventLabelSq(ev.eventType)}</p>
-                  {ev.actorLabel ? (
-                    <p className="text-[12px] text-ink-500">Aktori: {ev.actorLabel}</p>
-                  ) : null}
-                  {ev.body ? (
-                    <p className="mt-1 whitespace-pre-wrap text-[13px] text-ink-500">{ev.body}</p>
-                  ) : null}
-                  {/* The raw JSON is audit material, not reading material — it
-                      stays available but folded away instead of dumped inline. */}
-                  {ev.metadataJson ? (
-                    <details className="mt-2">
-                      <summary className="cursor-pointer text-[11.5px] font-semibold text-ink-500 hover:text-brand-blue">
-                        Të dhëna teknike
-                      </summary>
-                      <pre className="mt-1.5 max-h-40 overflow-auto rounded-[10px] border border-line-soft bg-fill-faint p-2 text-[11px] leading-snug text-ink-500">
-                        {ev.metadataJson}
-                      </pre>
-                    </details>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+          <RailBlock title="Historiku">
+            <LeaveMiniList
+              rows={props.history}
+              currentId={row.id}
+              empty="Nuk ka historik."
+            />
+          </RailBlock>
+        </aside>
       </div>
 
       <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
@@ -569,10 +624,14 @@ export function PushimetDetailClient(props: {
             value={rejectReason}
             onChange={(e) => setRejectReason(e.target.value)}
             rows={4}
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className={TEXTAREA}
           />
           <DialogFooter className="gap-2 sm:gap-0">
-            <Button type="button" variant="ghost" onClick={() => setRejectOpen(false)}>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setRejectOpen(false)}
+            >
               Mbyll
             </Button>
             <Button type="button" onClick={() => void rejectConfirm()}>
@@ -587,18 +646,23 @@ export function PushimetDetailClient(props: {
           <DialogHeader>
             <DialogTitle>Revoko pushimin e miratuar</DialogTitle>
           </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            Pushimi kalon në status të anuluar dhe ditët kthehen në balancë. E pamundur nëse
-            përputhet me një payroll të kyçur. Arsyeja (opsionale):
+          <p className="text-[13px] text-ink-500">
+            Pushimi kalon në status të anuluar dhe ditët kthehen në balancë. E
+            pamundur nëse përputhet me një payroll të kyçur. Arsyeja
+            (opsionale):
           </p>
           <textarea
             value={revokeReason}
             onChange={(e) => setRevokeReason(e.target.value)}
             rows={3}
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className={TEXTAREA}
           />
           <DialogFooter className="gap-2 sm:gap-0">
-            <Button type="button" variant="ghost" onClick={() => setRevokeOpen(false)}>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setRevokeOpen(false)}
+            >
               Mbyll
             </Button>
             <Button type="button" onClick={() => void revokeConfirm()}>
@@ -614,14 +678,15 @@ export function PushimetDetailClient(props: {
             <DialogTitle>Gjenero dokument</DialogTitle>
           </DialogHeader>
           {props.templates.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Nuk ka shabllone LEAVE aktive. Kaloni te moduli Dokumentet për të publikuar një version.
+            <p className="text-[13px] text-ink-500">
+              Nuk ka shabllone LEAVE aktive. Kaloni te moduli Dokumentet për të
+              publikuar një version.
             </p>
           ) : (
             <select
               value={genTemplateId}
               onChange={(e) => setGenTemplateId(e.target.value)}
-              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className={CONTROL}
             >
               {props.templates.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -631,10 +696,18 @@ export function PushimetDetailClient(props: {
             </select>
           )}
           <DialogFooter className="gap-2 sm:gap-0">
-            <Button type="button" variant="ghost" onClick={() => setGenOpen(false)}>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setGenOpen(false)}
+            >
               Anulo
             </Button>
-            <Button type="button" disabled={props.templates.length === 0} onClick={() => void generateConfirm()}>
+            <Button
+              type="button"
+              disabled={props.templates.length === 0}
+              onClick={() => void generateConfirm()}
+            >
               Gjenero
             </Button>
           </DialogFooter>
@@ -646,17 +719,22 @@ export function PushimetDetailClient(props: {
           <DialogHeader>
             <DialogTitle>Lidh ndërprerjen (Art 34.2)</DialogTitle>
           </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            Vendosni ID-në e pushimit mjekësor të miratuar që mbivendoset me këtë pushim vjetor.
+          <p className="text-[13px] text-ink-500">
+            Vendosni ID-në e pushimit mjekësor të miratuar që mbivendoset me
+            këtë pushim vjetor.
           </p>
           <input
             value={sickInterruptLeaveId}
             onChange={(e) => setSickInterruptLeaveId(e.target.value)}
             placeholder="ID kërkese"
-            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className={`${CONTROL} font-mono`}
           />
           <DialogFooter className="gap-2 sm:gap-0">
-            <Button type="button" variant="ghost" onClick={() => setLinkInterruptOpen(false)}>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setLinkInterruptOpen(false)}
+            >
               Anulo
             </Button>
             <Button type="button" onClick={() => void confirmLinkInterrupt()}>
@@ -666,5 +744,109 @@ export function PushimetDetailClient(props: {
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/* ------------------------------------------------------------------ pieces */
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="px-4 py-3.5 md:px-5">
+      <h2 className="m-0 mb-1 text-[13px] font-semibold text-ink-900">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function Field({
+  label,
+  value,
+  className,
+  wide = false,
+}: {
+  label: string;
+  value: ReactNode;
+  className?: string;
+  wide?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "grid grid-cols-[132px_minmax(0,1fr)] gap-3 border-b border-line-soft py-1.5 text-[13px]",
+        wide && "sm:col-span-2",
+      )}
+    >
+      <dt className="text-ink-500">{label}</dt>
+      <dd className={cn("m-0 min-w-0 break-words text-ink-900", className)}>
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+function RailBlock({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-label={title} className="px-4 py-3">
+      <h3 className="m-0 mb-1.5 text-[11.5px] font-semibold uppercase tracking-[0.05em] text-ink-400">
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+/** Other leave of the same person: one line each, the current one marked. */
+function LeaveMiniList({
+  rows,
+  currentId,
+  empty,
+}: {
+  rows: PushimetLeaveRowDto[];
+  currentId: string;
+  empty: string;
+}) {
+  if (rows.length === 0)
+    return <p className="m-0 text-[12.5px] text-ink-500">{empty}</p>;
+  return (
+    <ul className="m-0 list-none space-y-1 p-0">
+      {rows.map((r) => {
+        const current = r.id === currentId;
+        return (
+          <li key={r.id}>
+            <Link
+              href={`/pushimet/${r.id}`}
+              aria-current={current ? "page" : undefined}
+              className={cn(
+                "-mx-1.5 flex items-center gap-2 rounded-btn px-1.5 py-1 text-[12.5px] transition-colors hover:bg-fill-faint",
+                current && "bg-fill",
+              )}
+            >
+              <span
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${LEAVE_TYPE_TONES[r.type].dot}`}
+                aria-hidden
+              />
+              <span className="min-w-0 flex-1 truncate text-ink-900">
+                {LEAVE_TYPE_LABELS_SQ[r.type]}
+                <span className="text-ink-400">
+                  {" "}
+                  · {LEAVE_STATUS_LABELS_SQ[r.status]}
+                </span>
+              </span>
+              <span className="shrink-0 tabular-nums text-ink-500">
+                {formatLeaveRange(r.startDateIso, r.endDateIso)}
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

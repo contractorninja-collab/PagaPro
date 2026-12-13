@@ -4,13 +4,14 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import { useCan } from "@/components/layout/capability-provider";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { BTN_PRIMARY } from "@/modules/leaves/components/leave-ui";
+import { Button } from "@/components/ui/button";
 import { LeaveRequestForm } from "@/modules/leaves/components/leave-request-form";
 import type { PushimetEmployeeOptionDto } from "@/modules/leaves/types/pushimet";
 
 /**
- * The header's "Regjistro pushim". On the Kërkesat tab the same form also sits
- * beside the queue; this dialog is the way in from every other tab.
+ * The header's "Regjistro pushim" — the one way in to the register form, on
+ * every tab. (It used to sit inline beside the queue as well, a second copy of
+ * the same form taking a third of the page.)
  */
 export function NewLeaveRequestButton({ employees }: { employees: PushimetEmployeeOptionDto[] }) {
   const [open, setOpen] = useState(false);
@@ -22,10 +23,10 @@ export function NewLeaveRequestButton({ employees }: { employees: PushimetEmploy
 
   return (
     <>
-      <button type="button" className={BTN_PRIMARY} onClick={() => setOpen(true)}>
-        <Plus className="h-4 w-4" aria-hidden />
+      <Button type="button" onClick={() => setOpen(true)}>
+        <Plus aria-hidden />
         Regjistro pushim
-      </button>
+      </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
