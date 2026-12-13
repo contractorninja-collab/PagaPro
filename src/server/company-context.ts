@@ -2,10 +2,11 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { ADMIN_BASE_PATH } from "@/lib/admin-path";
 import { NextResponse } from "next/server";
-import type { CompanyMembershipRole } from "@prisma/client";
+import type { CompanyMembershipRole, SalaryAccess } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, type SessionUser } from "@/modules/auth/services/session";
 import { resolveActiveCompanyId } from "@/server/company-scope";
+import { can, capabilityDeniedMessage, type Capability } from "@/server/permissions";
 
 export type CompanyContextFailure =
   | "UNAUTHENTICATED"
@@ -18,6 +19,8 @@ export interface CompanyContext {
   companyId: string;
   /** Membership role in the active company; null for platform admins acting without a membership. */
   role: CompanyMembershipRole | null;
+  /** Salary visibility tier of the membership; FULL for membership-less platform admins. */
+  salaryAccess: SalaryAccess;
 }
 
 export type CompanyContextResult =
@@ -41,11 +44,19 @@ export const getCompanyContext = cache(async (): Promise<CompanyContextResult> =
 
   const membership = await prisma.userCompanyMembership.findUnique({
     where: { userId_companyId: { userId: user.id, companyId } },
-    select: { isActive: true, role: true, company: { select: { status: true } } },
+    select: {
+      isActive: true,
+      role: true,
+      salaryAccess: true,
+      company: { select: { status: true } },
+    },
   });
 
   if (membership?.isActive && membership.company.status === "ACTIVE") {
-    return { ok: true, context: { user, companyId, role: membership.role } };
+    return {
+      ok: true,
+      context: { user, companyId, role: membership.role, salaryAccess: membership.salaryAccess },
+    };
   }
 
   // Platform admins may enter any existing company (including suspended/archived
@@ -57,7 +68,15 @@ export const getCompanyContext = cache(async (): Promise<CompanyContextResult> =
       select: { id: true },
     });
     if (!company) return { ok: false, reason: "NO_ACTIVE_COMPANY" };
-    return { ok: true, context: { user, companyId, role: membership?.role ?? null } };
+    return {
+      ok: true,
+      context: {
+        user,
+        companyId,
+        role: membership?.role ?? null,
+        salaryAccess: membership?.salaryAccess ?? "FULL",
+      },
+    };
   }
 
   return { ok: false, reason: "FORBIDDEN" };
@@ -82,6 +101,71 @@ export function companyContextHttpError(reason: CompanyContextFailure): NextResp
     { error: status === 401 ? "Unauthorized" : "Forbidden" },
     { status },
   );
+}
+
+/**
+ * Context plus a capability check, for a mutating server action.
+ *
+ * Collapses the four lines every action would otherwise repeat, and — more to
+ * the point — makes the permission an argument the author has to supply, so a
+ * new action cannot quietly ship ungated. Returns the same
+ * `{ ok: false, error }` shape actions already return.
+ */
+export async function requireCapability(
+  capability: Capability,
+): Promise<
+  { ok: true; context: CompanyContext } | { ok: false; error: string }
+> {
+  const result = await getCompanyContext();
+  if (!result.ok) return { ok: false, error: companyContextErrorMessage(result.reason) };
+
+  if (!can(permissionSubjectOf(result.context), capability)) {
+    return { ok: false, error: capabilityDeniedMessage(capability) };
+  }
+  return { ok: true, context: result.context };
+}
+
+/** API-route variant: a 403 response instead of a result object. */
+export async function requireCapabilityHttp(
+  capability: Capability,
+): Promise<{ ok: true; context: CompanyContext } | { ok: false; response: NextResponse }> {
+  return requireCapabilitiesHttp(capability);
+}
+
+/**
+ * All-of variant for routes that sit behind more than one gate — e.g. the
+ * financial exports need both `payroll.prepare` (the role side) and
+ * `salaries.full` (the visibility tier). Denies with the FIRST missing
+ * capability's message, so the caller learns the most relevant reason.
+ */
+export async function requireCapabilitiesHttp(
+  ...capabilities: Capability[]
+): Promise<{ ok: true; context: CompanyContext } | { ok: false; response: NextResponse }> {
+  const result = await getCompanyContext();
+  if (!result.ok) return { ok: false, response: companyContextHttpError(result.reason) };
+
+  const subject = permissionSubjectOf(result.context);
+  for (const capability of capabilities) {
+    if (!can(subject, capability)) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: capabilityDeniedMessage(capability) },
+          { status: 403 },
+        ),
+      };
+    }
+  }
+  return { ok: true, context: result.context };
+}
+
+/** The one way a CompanyContext becomes a permission subject — never hand-build it. */
+export function permissionSubjectOf(context: CompanyContext) {
+  return {
+    role: context.role,
+    isPlatformAdmin: context.user.isPlatformAdmin,
+    salaryAccess: context.salaryAccess,
+  };
 }
 
 /**

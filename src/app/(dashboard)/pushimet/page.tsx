@@ -2,19 +2,22 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import type { LeaveRequestStatus, LeaveSubtype, LeaveType } from "@prisma/client";
 import { syncLeaveBalancesForCompanyYear } from "@/modules/leaves/services/leave-balance-service";
+import { resolveLeavePolicyParameterSet } from "@/modules/leaves/services/leave-policy-service";
 import {
   countPayrollSyncSkips,
   listPayrollSyncSkips,
+  leaveBalanceTotals,
   hasLeaveBalancesForYear,
   latestAccrualPeriod,
   leaveDashboardStats,
   listActiveEmployeesPicklist,
   listDepartmentsPicklist,
   listLeaveBalancesOverview,
-  listLeaveRequestsFiltered,
+  listLeaveRequestsForWallchart,
   listLeaveRequestsPage,
   listLeaveTemplatesPicklist,
   listOnLeaveToday,
+  listWallchartRoster,
 } from "@/modules/leaves/services/leave-query-service";
 import { getMergedHolidayIsoSetForUtcRange } from "@/modules/leaves/services/leave-working-time-service";
 import { buildLeaveQueueDecisions } from "@/modules/leaves/services/leave-queue-decision-service";
@@ -27,32 +30,17 @@ import type {
   PushimetCalendarChipDto,
   PushimetDepartmentOptionDto,
   PushimetEmployeeOptionDto,
+  PushimetWallchartEmployeeDto,
   PushimetLeaveRowDto,
   PushimetTemplateOptionDto,
 } from "@/modules/leaves/types/pushimet";
 import { eligibleLeaveYears } from "@/modules/leaves/helpers/eligible-leave-years";
+import { parseLeaveListParams } from "@/modules/leaves/helpers/leave-list-params";
 import { requireCompanyContextPage } from "@/server/company-context";
 
 export const metadata: Metadata = {
   title: "Pushimet",
 };
-
-function first(sp: Record<string, string | string[] | undefined>, key: string): string {
-  const v = sp[key];
-  if (Array.isArray(v)) return v[0] ?? "";
-  return v ?? "";
-}
-
-const LEAVE_TYPES = new Set<LeaveType>([
-  "PUSHIM_VJETOR",
-  "PUSHIM_MJEKESOR",
-  "PUSHIM_PERSONAL",
-  "PUSHIM_PA_PAGESE",
-  "PUSHIM_LEHONIE",
-  "TJETER",
-]);
-
-const STATUSES = new Set<LeaveRequestStatus>(["DRAFT", "PENDING", "APPROVED", "REJECTED", "CANCELLED"]);
 
 function serializeLeaveRow(
   lr: {
@@ -84,6 +72,8 @@ function serializeLeaveRow(
           user: { displayName: string | null; email: string | null };
         }
       | null;
+    /** Absent on the calendar/today queries, which skip the join by design. */
+    documents?: { generatedDocumentId: string }[];
   },
 ): PushimetLeaveRowDto {
   return {
@@ -111,6 +101,9 @@ function serializeLeaveRow(
       lr.decidedByMembership?.user.displayName?.trim() ||
       lr.decidedByMembership?.user.email?.trim() ||
       null,
+    documents: lr.documents
+      ? lr.documents.map((d) => ({ artifactId: d.generatedDocumentId }))
+      : null,
   };
 }
 
@@ -120,6 +113,7 @@ function readAnnualBreakdown(bd: unknown): {
   tenure: number;
   special: number;
   warnings: string[];
+  warningCodes: string[];
 } | null {
   if (!bd || typeof bd !== "object") return null;
   const ent = (bd as { entitlement?: unknown }).entitlement;
@@ -135,6 +129,14 @@ function readAnnualBreakdown(bd: unknown): {
    * them as a toast while submitting.
    */
   const rawWarnings = Array.isArray(e.warnings) ? e.warnings : [];
+  /**
+   * The stable code, kept beside the prose. The mapping below collapses to the
+   * message whenever there is one, which is always, so the code never survived
+   * — and the attention rules need something copy edits cannot move.
+   */
+  const warningCodes = rawWarnings
+    .map((w) => (w && typeof w === "object" ? (w as Record<string, unknown>).code : null))
+    .filter((c): c is string => typeof c === "string" && c.length > 0);
   const warnings = rawWarnings
     .map((w) => {
       if (typeof w === "string") return w;
@@ -153,6 +155,7 @@ function readAnnualBreakdown(bd: unknown): {
     tenure: num(e.experienceExtraDays) ?? 0,
     special: num(e.protectedCategoryExtraDays) ?? 0,
     warnings,
+    warningCodes,
   };
 }
 
@@ -167,25 +170,23 @@ function chipFromRow(row: PushimetLeaveRowDto): PushimetCalendarChipDto {
     endDateIso: row.endDateIso,
     status: row.status,
     type: row.type,
+    workingDays: row.workingDays,
   };
 }
 
 function DashboardFallback() {
+  // Mirrors the real client layout (3-up stat tiles, full-width bands) — a
+  // fallback drawing a different page makes hydration look like a bug.
   return (
-    <div className="animate-pulse space-y-6">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="h-[72px] rounded-xl border border-[#e2e8f0] bg-white" />
-        <div className="h-[72px] rounded-xl border border-[#e2e8f0] bg-white" />
-        <div className="h-[72px] rounded-xl border border-[#e2e8f0] bg-white" />
-        <div className="h-[72px] rounded-xl border border-[#e2e8f0] bg-white" />
+    <div className="animate-pulse space-y-6" aria-hidden>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="h-[72px] rounded-xl border border-line bg-white" />
+        <div className="h-[72px] rounded-xl border border-line bg-white" />
+        <div className="h-[72px] rounded-xl border border-line bg-white" />
       </div>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="space-y-6">
-          <div className="h-40 rounded-xl border border-[#e2e8f0] bg-white" />
-          <div className="h-64 rounded-xl border border-[#e2e8f0] bg-white" />
-        </div>
-        <div className="h-72 rounded-xl border border-[#e2e8f0] bg-white" />
-      </div>
+      <div className="h-40 rounded-xl border border-line bg-white" />
+      <div className="h-72 rounded-xl border border-line bg-white" />
+      <div className="h-64 rounded-xl border border-line bg-white" />
     </div>
   );
 }
@@ -200,52 +201,27 @@ export default async function PushimetPage({
   const sp = await searchParams;
   const now = new Date();
   const defaultYear = now.getUTCFullYear();
-  const defaultMonth = now.getUTCMonth() + 1;
 
-  const employeeId = first(sp, "employeeId");
-  const departmentId = first(sp, "departmentId");
-  const typeRaw = first(sp, "type");
-  const statusRaw = first(sp, "status");
-  const yearRaw = first(sp, "year");
-  const monthRaw = first(sp, "month");
-
-  const filterYear = Number(yearRaw);
-  const filterMonth = Number(monthRaw);
-  /**
-   * `Number("")` is 0 and 0 is finite, so an absent `year` used to resolve to
-   * year 0 — the bare `/pushimet` filtered to nothing and drew a 1900 calendar.
-   */
-  const year =
-    Number.isInteger(filterYear) && filterYear >= 1970 && filterYear <= 2100
-      ? filterYear
-      : defaultYear;
-  /**
-   * `month=0` means "the whole year" for the *list*. The calendar always draws
-   * one month, so it keeps its own value — otherwise a stat tile could only
-   * ever show the requests that happen to fall in the month on screen.
-   */
-  const allMonths = monthRaw === "0";
-  const month =
-    !allMonths && Number.isFinite(filterMonth) && filterMonth >= 1 && filterMonth <= 12
-      ? filterMonth
-      : defaultMonth;
-
-  const filters = {
-    employeeId: employeeId || undefined,
-    departmentId: departmentId || undefined,
-    type: LEAVE_TYPES.has(typeRaw as LeaveType) ? (typeRaw as LeaveType) : undefined,
-    status: STATUSES.has(statusRaw as LeaveRequestStatus) ? (statusRaw as LeaveRequestStatus) : undefined,
+  // Same reader the CSV route uses, so the export cannot describe a different
+  // list than the one on screen.
+  const {
+    filters,
+    employeeId,
+    departmentId,
+    type: typeRaw,
+    status: statusRaw,
     year,
-    month: allMonths ? undefined : month,
-  };
-
-  const pageNumber = Number(first(sp, "page")) || 1;
+    month,
+    allMonths,
+    page: pageNumber,
+  } = parseLeaveListParams(sp, now);
 
   let listPage;
   let calendarRaw;
   let onLeaveTodayRaw;
   let stats;
   let employeesRaw;
+  let rosterRaw;
   let departmentsRaw;
   let templatesRaw;
   let balancesRaw;
@@ -265,8 +241,17 @@ export default async function PushimetPage({
       await syncLeaveBalancesForCompanyYear(companyId, year);
     }
 
-    const monthStart = new Date(Date.UTC(year, month - 1, 1));
-    const monthEnd = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
+    /**
+     * The wallchart draws six full weeks behind the month — from the Monday on
+     * or before the 1st, 42 days. Chips and holidays are fetched for that whole
+     * window so the borrowed lead-in/lead-out days are never blank. This is the
+     * same window wallchart-layout.ts computes; the -/+42 arithmetic must agree.
+     */
+    const monthFirst = new Date(Date.UTC(year, month - 1, 1));
+    const gridStart = new Date(
+      monthFirst.getTime() - (((monthFirst.getUTCDay() + 6) % 7) * 24 * 60 * 60 * 1000),
+    );
+    const gridEnd = new Date(gridStart.getTime() + 42 * 24 * 60 * 60 * 1000 - 1);
 
     [
       listPage,
@@ -274,6 +259,7 @@ export default async function PushimetPage({
       onLeaveTodayRaw,
       stats,
       employeesRaw,
+      rosterRaw,
       departmentsRaw,
       templatesRaw,
       balancesRaw,
@@ -283,18 +269,19 @@ export default async function PushimetPage({
       lastAccrual,
     ] = await Promise.all([
       listLeaveRequestsPage(companyId, filters, pageNumber),
-      // The calendar spans the whole month regardless of the list's paging.
-      listLeaveRequestsFiltered(companyId, filters),
+      // The wallchart spans its six-week grid regardless of the list's paging.
+      listLeaveRequestsForWallchart(companyId, filters, gridStart, gridEnd),
       listOnLeaveToday(companyId),
       leaveDashboardStats(companyId),
       listActiveEmployeesPicklist(companyId),
+      listWallchartRoster(companyId),
       listDepartmentsPicklist(companyId),
       listLeaveTemplatesPicklist(companyId),
       // The employee filter narrows the balance panel too — picking someone and
       // pressing Filtro previously changed the request list but left the balance
       // sheet showing the whole company.
       listLeaveBalancesOverview(companyId, year, employeeId),
-      getMergedHolidayIsoSetForUtcRange(companyId, monthStart, monthEnd),
+      getMergedHolidayIsoSetForUtcRange(companyId, gridStart, gridEnd),
       countPayrollSyncSkips(companyId),
       listPayrollSyncSkips(companyId),
       latestAccrualPeriod(companyId),
@@ -325,6 +312,13 @@ export default async function PushimetPage({
   // Everything needed to decide the queue, in four set-based queries rather
   // than one validation round trip per row.
   const queueDecisions = await buildLeaveQueueDecisions(companyId, pendingRows);
+  // The footer of the ledger comes from the database, never from the capped page.
+  // The policy row rides along: a company that switched a warning off should not
+  // meet it again as an alert on the balance sheet.
+  const [balanceTotals, leavePolicyRow] = await Promise.all([
+    leaveBalanceTotals(companyId, year, "PUSHIM_VJETOR", employeeId),
+    resolveLeavePolicyParameterSet(companyId, new Date()),
+  ]);
   const chips = calendarRaw.map(serializeLeaveRow).map(chipFromRow);
   const onLeaveToday = onLeaveTodayRaw.map(serializeLeaveRow);
 
@@ -333,6 +327,21 @@ export default async function PushimetPage({
     label: `${e.firstName} ${e.lastName}`.trim(),
     eligibleYears: eligibleLeaveYears(e.hireDate, e.terminationDate, defaultYear),
   }));
+
+  /**
+   * Wallchart rows follow the page filters: narrowing to a department or a
+   * person must narrow the rows, not just strip their bars — a full roster
+   * with bars for one department would read as "nobody else is ever away".
+   */
+  const wallchartEmployees: PushimetWallchartEmployeeDto[] = rosterRaw
+    .filter((e) => !filters.departmentId || e.departmentId === filters.departmentId)
+    .filter((e) => !filters.employeeId || e.id === filters.employeeId)
+    .map((e) => ({
+      id: e.id,
+      name: `${e.firstName} ${e.lastName}`.trim(),
+      jobTitle: e.jobTitle,
+      departmentName: e.department?.name ?? null,
+    }));
 
   const departments: PushimetDepartmentOptionDto[] = departmentsRaw.map((d) => ({
     id: d.id,
@@ -364,6 +373,7 @@ export default async function PushimetPage({
       carryExpiresIso: b.carryExpiresAt ? b.carryExpiresAt.toISOString() : null,
       entitlementBreakdown: bd ? { base: bd.base, tenure: bd.tenure, special: bd.special } : null,
       warnings: bd?.warnings ?? [],
+      warningCodes: bd?.warningCodes ?? [],
     };
   });
 
@@ -383,8 +393,16 @@ export default async function PushimetPage({
           pendingRows={pendingRows}
           queueDecisions={queueDecisions}
           payrollSyncSkips={syncSkipRows}
+          balanceTotals={balanceTotals}
           onLeaveToday={onLeaveToday}
           chips={chips}
+          wallchartEmployees={wallchartEmployees}
+          todayIso={now.toISOString().slice(0, 10)}
+          leavePolicy={{
+            splitLeaveMinWorkingDays: leavePolicyRow.splitLeaveMinWorkingDays,
+            warnCarryOverExpiry: leavePolicyRow.warnCarryOverExpiry,
+            warnInsufficientBalance: leavePolicyRow.warnInsufficientBalance,
+          }}
           holidayIsoDates={[...holidaySet]}
           calendarYear={year}
           calendarMonth={month}
@@ -403,8 +421,9 @@ export default async function PushimetPage({
               defaults={{
                 employeeId,
                 departmentId,
-                type: LEAVE_TYPES.has(typeRaw as LeaveType) ? typeRaw : "",
-                status: STATUSES.has(statusRaw as LeaveRequestStatus) ? statusRaw : "",
+                // Already validated by the parser — an unknown value arrives as "".
+                type: typeRaw,
+                status: statusRaw,
                 year: String(year),
                 month: allMonths ? "0" : String(month),
               }}

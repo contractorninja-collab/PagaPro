@@ -17,7 +17,12 @@ export const employmentStatusFieldSchema = z.enum([
 ]);
 export const workArrangementFieldSchema = z.enum(["ON_SITE", "REMOTE", "HYBRID"]);
 export const employerPrimacyFieldSchema = z.enum(["PRIMARY", "SECONDARY"]);
-export const genderFieldSchema = z.enum(["MALE", "FEMALE", "OTHER", "UNSPECIFIED"]);
+/**
+ * Only the two the form offers. The column's enum still carries OTHER and
+ * UNSPECIFIED so records saved before this keep their value and still display,
+ * but nothing can write them again.
+ */
+export const genderFieldSchema = z.enum(["MALE", "FEMALE"]);
 
 function parseOptionalDate(v: unknown): Date | null | undefined {
   if (v === undefined) return undefined;
@@ -28,6 +33,49 @@ function parseOptionalDate(v: unknown): Date | null | undefined {
     return Number.isNaN(d.getTime()) ? null : d;
   }
   return null;
+}
+
+/**
+ * Kosovo bank account numbers are 16 digits. Exported so the form can say the
+ * same thing while the client types that the server says on submit — one rule,
+ * one message, no chance of the two drifting apart.
+ */
+export const BANK_ACCOUNT_NUMBER_PATTERN = /^\d{16}$/;
+export const BANK_ACCOUNT_NUMBER_MESSAGE = "Numri i llogarisë duhet të ketë 16 shifra.";
+
+/** True when a typed value is present and not yet 16 digits — for live feedback. */
+export function bankAccountNumberError(raw: string): string | null {
+  const compact = raw.replace(/\s+/g, "");
+  if (compact.length === 0) return null;
+  return BANK_ACCOUNT_NUMBER_PATTERN.test(compact) ? null : BANK_ACCOUNT_NUMBER_MESSAGE;
+}
+
+/**
+ * Brings a written account number to the sixteen digits the rule requires, or
+ * refuses it. For bulk paths (CSV import) where nobody is at the keyboard to be
+ * told what to retype.
+ *
+ * Two conversions are safe, because both change the presentation and not the
+ * number:
+ *
+ *   - separators come out — spreadsheets group digits with spaces, dots,
+ *     dashes and slashes;
+ *   - a Kosovo IBAN loses its XK and two check digits, because an XK IBAN IS
+ *     the account number with a country prefix. "XK05 1212 0123 4567 8906" and
+ *     "1212012345678906" are the same account, which is why the app used to
+ *     store either and why the register carried both forms until they were
+ *     reconciled.
+ *
+ * Everything else is refused. Padding a short number or truncating a long one
+ * would produce a well-formed account number belonging to somebody else, and a
+ * salary would follow it there.
+ */
+export function normalizeBankAccountNumber(raw: string): { value: string | null; error: string | null } {
+  const compact = raw.replace(/[\s.\-/]/g, "").toUpperCase();
+  if (compact === "") return { value: null, error: null };
+  if (BANK_ACCOUNT_NUMBER_PATTERN.test(compact)) return { value: compact, error: null };
+  if (/^XK\d{18}$/.test(compact)) return { value: compact.slice(4), error: null };
+  return { value: null, error: BANK_ACCOUNT_NUMBER_MESSAGE };
 }
 
 export const employeeUpsertSchema = z
@@ -89,7 +137,16 @@ export const employeeUpsertSchema = z
     weeklyHours: z.coerce.number({ message: "Orët javore duhet të jenë numër" }).min(0).max(168).default(40),
 
     bankName: z.preprocess(emptyToNull, z.string().max(120).nullable().optional()),
-    bankAccountIban: z.preprocess(emptyToNull, z.string().max(64).nullable().optional()),
+    bankAccountIban: z.preprocess(
+      // Spaces are how people read a 16-digit number out loud, so accept them
+      // and strip rather than rejecting "1234 5678 9012 3456".
+      (v) => (typeof v === "string" ? emptyToNull(v.replace(/\s+/g, "")) : emptyToNull(v)),
+      z
+        .string()
+        .regex(BANK_ACCOUNT_NUMBER_PATTERN, BANK_ACCOUNT_NUMBER_MESSAGE)
+        .nullable()
+        .optional(),
+    ),
     applyTrust: z.boolean(),
     applyTax: z.boolean(),
 
@@ -126,6 +183,8 @@ export const employeeUpsertSchema = z
     emergencyContactRelationship: z.preprocess(emptyToNull, z.string().trim().max(120).nullable().optional()),
 
     internalNotes: z.preprocess(emptyToNull, z.string().max(10000).nullable().optional()),
+    /** Settable only by FULL-tier viewers; the action drops it otherwise. */
+    salaryConfidential: z.boolean().optional(),
     documentsMissing: z.boolean(),
     terminationDate: z.preprocess(parseOptionalDate, z.date().nullable().optional()),
     terminationReason: z.preprocess(emptyToNull, z.string().max(5000).nullable().optional()),

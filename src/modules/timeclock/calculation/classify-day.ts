@@ -4,7 +4,8 @@ import type {
   ClassifierRules,
   WorkedInterval,
 } from "./types";
-import { isNightHour, isWeekend, zonedParts, zoneOffsetMinutes } from "./zoned-time";
+import { isNightHour, zonedParts, zoneOffsetMinutes } from "./zoned-time";
+import { applyBreakDeduction, roundIntervals } from "./interval-policies";
 
 const MINUTE_MS = 60_000;
 
@@ -55,7 +56,7 @@ function factsForMinute(instant: Date, rules: ClassifierRules): MinuteFacts {
   const parts = zonedParts(instant, rules.timeZone);
   return {
     isHoliday: rules.holidayIsoDates.has(parts.isoDate),
-    isWeekend: isWeekend(parts.weekday),
+    isWeekend: rules.restDayNumbers.has(parts.weekday),
     isNight: isNightHour(parts.hour, rules.nightStartHour, rules.nightEndHour),
   };
 }
@@ -79,7 +80,15 @@ export function classifyDay(
   punches: readonly ClassifierPunch[],
   rules: ClassifierRules,
 ): ClassifiedDay {
-  const { intervals, unpairedIn, strayOut } = pairPunches(punches);
+  const paired = pairPunches(punches);
+  const { unpairedIn, strayOut } = paired;
+  // Policy order matters: round first (the punches are the raw material),
+  // then judge the rounded day's length for the automatic break.
+  const intervals = applyBreakDeduction(
+    roundIntervals(paired.intervals, rules.punchRoundingMinutes),
+    rules.breakDeductMinutes,
+    rules.breakDeductAfterMinutes,
+  );
 
   const empty: ClassifiedDay = {
     workDateIso: punches.length > 0

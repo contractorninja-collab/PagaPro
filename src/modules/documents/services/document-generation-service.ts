@@ -272,7 +272,10 @@ export async function finalizeDocumentGeneration(
 
   if (mapping && params.artifactKind === "ARCHIVED_FINAL") {
 
-    const valErrors = validateResolvedValues(mapping, mergedContext);
+    const valErrors = validateResolvedValues(mapping, mergedContext, {
+      category,
+      terminationWorkflowKey: template.terminationWorkflowKey,
+    });
 
     if (valErrors.length > 0) {
 

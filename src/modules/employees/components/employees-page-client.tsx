@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { toast } from "sonner";
 import { AppSubBar } from "@/components/layout/app-sub-bar";
+import { useCan } from "@/components/layout/capability-provider";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -38,42 +39,45 @@ export interface EmployeeStatCard {
 }
 
 /**
- * A count and a filter in one control. The numbers are company-wide totals, not
- * a summary of whatever the current query returned — a strip that changed
- * meaning every time you filtered needed a disclaimer under it to be readable,
- * which is a sign the strip was wrong.
+ * The list's views, as tabs: a count and a filter in one control. The numbers
+ * are company-wide totals, not a summary of the current query, so they read the
+ * same whatever else is filtered. Clicking the active tab clears just that view.
  */
-function StatCard({ card }: { card: EmployeeStatCard }) {
-  const warning = card.tone === "warning";
+function ViewTabs({ cards }: { cards: EmployeeStatCard[] }) {
   return (
-    <Link
-      href={card.href}
-      aria-current={card.active ? "true" : undefined}
-      className={cn(
-        "rounded-xl border bg-white px-4 py-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.05)] transition-colors",
-        warning && "shadow-[inset_3px_0_0_#d97706,0_1px_3px_rgba(15,23,42,0.05)]",
-        card.active
-          ? warning
-            ? "border-[#fbbf24] bg-[#fffbeb]"
-            : "border-brand-blue bg-[#f5f8ff]"
-          : warning
-            ? "border-[#e2e8f0] hover:bg-[#fffbeb]"
-            : "border-[#e2e8f0] hover:bg-[#f8fafc]",
-      )}
-    >
-      <p
-        className={cn(
-          "text-[11px] font-bold uppercase tracking-[0.05em]",
-          warning ? "text-[#b45309]" : "text-[#94a3b8]",
-        )}
-      >
-        {card.label}
-      </p>
-      <p className="mt-1.5 text-[24px] font-extrabold leading-none tracking-[-0.02em] tabular-nums text-[#0f172a]">
-        {card.value}
-      </p>
-      <p className="mt-1.5 text-[11px] font-medium text-[#94a3b8]">{card.hint}</p>
-    </Link>
+    <nav aria-label="Pamjet e punonjësve" className="-mb-px flex gap-5 overflow-x-auto border-b border-line">
+      {cards.map((card) => {
+        const warning = card.tone === "warning" && card.value > 0;
+        return (
+          <Link
+            key={card.key}
+            href={card.href}
+            title={card.hint}
+            aria-current={card.active ? "page" : undefined}
+            className={cn(
+              "flex shrink-0 items-center gap-2 border-b-2 pb-2.5 pt-1 text-[13.5px] font-semibold transition-colors",
+              card.active
+                ? "border-brand-blue text-ink-900"
+                : "border-transparent text-ink-500 hover:border-line hover:text-ink-700",
+            )}
+          >
+            {card.label}
+            <span
+              className={cn(
+                "rounded-full px-1.5 py-px text-[11.5px] font-bold tabular-nums",
+                warning
+                  ? "bg-[#fef0c7] text-[#b54708]"
+                  : card.active
+                    ? "bg-[#dbe6fe] text-[#1d4ed8]"
+                    : "bg-fill text-ink-500",
+              )}
+            >
+              {card.value}
+            </span>
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -87,7 +91,7 @@ export function EmployeesPageClient(props: {
   /** Leavers kept out of the default view — stated, never silently dropped. */
   hiddenTerminated?: number;
   showAllHref?: string;
-  canImportEmployees?: boolean;
+
   timeClockEnabled?: boolean;
 }) {
   const {
@@ -98,7 +102,6 @@ export function EmployeesPageClient(props: {
     filters,
     hiddenTerminated = 0,
     showAllHref = "/punonjesit?status=ALL",
-    canImportEmployees = false,
   } = props;
   const router = useRouter();
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -107,6 +110,7 @@ export function EmployeesPageClient(props: {
   const [detail, setDetail] = useState<EmployeeDetailDto | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
   const editFetchGeneration = useRef(0);
 
   const openCreate = () => {
@@ -120,16 +124,31 @@ export function EmployeesPageClient(props: {
 
   // `?shto=1` opens the new-employee wizard on arrival — deep-linked from the
   // Konfigurimet onboarding dead-ends ("+ Shto Punonjës" under Përfaqësuesit).
+  /**
+   * One question, one answer. `canImportEmployees` was threaded from the page as
+   * a prop and was literally `can(subject, "employees.write")` — the same
+   * capability every other control on this screen needs. The three import API
+   * routes still call that predicate server-side; only the duplicate journey to
+   * the UI is gone.
+   */
+  const canWriteEmployees = useCan("employees.write");
+
   const searchParams = useSearchParams();
+  const filtered = ["q", "status", "employmentType", "departmentId", "documentsMissing"].some((k) =>
+    Boolean(searchParams.get(k)),
+  );
   const autoOpened = useRef(false);
   useEffect(() => {
     if (autoOpened.current) return;
+    // Gated as well as the button: `?shto=1` opens the sheet without a click, so
+    // a link would otherwise hand a read-only member a form they cannot save.
+    if (!canWriteEmployees) return;
     if (searchParams.get("shto") === "1") {
       autoOpened.current = true;
       openCreate();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
+  }, [searchParams, canWriteEmployees]);
 
   const openEdit = async (row: EmployeeListRowDto) => {
     if (row.status === "TERMINATED") {
@@ -173,49 +192,33 @@ export function EmployeesPageClient(props: {
   return (
     <SalaryVisibilityProvider>
       <AppSubBar
-        eyebrow="Menaxhimi i fuqisë punëtore"
         title="Punonjësit"
-        description={
-          departments.length === 0 ? (
-            <>
-              Regjistri i punonjësve dhe kontraktorëve — i izoluar për kompaninë aktive.{" "}
-              <Link href="/konfigurime?tab=departamentet" className="text-primary underline-offset-4 hover:underline">
-                Krijoni departamentet
-              </Link>{" "}
-              për t&apos;i caktuar punonjësve.
-            </>
-          ) : (
-            "Regjistri i punonjësve dhe kontraktorëve — i izoluar për kompaninë aktive."
-          )
-        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {loadingDetail ? <Skeleton className="h-9 w-36" /> : null}
             <SalaryVisibilityToggle />
-            {canImportEmployees ? (
-              <Button type="button" variant="outlinePrimary" onClick={() => setImportOpen(true)} disabled={loadingDetail}>
-                <Upload className="h-4 w-4" aria-hidden />
-                Importo CSV
-              </Button>
+            {canWriteEmployees ? (
+              <>
+                <Button type="button" variant="outlinePrimary" onClick={() => setImportOpen(true)} disabled={loadingDetail}>
+                  <Upload className="h-4 w-4" aria-hidden />
+                  Importo CSV
+                </Button>
+                <Button type="button" onClick={openCreate} disabled={loadingDetail}>
+                  Shto punonjës
+                </Button>
+              </>
             ) : null}
-            <Button type="button" onClick={openCreate} disabled={loadingDetail}>
-              Shto punonjës
-            </Button>
           </div>
         }
       />
 
       <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-          {cards.map((card) => (
-            <StatCard key={card.key} card={card} />
-          ))}
-        </div>
+        <ViewTabs cards={cards} />
 
         {filters}
 
         {hiddenTerminated > 0 ? (
-          <p className="text-[11.5px] text-[#94a3b8]">
+          <p className="text-[11.5px] text-ink-400">
             {hiddenTerminated === 1
               ? "1 punonjës i larguar nuk shfaqet në këtë listë."
               : `${hiddenTerminated} punonjës të larguar nuk shfaqen në këtë listë.`}{" "}
@@ -225,7 +228,13 @@ export function EmployeesPageClient(props: {
           </p>
         ) : null}
 
-        <EmployeesTable rows={employees} onEdit={(row) => void openEdit(row)} />
+        <EmployeesTable
+          rows={employees}
+          onEdit={(row) => void openEdit(row)}
+          highlightId={highlightId}
+          onAdd={canWriteEmployees ? openCreate : undefined}
+          filtered={filtered}
+        />
       </div>
 
       <EmployeeFormSheet
@@ -237,7 +246,11 @@ export function EmployeesPageClient(props: {
         departments={departments}
         jobTitles={jobTitles}
         timeClockEnabled={props.timeClockEnabled}
-        onSuccess={() => router.refresh()}
+        onSuccess={(id) => {
+          // The saved row stays marked where it landed.
+          setHighlightId(id ?? null);
+          router.refresh();
+        }}
       />
       <EmployeeImportDialog
         open={importOpen}

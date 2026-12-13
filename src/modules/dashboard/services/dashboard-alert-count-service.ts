@@ -42,16 +42,24 @@ export const countOperationalAlerts = cache(async (companyId: string): Promise<n
     documentsMissingSample,
     expiringResidencePermits,
     expiredResidencePermits,
+    expiringEmployeeDocuments,
+    expiredEmployeeDocuments,
   ] = await Promise.all([
     prisma.payroll.findUnique({
       where: { companyId_year_month: { companyId, year: filters.year, month: filters.month } },
       select: { id: true, status: true },
     }),
-    prisma.contract.count({
+    /**
+     * Contract expiry lives on the employee (`contractEndDate`), not in the
+     * `contracts` table this used to count — nothing in the app has ever
+     * written a row there, so this alert was permanently zero and a fixed-term
+     * contract could lapse with nothing on screen having said a word.
+     */
+    prisma.employee.count({
       where: {
         companyId,
-        status: "ACTIVE",
-        endDate: { not: null, gte: todayStart, lte: horizonEnd },
+        status: { not: "TERMINATED" },
+        contractEndDate: { not: null, gte: todayStart, lte: horizonEnd },
       },
     }),
     prisma.leaveRequest.count({ where: { companyId, status: "PENDING" } }),
@@ -85,6 +93,22 @@ export const countOperationalAlerts = cache(async (companyId: string): Promise<n
         residencePermitExpiryDate: { not: null, lt: today },
       },
     }),
+    prisma.employeeDocument.count({
+      where: {
+        companyId,
+        isArchived: false,
+        expiresAt: { not: null, lte: permitHorizon },
+        employee: { status: { not: "TERMINATED" } },
+      },
+    }),
+    prisma.employeeDocument.count({
+      where: {
+        companyId,
+        isArchived: false,
+        expiresAt: { not: null, lt: today },
+        employee: { status: { not: "TERMINATED" } },
+      },
+    }),
   ]);
 
   const [registerPdfCount, belowMinimumEmployees] = await Promise.all([
@@ -101,6 +125,9 @@ export const countOperationalAlerts = cache(async (companyId: string): Promise<n
             exemptFromMinimumSalary: false,
             status: { not: "TERMINATED" },
             baseSalaryMonthly: { lt: settingsRow.minimumSalaryMonthly },
+            // Pending profiles have no salary yet; flagging them as below-minimum
+            // would fire a permanent critical alert on every blind new hire.
+            salaryPending: false,
           },
         })
       : Promise.resolve(0),
@@ -146,6 +173,8 @@ export const countOperationalAlerts = cache(async (companyId: string): Promise<n
     expiringContractsTotal,
     expiringResidencePermits,
     expiredResidencePermits,
+    expiringEmployeeDocuments,
+    expiredEmployeeDocuments,
     payrollRowExists: payrollRow != null,
     registerPdfGenerated: registerPdfCount > 0,
   }).length;

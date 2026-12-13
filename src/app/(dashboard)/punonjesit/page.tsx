@@ -3,7 +3,6 @@ import { EmployeesFilters, type EmployeesFilterValues } from "@/modules/employee
 import { EmployeesPageClient } from "@/modules/employees/components/employees-page-client";
 import type { EmployeeFiltersDto } from "@/modules/employees/types";
 import { getEmployeesPageData } from "@/modules/employees/services/employee-service";
-import { canImportEmployees } from "@/modules/employees/services/employee-import-access";
 import { isTimeClockEnabled } from "@/modules/timeclock/services/timeclock-entitlement";
 import { requireCompanyContextPage } from "@/server/company-context";
 
@@ -25,7 +24,8 @@ export default async function PunonjesitPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { companyId, role, user } = await requireCompanyContextPage();
+  const context = await requireCompanyContextPage();
+  const { companyId } = context;
 
   const sp = await searchParams;
   const q = first(sp.q);
@@ -44,7 +44,7 @@ export default async function PunonjesitPage({
 
   let data;
   try {
-    data = await getEmployeesPageData(companyId, filters);
+    data = await getEmployeesPageData(companyId, filters, { salaryAccess: context.salaryAccess });
   } catch (err) {
     console.error("[pagapro] PunonjesitPage: getEmployeesPageData failed", err);
     return (
@@ -102,7 +102,7 @@ export default async function PunonjesitPage({
       cards={[
         {
           key: "total",
-          label: "Gjithsej",
+          label: "Të gjithë",
           value: data.counts.total,
           href: cardHref({ status: "", employmentType: "", documentsMissing: false }),
           active: unfiltered,
@@ -135,7 +135,7 @@ export default async function PunonjesitPage({
         },
         {
           key: "documentsMissing",
-          label: "Dok. mungojnë",
+          label: "Dokumente mungojnë",
           value: data.counts.documentsMissing,
           href: cardHref({ documentsMissing: !documentsMissing }),
           active: documentsMissing,
@@ -148,7 +148,6 @@ export default async function PunonjesitPage({
       }
       showAllHref={cardHref({ status: "ALL" })}
       filters={<EmployeesFilters departments={data.departments} defaults={defaults} />}
-      canImportEmployees={canImportEmployees({ role, isPlatformAdmin: user.isPlatformAdmin })}
       timeClockEnabled={await isTimeClockEnabled(companyId)}
     />
   );

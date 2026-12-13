@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { useCan } from "@/components/layout/capability-provider";
+import type { Capability } from "@/server/permissions";
 import type { PayrollPeriodStatus } from "@prisma/client";
 import { AppSubBar, SubBarStatus } from "@/components/layout/app-sub-bar";
 import { Button } from "@/components/ui/button";
@@ -31,10 +33,12 @@ import { canGenerateAtkExport } from "@/modules/payroll/atk/atk-export-eligibili
 import { cn } from "@/lib/utils";
 
 const SEG_TRIGGER =
-  "rounded-[7px] px-[15px] py-[7px] text-[13px] font-medium text-[#64748b] transition-colors hover:text-[#334155] data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-[#0f172a] data-[state=active]:shadow-[0_1px_2px_rgba(15,23,42,0.08)]";
+  "rounded-[7px] px-[15px] py-[7px] text-[13px] font-medium text-ink-500 transition-colors hover:text-ink-700 data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-ink-900 data-[state=active]:shadow-[0_1px_2px_rgba(15,23,42,0.08)]";
 
 /** Plain payroll decimal string → EUR display (e.g. €999,999.99) without clipping large amounts. */
-function formatPayrollEuro(amountStr: string): string {
+function formatPayrollEuro(amountStr: string | null): string {
+  // Redacted for this viewer — render an em dash, never "€null".
+  if (amountStr == null) return "—";
   const normalized = String(amountStr).trim().replace(",", ".");
   const n = Number(normalized);
   if (!Number.isFinite(n)) return `€${amountStr}`;
@@ -60,26 +64,29 @@ function formatHeadcount(raw: string): string {
  */
 function PayrollTotalsStrip({ data }: { data: PayrollDetailDto }) {
   const { totals } = data;
-  const cells: Array<{ label: string; display: string; accent?: boolean }> = [
+  // Server redaction nulls the money totals for viewers without aggregate
+  // rights; a strip of six em dashes is noise, so collapse to headcount only.
+  const moneyVisible = totals.gross != null;
+  const cells: Array<{ label: string; display: string; accent?: boolean }> = moneyVisible ? [
     { label: "Bruto", display: formatPayrollEuro(totals.gross) },
     { label: "Neto", display: formatPayrollEuro(totals.net), accent: true },
     { label: "Tatimi", display: formatPayrollEuro(totals.pitWithheld) },
     { label: "Trust 1", display: formatPayrollEuro(totals.pensionEmployee) },
     { label: "Trust 2", display: formatPayrollEuro(totals.pensionEmployer) },
     { label: "Punonjës", display: formatHeadcount(String(totals.headcount)) },
-  ];
+  ] : [{ label: "Punonjës", display: formatHeadcount(String(totals.headcount)) }];
 
   return (
     <div aria-label="Totalet" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
       {cells.map((cell) => (
         <div
           key={cell.label}
-          className="rounded-xl border border-[#e2e8f0] bg-white px-4 py-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.05)]"
+          className="rounded-xl border border-line bg-white px-4 py-3.5 shadow-card"
         >
-          <p className="text-[11px] font-bold uppercase tracking-[0.05em] text-[#94a3b8]">{cell.label}</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.04em] text-ink-400">{cell.label}</p>
           <p
             className={cn(
-              "mt-1.5 truncate text-[20px] font-extrabold leading-none tracking-[-0.02em] text-[#0f172a] [font-variant-numeric:tabular-nums]",
+              "mt-1.5 truncate text-[20px] font-extrabold leading-none tracking-[-0.02em] text-ink-900 [font-variant-numeric:tabular-nums]",
               cell.accent && "text-[#1d4ed8]",
             )}
             title={cell.display}
@@ -123,6 +130,15 @@ interface WorkflowAction {
   variant: "default" | "secondary" | "outlinePrimary";
   run: () => void;
   disabled?: boolean;
+  /**
+   * The capability the underlying server action requires. Declared per action
+   * because this one bar spans both halves of the payroll split: preparing is
+   * payroll.prepare, and the steps that freeze amounts — approve, lock, return,
+   * archive — are payroll.signoff. An HR_MANAGER holds the first and not the
+   * second, so gating the bar as a unit would be wrong for exactly the role it
+   * matters most for.
+   */
+  capability: Capability;
 }
 
 /** A workflow button carries its own explanation — nobody should have to guess. */
@@ -148,6 +164,15 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
   const draftEditable = payroll.status === "DRAFT";
   const [atkPending, startAtkTransition] = useTransition();
 
+  /**
+   * The payroll split, read once. Preparing a period and signing it off are
+   * different capabilities held by different roles, and this page mixes them —
+   * the workflow bar, the ATK tab and the corrections panel all consult one or
+   * the other.
+   */
+  const canPreparePayroll = useCan("payroll.prepare");
+  const canSignOffPayroll = useCan("payroll.signoff");
+
   const latestAtkExport = data.atkExports.find((x) => !x.isArchived);
   const canGenerateAtk = canGenerateAtkExport({
     status: payroll.status,
@@ -171,7 +196,8 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
   }
 
   const [pdfPending, setPdfPending] = useState(false);
-  const canGeneratePdfs = payroll.status === "APPROVED" || payroll.status === "LOCKED";
+  const canGeneratePdfs =
+    canPreparePayroll && (payroll.status === "APPROVED" || payroll.status === "LOCKED");
 
   async function generatePdfs() {
     setPdfPending(true);
@@ -202,6 +228,10 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
   const hasEntries = data.entries.length > 0;
   const validated = payroll.validatedAt != null;
   const workflowActions: WorkflowAction[] = [];
+  const heldCapabilities = {
+    "payroll.prepare": canPreparePayroll,
+    "payroll.signoff": canSignOffPayroll,
+  } as const;
 
   if (draftEditable) {
     workflowActions.push({
@@ -210,6 +240,7 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
       shortLabel: "Llogarit Pagat",
       hint: "Ndërton rreshtat nga punonjësit aktivë të muajit.",
       variant: hasEntries ? "secondary" : "default",
+      capability: "payroll.prepare",
       run: () => void exec("Pagat u llogaritën.", regeneratePayrollAction(payroll.id)),
     });
     if (hasEntries) {
@@ -219,6 +250,7 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
         shortLabel: "Valido",
         hint: "Kontrollon të dhënat dhe shfaq sinjalizimet përpara miratimit.",
         variant: validated ? "secondary" : "default",
+        capability: "payroll.prepare",
         run: () => void exec("Të dhënat u validuan.", validatePayrollAction(payroll.id)),
       });
     }
@@ -229,6 +261,7 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
         shortLabel: "Mirato",
         hint: "Kontrollet janë kryer — pagat janë gati për hapat e fundit.",
         variant: "default",
+        capability: "payroll.signoff",
         run: () => void exec("Pagat u miratuan.", approvePayrollAction(payroll.id)),
       });
     }
@@ -242,6 +275,7 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
       shortLabel: "Mirato",
       hint: "Kontrollet janë kryer — pagat janë gati për hapat e fundit.",
       variant: "default",
+      capability: "payroll.signoff",
       run: () => void exec("Pagat u miratuan.", approvePayrollAction(payroll.id)),
     });
   }
@@ -253,6 +287,7 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
       shortLabel: "Aprovo Pagat",
       hint: "Ngrin pagat. Pas këtij hapi nuk mund të ktheheni për t'i ndryshuar.",
       variant: "default",
+      capability: "payroll.signoff",
       run: () => void exec("Pagat u aprovuan dhe u ngrinë.", lockPayrollAction(payroll.id)),
     });
   }
@@ -264,6 +299,7 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
       shortLabel: "Kthehu",
       hint: "Kthehu një hap prapa për të ndryshuar pagat.",
       variant: "outlinePrimary",
+      capability: "payroll.signoff",
       run: () => void exec("U kthye për redaktim.", returnPayrollReviewToDraftAction(payroll.id)),
     });
   }
@@ -275,9 +311,19 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
       shortLabel: "Mbyll dhe Arkivo",
       hint: "Mbyll muajin dhe e kalon në arkiv.",
       variant: "secondary",
+      capability: "payroll.signoff",
       run: () => void exec("Muaji u mbyll dhe u arkivua.", archivePayrollAction(payroll.id)),
     });
   }
+
+  /**
+   * One filter for the whole bar. Buttons are removed rather than disabled: a
+   * payroll workflow reads as a sequence, and a greyed-out "Aprovo Pagat" would
+   * suggest the month is stuck rather than that somebody else signs it off.
+   */
+  const visibleWorkflowActions = workflowActions.filter(
+    (a) => heldCapabilities[a.capability as keyof typeof heldCapabilities] ?? false,
+  );
 
   const correctionEmployees = data.entries.map((e) => ({
     id: e.employeeId,
@@ -308,9 +354,9 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
         status={<PayrollSubBarStatus status={payroll.status} />}
         description={subBarDescription || undefined}
         actions={
-          workflowActions.length > 0 ? (
+          visibleWorkflowActions.length > 0 ? (
             <div className="hidden flex-wrap items-stretch gap-2 lg:flex">
-              {workflowActions.map((a) => (
+              {visibleWorkflowActions.map((a) => (
                 <WorkflowButton key={a.id} action={a} />
               ))}
             </div>
@@ -321,7 +367,7 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
         <PayrollTotalsStrip data={data} />
 
         {payroll.validationWarnings.length > 0 ? (
-          <section className="rounded-xl border border-[#fde68a] bg-[#fffbeb] px-5 py-4 shadow-[0_1px_3px_rgba(15,23,42,0.05)]">
+          <section className="rounded-xl border border-[#fde68a] bg-[#fffbeb] px-5 py-4 shadow-card">
             <h2 className="mb-2 text-[13px] font-bold text-[#b45309]">Sinjalizime validimi</h2>
             <ul className="list-disc space-y-1 pl-5 text-[13px] leading-relaxed text-[#92400e]">
               {payroll.validationWarnings.map((w, i) => (
@@ -332,7 +378,7 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
         ) : null}
 
         {data.restrictedToEmployeeCount > 0 ? (
-          <section className="rounded-xl border border-[#fde68a] bg-[#fffbeb] px-5 py-4 shadow-[0_1px_3px_rgba(15,23,42,0.05)]">
+          <section className="rounded-xl border border-[#fde68a] bg-[#fffbeb] px-5 py-4 shadow-card">
             <h2 className="mb-2 text-[13px] font-bold text-[#b45309]">
               Ky payroll është i kufizuar te {data.restrictedToEmployeeCount} punonjës
             </h2>
@@ -341,7 +387,7 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
                 Ripëllogaritja përfshin vetëm këta punonjës — punonjësit e tjerë të përshtatshëm nuk
                 shfaqen. Hiqni kufizimin që payroll-i të mbulojë të gjithë punonjësit e muajit.
               </p>
-              {draftEditable ? (
+              {draftEditable && canPreparePayroll ? (
                 <Button
                   type="button"
                   size="sm"
@@ -364,7 +410,7 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
             <summary className={cn(CARD_TITLE, "cursor-pointer select-none list-none")}>
               Parametrat e llogaritjes
             </summary>
-            <div className="grid gap-x-4 gap-y-2 px-5 py-4 text-xs leading-relaxed text-[#64748b] sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-x-4 gap-y-2 px-5 py-4 text-xs leading-relaxed text-ink-500 sm:grid-cols-2 lg:grid-cols-4">
               <p>Minimalja (bazë): €{data.operationalSettings.minimumSalaryMonthly}</p>
               <p>
                 Minimalja e planifikuar:{" "}
@@ -402,7 +448,7 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
         ) : null}
 
         <Tabs value={tab} onValueChange={setTab} className="w-full">
-          <TabsList className="h-auto w-fit max-w-full justify-start gap-[3px] rounded-[10px] border-0 bg-[#eef2f7] p-1 text-[#64748b]">
+          <TabsList className="h-auto w-fit max-w-full justify-start gap-[3px] rounded-[10px] border-0 bg-fill-hover p-1 text-ink-500">
             <TabsTrigger className={SEG_TRIGGER} value="spreadsheet">
               Spreadsheet
             </TabsTrigger>
@@ -446,7 +492,7 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
             <PayrollAtkTab
               status={payroll.status}
               exports={data.atkExports}
-              canGenerate={canGenerateAtk}
+              canGenerate={canPreparePayroll && canGenerateAtk}
               pending={atkPending}
               onGenerate={() =>
                 startAtkTransition(() => {
@@ -474,17 +520,22 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
             <PayrollCorrectionsPanel
               payrollId={payroll.id}
               status={payroll.status}
-              allowCreate={payroll.status === "LOCKED" || payroll.status === "ARCHIVED"}
+              allowCreate={
+                canPreparePayroll && (payroll.status === "LOCKED" || payroll.status === "ARCHIVED")
+              }
               corrections={data.corrections}
               employeeOptions={correctionEmployees}
             />
           </TabsContent>
         </Tabs>
 
-        {workflowActions.length > 0 ? (
-          <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#e2e8f0] bg-white/95 p-3 backdrop-blur lg:hidden">
+        {/* Same capability filter as the desktop bar — iterating the unfiltered
+            list gave an HR_MANAGER on a phone clickable Mirato/Kyç buttons that
+            only failed server-side. */}
+        {visibleWorkflowActions.length > 0 ? (
+          <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 p-3 backdrop-blur lg:hidden">
             <div className="mx-auto flex max-w-lg flex-wrap gap-2">
-              {workflowActions.map((a) => (
+              {visibleWorkflowActions.map((a) => (
                 <Button
                   key={a.id}
                   size="sm"

@@ -1,6 +1,14 @@
 import { DomainActivityVerb, EmployeeHistoryEventKind, Prisma } from "@prisma/client";
+import { syncContractorDraftEntriesForEmployee } from "@/modules/payroll/contractor/contractor-payroll-service";
 import type { EmploymentStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import {
+  redactEmployeeDetail,
+  redactEmployeeListRow,
+  redactSalaryBearingText,
+  type SalaryViewer,
+} from "@/server/salary-redaction";
+import { decryptField, encryptField } from "@/lib/field-crypto";
 import type {
   EmployeeCountsDto,
   EmployeeDetailDto,
@@ -44,6 +52,8 @@ function mapListRow(e: {
   status: EmploymentStatus;
   employmentType: import("@prisma/client").EmploymentType;
   baseSalaryMonthly: Prisma.Decimal;
+  salaryConfidential: boolean;
+  salaryPending: boolean;
   hireDate: Date;
   department: { name: string } | null;
   jobTitleProfile: { description: string; status: "ACTIVE" | "ARCHIVED" } | null;
@@ -61,7 +71,9 @@ function mapListRow(e: {
     departmentName: e.department?.name ?? null,
     status: e.status,
     employmentType: e.employmentType,
-    baseSalaryMonthly: moneyToString(e.baseSalaryMonthly),
+    baseSalaryMonthly: moneyToString(e.baseSalaryMonthly) as string | null,
+    salaryConfidential: e.salaryConfidential,
+    salaryPending: e.salaryPending,
     hireDate: toIso(e.hireDate),
   };
 }
@@ -71,6 +83,7 @@ export { listDepartmentsForCompany } from "@/modules/departments/services/depart
 export async function getEmployeesPageData(
   companyId: string,
   filters: EmployeeFiltersDto,
+  viewer: SalaryViewer,
 ): Promise<EmployeesPageDataDto> {
   const search = filters.search?.trim();
   const where: Prisma.EmployeeWhereInput = {
@@ -118,7 +131,7 @@ export async function getEmployeesPageData(
   ]);
 
   return {
-    employees: employees.map(mapListRow),
+    employees: employees.map((e) => redactEmployeeListRow(mapListRow(e), viewer)),
     departments,
     jobTitles,
     counts,
@@ -142,7 +155,11 @@ async function countEmployeesForCompany(
   return { total, active, onLeave, contractors, documentsMissing, terminated };
 }
 
-export async function getEmployeeById(companyId: string, id: string): Promise<EmployeeDetailDto | null> {
+export async function getEmployeeById(
+  companyId: string,
+  id: string,
+  viewer: SalaryViewer,
+): Promise<EmployeeDetailDto | null> {
   const e = await prisma.employee.findFirst({
     where: { id, companyId },
     include: {
@@ -174,10 +191,13 @@ export async function getEmployeeById(companyId: string, id: string): Promise<Em
 
   const ec = e.emergencyContacts[0];
   const bank = e.bankAccounts[0];
-  const iban = e.bankAccountIban ?? bank?.iban ?? null;
+  // Stored encrypted (enc1:…); the DTO carries plaintext for the people the
+  // tenant gate already authorised to see this employee.
+  const rawIban = e.bankAccountIban ?? bank?.iban ?? null;
+  const iban = rawIban ? decryptField(rawIban) : null;
   const bankName = e.bankName ?? bank?.bankName ?? null;
 
-  return {
+  const dto: EmployeeDetailDto = {
     id: e.id,
     firstName: e.firstName,
     lastName: e.lastName,
@@ -202,7 +222,9 @@ export async function getEmployeeById(companyId: string, id: string): Promise<Em
     status: e.status,
     employmentType: e.employmentType,
     workArrangement: e.workArrangement,
-    baseSalaryMonthly: moneyToString(e.baseSalaryMonthly),
+    baseSalaryMonthly: moneyToString(e.baseSalaryMonthly) as string | null,
+    salaryConfidential: e.salaryConfidential,
+    salaryPending: e.salaryPending,
     hourlyRate: e.hourlyRate ? moneyToString(e.hourlyRate) : null,
     compensationBasis: e.compensationBasis,
     weeklyHours: moneyToString(e.weeklyHours),
@@ -241,6 +263,7 @@ export async function getEmployeeById(companyId: string, id: string): Promise<Em
       createdAtIso: toIso(s.createdAt),
     })),
   };
+  return redactEmployeeDetail(dto, viewer);
 }
 
 async function syncEmergencyContact(
@@ -277,7 +300,7 @@ async function syncPrimaryBankAccount(
   await tx.employeeBankAccount.create({
     data: {
       employeeId,
-      iban: trimmed,
+      iban: encryptField(trimmed),
       bankName: bankName ?? undefined,
       isPrimary: true,
     },
@@ -374,6 +397,16 @@ export async function createEmployee(
   companyId: string,
   input: EmployeeUpsertInput,
   actorUserId: string | null,
+  opts?: {
+    /**
+     * Salary-blind creation: whatever the form sent, the profile is stored
+     * with salary 0, no hourly rate, salaryPending=true and NO initial
+     * salary-history row — Finance completes it. Pending profiles are
+     * excluded from payroll until then.
+     */
+    withoutCompensation?: boolean;
+    salaryConfidential?: boolean;
+  },
 ): Promise<
   | { ok: true; id: string }
   | { ok: false; code: "DUPLICATE_PERSONAL_ID" | "INVALID_DEPARTMENT" | "INVALID_JOB_TITLE" | "DB_ERROR"; message?: string }
@@ -384,6 +417,7 @@ export async function createEmployee(
       select: { id: true, title: true },
     });
     if (!selectedJobTitle) return { ok: false, code: "INVALID_JOB_TITLE" };
+    const withoutCompensation = opts?.withoutCompensation === true;
 
     if (input.departmentId) {
       const d = await prisma.department.findFirst({
@@ -413,9 +447,17 @@ export async function createEmployee(
           jobTitle: selectedJobTitle.title,
           probationMonths: input.probationMonths ?? undefined,
           weeklyHours: new Prisma.Decimal(String(input.weeklyHours)),
-          baseSalaryMonthly: new Prisma.Decimal(String(input.baseSalaryMonthly)),
-          hourlyRate: input.hourlyRate != null ? new Prisma.Decimal(String(input.hourlyRate)) : undefined,
-          compensationBasis: input.salaryBasis === "HOURLY" ? "HOURLY_GROSS" : "GROSS_MONTHLY",
+          baseSalaryMonthly: withoutCompensation
+            ? new Prisma.Decimal(0)
+            : new Prisma.Decimal(String(input.baseSalaryMonthly)),
+          hourlyRate:
+            !withoutCompensation && input.hourlyRate != null
+              ? new Prisma.Decimal(String(input.hourlyRate))
+              : undefined,
+          compensationBasis:
+            !withoutCompensation && input.salaryBasis === "HOURLY" ? "HOURLY_GROSS" : "GROSS_MONTHLY",
+          salaryPending: withoutCompensation,
+          salaryConfidential: opts?.salaryConfidential ?? false,
           exemptFromMinimumSalary: input.exemptFromMinimumSalary,
           applyTrust: input.applyTrust,
           applyTax: input.applyTax,
@@ -427,7 +469,10 @@ export async function createEmployee(
           priorWorkExperienceYears: input.priorWorkExperienceYears,
           badgeCode: input.badgeCode ?? undefined,
           bankName: input.bankName ?? undefined,
-          bankAccountIban: input.bankAccountIban?.replace(/\s+/g, "").trim() || undefined,
+          bankAccountIban: (() => {
+            const v = input.bankAccountIban?.replace(/\s+/g, "").trim();
+            return v ? encryptField(v) : undefined;
+          })(),
           addressLine: input.addressLine ?? undefined,
           addressCity: input.addressCity ?? undefined,
           addressCountry: input.addressCountry ?? undefined,
@@ -445,19 +490,23 @@ export async function createEmployee(
         },
       });
 
-      await tx.employeeSalaryChange.create({
-        data: {
-          companyId,
-          employeeId: row.id,
-          effectiveFrom: input.hireDate,
-          previousBaseSalary: null,
-          newBaseSalary: row.baseSalaryMonthly,
-          compensationBasis: row.compensationBasis,
-          targetNetMonthly: row.targetNetMonthly,
-          reason: "Rekord fillestar (punësim)",
-          changedById: actorUserId ?? undefined,
-        },
-      });
+      // A pending profile has no salary yet — a history row saying "0" would
+      // be a lie the raise timeline never recovers from.
+      if (!withoutCompensation) {
+        await tx.employeeSalaryChange.create({
+          data: {
+            companyId,
+            employeeId: row.id,
+            effectiveFrom: input.hireDate,
+            previousBaseSalary: null,
+            newBaseSalary: row.baseSalaryMonthly,
+            compensationBasis: row.compensationBasis,
+            targetNetMonthly: row.targetNetMonthly,
+            reason: "Rekord fillestar (punësim)",
+            changedById: actorUserId ?? undefined,
+          },
+        });
+      }
 
       await syncEmergencyContact(tx, row.id, input);
       await syncPrimaryBankAccount(tx, row.id, input.bankAccountIban, input.bankName);
@@ -488,11 +537,23 @@ export async function updateEmployee(
   employeeId: string,
   input: EmployeeUpsertInput,
   actorUserId: string | null,
+  opts?: {
+    /**
+     * The salary-blind merge. When true, every compensation field the form
+     * sent is DISCARDED and the stored values win: base salary, hourly rate,
+     * basis — and no EmployeeSalaryChange row is written. Without this, a
+     * blind HR fixing a phone number would zero the salary (the form submits
+     * 0 for an empty field) and pollute the raise history.
+     */
+    preserveCompensation?: boolean;
+    /** FULL viewers may set the confidential marker; others cannot touch it. */
+    salaryConfidential?: boolean;
+  },
 ): Promise<
   | { ok: true }
   | {
       ok: false;
-      code: "NOT_FOUND" | "DUPLICATE_PERSONAL_ID" | "INVALID_DEPARTMENT" | "INVALID_JOB_TITLE" | "TERMINATED_LOCKED" | "DB_ERROR";
+      code: "NOT_FOUND" | "DUPLICATE_PERSONAL_ID" | "INVALID_DEPARTMENT" | "INVALID_JOB_TITLE" | "DB_ERROR";
       message?: string;
     }
 > {
@@ -503,12 +564,22 @@ export async function updateEmployee(
       status: true,
       jobTitleId: true,
       baseSalaryMonthly: true,
+      hourlyRate: true,
       compensationBasis: true,
       targetNetMonthly: true,
+      salaryPending: true,
     },
   });
   if (!existing) return { ok: false, code: "NOT_FOUND" };
-  if (existing.status === "TERMINATED") return { ok: false, code: "TERMINATED_LOCKED" };
+  const preserveCompensation = opts?.preserveCompensation === true;
+  /**
+   * Terminated profiles stay editable — names, bank details and documents
+   * often need correcting after someone leaves (final payment, tax filings).
+   * What a plain edit must never do is resurrect them: the form has no
+   * TERMINATED option, so its status value would silently reactivate the
+   * person into payroll. The status is pinned; rehire is the only way back.
+   */
+  const statusForUpdate = existing.status === "TERMINATED" ? "TERMINATED" : input.status;
 
   if (input.departmentId) {
     const d = await prisma.department.findFirst({
@@ -537,7 +608,7 @@ export async function updateEmployee(
           departmentId: input.departmentId ?? null,
           jobTitleId: selectedJobTitle.id,
           employmentType: input.employmentType,
-          status: input.status,
+          status: statusForUpdate,
           workArrangement: input.workArrangement,
           firstName: input.firstName,
           lastName: input.lastName,
@@ -550,16 +621,29 @@ export async function updateEmployee(
           jobTitle: selectedJobTitle.title,
           probationMonths: input.probationMonths ?? null,
           weeklyHours: new Prisma.Decimal(String(input.weeklyHours)),
-          baseSalaryMonthly: new Prisma.Decimal(String(input.baseSalaryMonthly)),
-          hourlyRate: input.hourlyRate != null ? new Prisma.Decimal(String(input.hourlyRate)) : null,
+          baseSalaryMonthly: preserveCompensation
+            ? undefined
+            : new Prisma.Decimal(String(input.baseSalaryMonthly)),
+          hourlyRate: preserveCompensation
+            ? undefined
+            : input.hourlyRate != null
+              ? new Prisma.Decimal(String(input.hourlyRate))
+              : null,
           // HOURLY always wins; MONTHLY only reverts an hourly employee — a
           // TARGET_NET basis set by the salary tools is never clobbered here.
-          compensationBasis:
-            input.salaryBasis === "HOURLY"
+          compensationBasis: preserveCompensation
+            ? undefined
+            : input.salaryBasis === "HOURLY"
               ? "HOURLY_GROSS"
               : existing.compensationBasis === "HOURLY_GROSS"
                 ? "GROSS_MONTHLY"
                 : undefined,
+          // A FULL viewer saving a real salary completes a pending profile.
+          salaryPending:
+            !preserveCompensation && existing.salaryPending && Number(input.baseSalaryMonthly) > 0
+              ? false
+              : undefined,
+          salaryConfidential: opts?.salaryConfidential,
           exemptFromMinimumSalary: input.exemptFromMinimumSalary,
           applyTrust: input.applyTrust,
           applyTax: input.applyTax,
@@ -571,7 +655,10 @@ export async function updateEmployee(
           priorWorkExperienceYears: input.priorWorkExperienceYears,
           badgeCode: input.badgeCode ?? null,
           bankName: input.bankName ?? null,
-          bankAccountIban: input.bankAccountIban?.replace(/\s+/g, "").trim() || null,
+          bankAccountIban: (() => {
+            const v = input.bankAccountIban?.replace(/\s+/g, "").trim();
+            return v ? encryptField(v) : null;
+          })(),
           addressLine: input.addressLine ?? null,
           addressCity: input.addressCity ?? null,
           addressCountry: input.addressCountry ?? null,
@@ -581,7 +668,7 @@ export async function updateEmployee(
       });
 
       const newBase = new Prisma.Decimal(String(input.baseSalaryMonthly));
-      if (!existing.baseSalaryMonthly.equals(newBase)) {
+      if (!preserveCompensation && !existing.baseSalaryMonthly.equals(newBase)) {
         await tx.employeeSalaryChange.create({
           data: {
             companyId,
@@ -605,7 +692,9 @@ export async function updateEmployee(
       fields: Object.keys(input),
     });
 
-    if (existing.status !== input.status) {
+    // Pinned status on a terminated profile: no change happened, so no
+    // STATUS_CHANGED history may be written either.
+    if (existing.status !== statusForUpdate && existing.status !== "TERMINATED") {
       try {
         await appendEmployeeEmploymentHistory({
           companyId,
@@ -626,6 +715,17 @@ export async function updateEmployee(
         });
       } catch (err) {
         console.error("[employees] status-change audit failed:", err);
+      }
+    }
+
+    // A contractor's pay lives on the profile; open contractor periods must
+    // follow it without a manual refresh. Best-effort — a sync failure must
+    // not fail the profile save.
+    if (input.employmentType === "CONTRACTOR") {
+      try {
+        await syncContractorDraftEntriesForEmployee(companyId, employeeId);
+      } catch (err) {
+        console.error("[employees] contractor payroll sync failed:", err);
       }
     }
 
@@ -947,4 +1047,34 @@ export async function deleteEmployeeHard(
   }
 
   return { ok: true };
+}
+
+export async function listTimelineForEmployee(
+  companyId: string,
+  employeeId: string,
+  viewer: SalaryViewer,
+) {
+  const [rows, employee] = await Promise.all([
+    prisma.employeeTimelineEvent.findMany({
+      where: { companyId, employeeId },
+      orderBy: { occurredAt: "desc" },
+      take: 60,
+      include: {
+        actor: { select: { displayName: true, email: true } },
+        actorMembership: { select: { user: { select: { displayName: true, email: true } } } },
+      },
+    }),
+    prisma.employee.findFirst({
+      where: { id: employeeId, companyId },
+      select: { salaryConfidential: true },
+    }),
+  ]);
+  // Annex events embed the raise in free text ("Paga: 500 € → 700 €"), so
+  // bodies visibly carrying amounts are withheld from viewers without salary
+  // rights on this employee.
+  const subject = employee ?? { salaryConfidential: false };
+  return rows.map((r) => ({
+    ...r,
+    body: redactSalaryBearingText(r.body, viewer, subject),
+  }));
 }

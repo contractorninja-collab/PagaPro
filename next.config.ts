@@ -6,6 +6,15 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  /**
+   * Server actions reject bodies over 1MB by default — which silently killed
+   * every dossier upload bigger than that (the action promise rejects before
+   * our code runs). 12mb = the 10MB employee-document cap plus multipart
+   * overhead; the per-file cap itself is enforced in the upload service.
+   */
+  experimental: {
+    serverActions: { bodySizeLimit: "12mb" },
+  },
   /** Avoid picking parent-folder lockfile when multiple exist on the machine */
   outputFileTracingRoot: path.join(__dirname),
   /**
@@ -40,6 +49,27 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [{ source: "/konfigurimet", destination: "/konfigurime", permanent: true }];
+  },
+  /**
+   * Baseline security headers on every response. A payroll app has no business
+   * being framed, sniffed, or leaking referrers. No CSP yet — Next's inline
+   * runtime needs nonces and a broken CSP fails silently in the worst way;
+   * that lands as its own change with real testing.
+   */
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: [
+          // Two years, subdomains included — browsers refuse plain HTTP after the first visit.
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        ],
+      },
+    ];
   },
   /**
    * Dev-only: webpack’s persistent cache + interrupted builds often leaves stale chunk IDs

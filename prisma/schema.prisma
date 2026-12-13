@@ -34,6 +34,16 @@ enum UserStatus {
   DISABLED
 }
 
+/// How much salary information a membership may see.
+/// FULL — everything (default; matches pre-feature behavior for every tenant).
+/// STANDARD — sees regular staff amounts but not employees marked salaryConfidential.
+/// NONE — sees no amounts anywhere ("salary-blind HR": hours in, Llogarit, Valido).
+enum SalaryAccess {
+  FULL
+  STANDARD
+  NONE
+}
+
 enum CompanyMembershipRole {
   OWNER
   ADMIN
@@ -496,6 +506,7 @@ model Company {
   payrollCorrections      PayrollCorrection[]
   documentGenerationArtifacts DocumentGenerationArtifact[]
   documentTimelineEvents      DocumentTimelineEvent[]
+  employeeDocuments           EmployeeDocument[]
   leavePolicyParameterSets    LeavePolicyParameterSet[]
   leaveAccrualLedgerEntries   LeaveAccrualLedger[]
   payrollAtkExports           PayrollATKExport[]
@@ -709,6 +720,7 @@ model User {
   documentTemplateVersionsUploaded DocumentTemplateVersion[] @relation("DocumentTemplateVersionUploadedBy")
   documentArtifactsCreated DocumentGenerationArtifact[] @relation("DocumentArtifactCreatedBy")
   documentTimelineEventsCreated DocumentTimelineEvent[] @relation("DocumentTimelineCreatedBy")
+  employeeDocumentsUploaded EmployeeDocument[] @relation("EmployeeDocumentUploadedBy")
   timelineActorEvents     EmployeeTimelineEvent[]       @relation("TimelineActor")
   salaryChangesMade       EmployeeSalaryChange[]        @relation("SalaryChangeBy")
   contractAnnexesCreated  EmployeeContractAnnex[]       @relation("ContractAnnexBy")
@@ -741,6 +753,20 @@ model Session {
   @@map("sessions")
 }
 
+/// Login attempts, kept briefly to throttle credential stuffing. No relation to
+/// User on purpose — attempts against addresses that do not exist must be
+/// recorded and counted exactly like attempts against ones that do.
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  email     String   @db.VarChar(320)
+  ip        String?  @db.VarChar(64)
+  success   Boolean
+  createdAt DateTime @default(now())
+
+  @@index([email, createdAt])
+  @@map("login_attempts")
+}
+
 model UserCompanyMembership {
   id String @id @default(cuid())
 
@@ -751,6 +777,10 @@ model UserCompanyMembership {
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   role CompanyMembershipRole
+
+  /// Salary visibility tier — orthogonal to role. Every copy path that clones
+  /// memberships to sibling companies must carry this field explicitly.
+  salaryAccess SalaryAccess @default(FULL)
 
   isActive  Boolean   @default(true)
   invitedAt DateTime?
@@ -882,6 +912,15 @@ model Employee {
   /// Stored monthly gross for employees; for contractors, interpret as agreed monthly fee baseline (still validated unless exempt)
   baseSalaryMonthly Decimal @db.Decimal(14, 2)
 
+  /// "High-level personnel": STANDARD-tier viewers see everyone's amounts
+  /// except employees carrying this flag. Settable by FULL viewers only.
+  salaryConfidential Boolean @default(false)
+
+  /// Profile was created without compensation (by a salary-blind user or a
+  /// blind bulk import). Excluded from payroll eligibility until a FULL user
+  /// saves a salary, which clears the flag.
+  salaryPending Boolean @default(false)
+
   compensationBasis CompensationBasis @default(GROSS_MONTHLY)
 
   /// Target monthly net when compensationBasis = TARGET_NET_MONTHLY (engine solves gross / hourly basis from this).
@@ -955,6 +994,7 @@ model Employee {
   payrollCorrections   PayrollCorrection[]
   documentGenerationArtifacts DocumentGenerationArtifact[]
   documentTimelineEvents      DocumentTimelineEvent[]
+  employeeDocuments           EmployeeDocument[]
   leaveAccrualLedgerEntries   LeaveAccrualLedger[]
   authorizedRepresentatives   AuthorizedRepresentative[]
 
@@ -1340,6 +1380,12 @@ model ContractorPayrollEntry {
   /// a partial month (started late, left early) can be pro-rated by hand.
   monthlyFlatAmount Decimal @default(0) @db.Decimal(14, 2)
 
+  /// True once HR has edited the flat amount ON THIS PERIOD. Regeneration and
+  /// profile-salary sync overwrite the amount only while this is false — a
+  /// hand-entered pro-rata must survive a roster refresh, but a stale creation
+  /// snapshot must not block a salary change from the profile.
+  flatAmountManuallySet Boolean @default(false)
+
   regularHours  Decimal @default(0) @db.Decimal(10, 2)
   overtimeHours Decimal @default(0) @db.Decimal(10, 2)
   weekendHours  Decimal @default(0) @db.Decimal(10, 2)
@@ -1429,6 +1475,12 @@ model PayrollEntry {
   paidDays            Decimal @db.Decimal(6, 2)
 
   jobTitleSnapshot String?
+
+  /// Department at calculation time. Deriving department cost from the
+  /// employee's CURRENT department silently rewrites history on transfer —
+  /// any per-department payroll report must read these, not the live row.
+  departmentIdSnapshot   String?
+  departmentNameSnapshot String?
 
   compensationBasisSnapshot CompensationBasis?
 
@@ -1548,6 +1600,25 @@ model PayrollSettings {
   overtimeWeeklyCapHours Decimal @default(8) @db.Decimal(8, 2)
 
   standardWeeklyHours Decimal @db.Decimal(6, 2)
+
+  /// Ditët e pushimit javor (0 = e diel … 6 = e shtunë) — vetëm këto ditë paguhen
+  /// me shtesën e fundjavës në orën e punës. Default e shtunë + e diel.
+  restDays Int[] @default([0, 6])
+
+  /// Rrumbullakimi i skanimeve në minuta (0 = fikur; 5/10/15). SIMETRIK — më i
+  /// afërti — sepse një rregull që gjithmonë pret në dëm të punonjësit nuk i
+  /// mbijeton Nenit 55 (pagë për punën e kryer).
+  punchRoundingMinutes Int @default(0)
+
+  /// Zbritje automatike e pauzës së papaguar në minuta (0 = fikur). Zbatohet
+  /// VETËM në ditë me një interval të vetëm (kush skanon del/hyn për pauzë nuk
+  /// paguhet dyfish më pak) dhe vetëm kur dita kalon pragun më poshtë.
+  /// KUJDES ligjor: pauza 30-minutëshe e Nenit 64 është pjesë e orarit të PAGUAR —
+  /// kjo zbritje është për pauza shtesë të papaguara sipas politikës së kompanisë.
+  breakDeductMinutes Int @default(0)
+
+  /// Pragu në minuta të punuara mbi të cilin zbatohet zbritja e pauzës.
+  breakDeductAfterMinutes Int @default(360)
 
   /// Lista opsionale ISO `YYYY-MM-DD` për festa shtesë (per kompani / përditësime ligjore)
   payrollExtraHolidayDates Json?
@@ -2665,4 +2736,68 @@ model AuditLog {
   @@index([companyId, createdAt])
   @@index([entityType, entityId])
   @@map("audit_logs")
+}
+
+// -----------------------------------------------------------------------------
+// Employee documents — the uploaded half of the personnel file ("dosja")
+// -----------------------------------------------------------------------------
+
+/// HR folder taxonomy for uploaded employee files. Generated documents keep
+/// their own DocumentCategory; these are the papers a company COLLECTS.
+enum EmployeeDocumentCategory {
+  IDENTIFIKIM // letërnjoftim, pasaportë, leje qëndrimi, leje pune
+  KONTRATA_TE_NENSHKRUARA // scans of signed contracts and annexes
+  KUALIFIKIME // diploma, certifikata, licenca
+  MJEKESORE // sensitive — gated by documents.sensitive
+  DISIPLINORE // sensitive — gated by documents.sensitive
+  DEKLARATA_PELQIME // GDPR/LMDhP pëlqime, deklarata të brendshme
+  TJERA
+}
+
+model EmployeeDocument {
+  id String @id @default(cuid())
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  category EmployeeDocumentCategory
+  title    String
+  note     String? @db.Text
+
+  /// Sanitized original filename, for display and Content-Disposition only.
+  /// The storage key never contains user input.
+  displayFilename String
+
+  /// companies/{companyId}/employees/{employeeId}/documents/{uuid}.{ext} —
+  /// the prefix assertCompanyScopedStorageKey() guards.
+  storageKey  String @unique
+  contentType String
+  sizeBytes   Int
+  sha256      String
+
+  issuedAt  DateTime?
+  /// Non-null makes the document part of the 60-day expiry alert sweep.
+  expiresAt DateTime?
+
+  isArchived Boolean   @default(false)
+  archivedAt DateTime?
+
+  supersedesId String?
+  supersedes   EmployeeDocument?  @relation("EmployeeDocumentSupersedesChain", fields: [supersedesId], references: [id], onDelete: SetNull)
+  supersededBy EmployeeDocument[] @relation("EmployeeDocumentSupersedesChain")
+
+  uploadedByUserId String?
+  uploadedBy       User?   @relation("EmployeeDocumentUploadedBy", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId, employeeId, isArchived, category])
+  @@index([companyId, expiresAt])
+  @@index([companyId, createdAt])
+  @@index([supersedesId])
+  @@map("employee_documents")
 }

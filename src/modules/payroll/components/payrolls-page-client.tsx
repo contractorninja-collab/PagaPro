@@ -7,6 +7,7 @@ import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { AppSubBar } from "@/components/layout/app-sub-bar";
 import { Button } from "@/components/ui/button";
+import { useCan } from "@/components/layout/capability-provider";
 import {
   Dialog,
   DialogContent,
@@ -51,6 +52,7 @@ export function PayrollsPageClient(props: {
 }) {
   const router = useRouter();
   const [yearFilter, setYearFilter] = useState(props.initialYear);
+  const canPreparePayroll = useCan("payroll.prepare");
   const [createOpen, setCreateOpen] = useState(false);
   const [createMonth, setCreateMonth] = useState(String(new Date().getMonth() + 1));
   const [createYear, setCreateYear] = useState(String(props.initialYear));
@@ -160,7 +162,7 @@ export function PayrollsPageClient(props: {
               </Label>
               <select
                 id="payroll-year"
-                className="flex h-10 w-[110px] cursor-pointer rounded-[10px] border border-[#e2e8f0] bg-white px-3.5 text-[13.5px] font-semibold text-[#334155] outline-none transition-colors hover:bg-[#f8fafc] focus-visible:border-brand-blue"
+                className="flex h-10 w-[110px] cursor-pointer rounded-[10px] border border-line bg-white px-3.5 text-[13.5px] font-semibold text-ink-700 outline-none transition-colors hover:bg-fill-faint focus-visible:border-brand-blue"
                 value={String(yearFilter)}
                 onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setYearFilter(Number(e.target.value))}
               >
@@ -171,14 +173,16 @@ export function PayrollsPageClient(props: {
                 ))}
               </select>
             </div>
-            <Button
-              type="button"
-              className="h-10 gap-[7px] rounded-[10px] bg-brand-blue px-[18px] text-[13.5px] font-semibold text-white hover:bg-[#1d4ed8]"
-              onClick={() => setCreateOpen(true)}
-            >
-              <Plus className="h-4 w-4" strokeWidth={2.2} aria-hidden />
-              Krijo payroll
-            </Button>
+            {canPreparePayroll ? (
+              <Button
+                type="button"
+                className="h-10 gap-[7px] rounded-[10px] bg-brand-blue px-[18px] text-[13.5px] font-semibold text-white hover:bg-brand-blue-strong"
+                onClick={() => setCreateOpen(true)}
+              >
+                <Plus className="h-4 w-4" strokeWidth={2.2} aria-hidden />
+                Krijo payroll
+              </Button>
+            ) : null}
           </div>
         }
       />
@@ -280,7 +284,7 @@ export function PayrollsPageClient(props: {
                     <li className="text-sm text-muted-foreground">Nuk ka punonjës të përshtatshëm për këtë muaj.</li>
                   ) : (
                     previewEmployees.map((e) => (
-                      <li key={e.id} className="flex flex-wrap items-center gap-2 rounded-sm px-1 py-0.5 text-sm hover:bg-muted/60">
+                      <li key={e.id} className="flex flex-wrap items-center gap-2 rounded-md px-1.5 py-0.5 text-[13px] transition-colors hover:bg-fill-hover">
                         <label className="flex cursor-pointer items-center gap-2">
                           <input type="checkbox" checked={selectedIds.has(e.id)} onChange={() => toggleId(e.id)} />
                           <span className="font-medium">

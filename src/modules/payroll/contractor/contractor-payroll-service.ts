@@ -20,6 +20,26 @@ import { recomputeTimeClockDaysForRange } from "@/modules/timeclock/services/tim
  * punch classification) is reused, not copied.
  */
 
+/**
+ * Contractor payroll is available when the admin flag says so OR the company
+ * actually has contractors. Gating the only path that can pay a contractor
+ * behind a manual console flag stranded companies that imported contractors
+ * before anyone flipped it.
+ */
+export async function isContractorPayrollAvailable(companyId: string): Promise<boolean> {
+  const [company, contractorCount] = await Promise.all([
+    prisma.company.findUnique({
+      where: { id: companyId },
+      select: { contractorPayrollEnabled: true },
+    }),
+    prisma.employee.count({
+      where: { companyId, employmentType: "CONTRACTOR", status: { not: "TERMINATED" } },
+    }),
+  ]);
+  if (!company) return false;
+  return company.contractorPayrollEnabled || contractorCount > 0;
+}
+
 export interface ContractorHoursInput {
   regularHours: string;
   overtimeHours: string;
@@ -88,7 +108,9 @@ export type ContractorServiceResult<T> =
 
 const CONTRACTOR_ELIGIBLE_STATUSES = ["ACTIVE", "ON_LEAVE"] as const;
 
-async function loadPremiumRules(companyId: string): Promise<PremiumRules> {
+async function loadPayRules(
+  companyId: string,
+): Promise<{ rules: PremiumRules; standardMonthlyHours: string }> {
   const settings = await prisma.payrollSettings.findUnique({
     where: { companyId },
     select: {
@@ -96,14 +118,20 @@ async function loadPremiumRules(companyId: string): Promise<PremiumRules> {
       weekendMultiplier: true,
       holidayMultiplier: true,
       nightWorkMultiplier: true,
+      standardWeeklyHours: true,
     },
   });
+  const weekly = Number(settings?.standardWeeklyHours ?? 40);
+  const monthly = Number.isFinite(weekly) && weekly > 0 ? (weekly * 52) / 12 : 174;
   return {
-    overtimeHourMultiplier: settings?.overtimeMultiplier.toString() ?? "1.3",
-    weekendHourMultiplier: settings?.weekendMultiplier.toString() ?? "1.5",
-    holidayHourMultiplier: settings?.holidayMultiplier.toString() ?? "1.5",
-    nightHourMultiplier: settings?.nightWorkMultiplier.toString() ?? "1.3",
-    stackPolicy: "additive",
+    rules: {
+      overtimeHourMultiplier: settings?.overtimeMultiplier.toString() ?? "1.3",
+      weekendHourMultiplier: settings?.weekendMultiplier.toString() ?? "1.5",
+      holidayHourMultiplier: settings?.holidayMultiplier.toString() ?? "1.5",
+      nightHourMultiplier: settings?.nightWorkMultiplier.toString() ?? "1.3",
+      stackPolicy: "additive",
+    },
+    standardMonthlyHours: monthly.toFixed(2),
   };
 }
 
@@ -116,12 +144,13 @@ function payForEntry(
   hourlyRate: string,
   monthlyFlatAmount: string,
   hours: ContractorHoursInput,
-  rules: PremiumRules,
+  pay: { rules: PremiumRules; standardMonthlyHours: string },
 ): { grossPay: string; breakdown: object } {
   const result = computeContractorPay({
     basis,
     hourlyRate,
     monthlyFlatAmount,
+    standardMonthlyHours: pay.standardMonthlyHours,
     hours: {
       regularHours: hours.regularHours,
       overtimeHours: hours.overtimeHours,
@@ -129,7 +158,7 @@ function payForEntry(
       holidayHours: hours.holidayHours,
       nightHours: hours.nightHours,
     },
-    premiumRules: rules,
+    premiumRules: pay.rules,
   });
   return { grossPay: result.pay, breakdown: result.breakdown };
 }
@@ -247,12 +276,9 @@ export async function createContractorPayrollPeriod(params: {
 }): Promise<ContractorServiceResult<{ id: string }>> {
   const { companyId, year, month, actorUserId } = params;
   try {
-    const company = await prisma.company.findUnique({
-      where: { id: companyId },
-      select: { contractorPayrollEnabled: true },
-    });
-    if (!company) return { ok: false, code: "NOT_FOUND" };
-    if (!company.contractorPayrollEnabled) return { ok: false, code: "NOT_ENABLED" };
+    if (!(await isContractorPayrollAvailable(companyId))) {
+      return { ok: false, code: "NOT_ENABLED" };
+    }
 
     const existing = await prisma.contractorPayrollPeriod.findUnique({
       where: { companyId_year_month: { companyId, year, month } },
@@ -263,7 +289,7 @@ export async function createContractorPayrollPeriod(params: {
     const contractors = await findEligibleContractors(companyId, year, month);
     if (contractors.length === 0) return { ok: false, code: "NO_CONTRACTORS" };
 
-    const rules = await loadPremiumRules(companyId);
+    const payRules = await loadPayRules(companyId);
     const noHours: ContractorHoursInput = {
       regularHours: "0",
       overtimeHours: "0",
@@ -289,7 +315,7 @@ export async function createContractorPayrollPeriod(params: {
               snapshot.hourlyRateSnapshot.toString(),
               snapshot.monthlyFlatAmount.toString(),
               noHours,
-              rules,
+              payRules,
             );
             return {
               employeeId: c.id,
@@ -402,6 +428,75 @@ async function loadEditablePeriod(companyId: string, periodId: string) {
  * contractors, refreshes each snapshot rate to the current wage, recomputes
  * gross from whatever hours are already entered. DRAFT only.
  */
+/**
+ * A salary change on a contractor's PROFILE reaches every open (unlocked)
+ * period automatically — the "live update" a client expects. Hand-edited
+ * pro-ratas (flatAmountManuallySet) are left alone; hours already entered are
+ * kept and the gross recomputes from them at the new rate.
+ */
+export async function syncContractorDraftEntriesForEmployee(
+  companyId: string,
+  employeeId: string,
+): Promise<{ updated: number }> {
+  const employee = await prisma.employee.findFirst({
+    where: { id: employeeId, companyId, employmentType: "CONTRACTOR" },
+  });
+  if (!employee) return { updated: 0 };
+
+  const entries = await prisma.contractorPayrollEntry.findMany({
+    where: {
+      employeeId,
+      period: { companyId, lockedAt: null },
+    },
+    select: {
+      id: true,
+      flatAmountManuallySet: true,
+      monthlyFlatAmount: true,
+      regularHours: true,
+      overtimeHours: true,
+      weekendHours: true,
+      holidayHours: true,
+      nightHours: true,
+    },
+  });
+  if (entries.length === 0) return { updated: 0 };
+
+  const payRules = await loadPayRules(companyId);
+  const snapshot = snapshotFor(employee);
+  let updated = 0;
+  for (const entry of entries) {
+    const flatAmount =
+      snapshot.payBasis === "MONTHLY_FLAT" && entry.flatAmountManuallySet
+        ? entry.monthlyFlatAmount
+        : snapshot.monthlyFlatAmount;
+    const { grossPay, breakdown } = payForEntry(
+      snapshot.payBasis,
+      snapshot.hourlyRateSnapshot.toString(),
+      flatAmount.toString(),
+      {
+        regularHours: entry.regularHours.toString(),
+        overtimeHours: entry.overtimeHours.toString(),
+        weekendHours: entry.weekendHours.toString(),
+        holidayHours: entry.holidayHours.toString(),
+        nightHours: entry.nightHours.toString(),
+      },
+      payRules,
+    );
+    await prisma.contractorPayrollEntry.update({
+      where: { id: entry.id },
+      data: {
+        payBasis: snapshot.payBasis,
+        hourlyRateSnapshot: snapshot.hourlyRateSnapshot,
+        monthlyFlatAmount: flatAmount,
+        grossPay: new PrismaNs.Decimal(grossPay),
+        calculationBreakdown: JSON.parse(JSON.stringify(breakdown)),
+      },
+    });
+    updated += 1;
+  }
+  return { updated };
+}
+
 export async function regenerateContractorPayrollEntries(
   companyId: string,
   periodId: string,
@@ -411,15 +506,16 @@ export async function regenerateContractorPayrollEntries(
     if (!period) return { ok: false, code: "NOT_FOUND" };
     if (!editable) return { ok: false, code: "NOT_EDITABLE" };
 
-    const [contractors, rules, existingEntries] = await Promise.all([
+    const [contractors, payRules, existingEntries] = await Promise.all([
       findEligibleContractors(companyId, period.year, period.month),
-      loadPremiumRules(companyId),
+      loadPayRules(companyId),
       prisma.contractorPayrollEntry.findMany({
         where: { periodId },
         select: {
           id: true,
           employeeId: true,
           monthlyFlatAmount: true,
+          flatAmountManuallySet: true,
           regularHours: true,
           overtimeHours: true,
           weekendHours: true,
@@ -449,10 +545,11 @@ export async function regenerateContractorPayrollEntries(
         holidayHours: existing.holidayHours.toString(),
         nightHours: existing.nightHours.toString(),
       };
-      // A flat fee already edited on this period (a pro-rated partial month) is
-      // kept; refreshing the roster must not quietly undo that decision.
+      // A flat fee HAND-EDITED on this period (a pro-rated partial month) is
+      // kept; a stale creation snapshot is not — otherwise a salary change on
+      // the profile could never reach an existing draft period.
       const flatAmount =
-        snapshot.payBasis === "MONTHLY_FLAT" && existing.monthlyFlatAmount.gt(0)
+        snapshot.payBasis === "MONTHLY_FLAT" && existing.flatAmountManuallySet
           ? existing.monthlyFlatAmount
           : snapshot.monthlyFlatAmount;
       const { grossPay, breakdown } = payForEntry(
@@ -460,7 +557,7 @@ export async function regenerateContractorPayrollEntries(
         snapshot.hourlyRateSnapshot.toString(),
         flatAmount.toString(),
         hours,
-        rules,
+        payRules,
       );
       await prisma.contractorPayrollEntry.update({
         where: { id: existing.id },
@@ -508,7 +605,7 @@ export async function updateContractorEntryHours(params: {
     });
     if (!entry) return { ok: false, code: "NOT_FOUND" };
 
-    const rules = await loadPremiumRules(companyId);
+    const payRules = await loadPayRules(companyId);
     // The basis lives on the entry, never on the request: a client cannot talk an
     // hourly contractor into being paid a flat fee by posting one.
     const flatAmount =
@@ -520,7 +617,7 @@ export async function updateContractorEntryHours(params: {
       entry.hourlyRateSnapshot.toString(),
       flatAmount,
       hours,
-      rules,
+      payRules,
     );
 
     await prisma.contractorPayrollEntry.update({
@@ -532,6 +629,9 @@ export async function updateContractorEntryHours(params: {
         holidayHours: new PrismaNs.Decimal(hours.holidayHours),
         nightHours: new PrismaNs.Decimal(hours.nightHours),
         monthlyFlatAmount: new PrismaNs.Decimal(flatAmount),
+        ...(entry.payBasis === "MONTHLY_FLAT" && monthlyFlatAmount !== undefined
+          ? { flatAmountManuallySet: true }
+          : {}),
         hoursSource: "MANUAL",
         grossPay: new PrismaNs.Decimal(grossPay),
         calculationBreakdown: JSON.parse(JSON.stringify(breakdown)),
@@ -608,13 +708,13 @@ export async function syncContractorEntryFromTimeClock(params: {
     };
     const daysNeedingReview = days.filter((d) => d.status === "NEEDS_REVIEW").length;
 
-    const rules = await loadPremiumRules(companyId);
+    const payRules = await loadPayRules(companyId);
     const { grossPay, breakdown } = payForEntry(
       "HOURLY",
       entry.hourlyRateSnapshot.toString(),
       "0",
       hours,
-      rules,
+      payRules,
     );
 
     await prisma.contractorPayrollEntry.update({

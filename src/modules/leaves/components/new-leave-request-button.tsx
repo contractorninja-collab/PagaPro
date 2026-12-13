@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { useCan } from "@/components/layout/capability-provider";
 import { Plus } from "lucide-react";
 import type { LeaveSubtype, LeaveType } from "@prisma/client";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,7 @@ const FIELD =
 export function NewLeaveRequestButton({ employees }: { employees: PushimetEmployeeOptionDto[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const canWriteLeave = useCan("leave.write");
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
     employeeId: "",
@@ -133,6 +135,10 @@ export function NewLeaveRequestButton({ employees }: { employees: PushimetEmploy
       setSaving(false);
     }
   }
+
+  // The dialog exists only to submit a request, so without leave.write the
+  // whole control goes rather than opening a form that cannot be sent.
+  if (!canWriteLeave) return null;
 
   return (
     <>
@@ -253,7 +259,7 @@ export function NewLeaveRequestButton({ employees }: { employees: PushimetEmploy
             {/* What this request would mean, before it is sent. Renders a
                 sentence in every state rather than collapsing, so the dialog
                 does not jump as dates are picked. */}
-            <div className="rounded-md border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5">
+            <div className="rounded-md border border-line bg-fill-faint px-3 py-2.5">
               {preview == null ? (
                 <p className="text-xs text-muted-foreground">
                   Zgjidhni punonjësin dhe datat për të parë ditët, festat dhe bilancin.
@@ -264,7 +270,7 @@ export function NewLeaveRequestButton({ employees }: { employees: PushimetEmploy
                 </p>
               ) : (
                 <div className="space-y-1">
-                  <p className="text-xs tabular-nums text-[#334155]">
+                  <p className="text-xs tabular-nums text-ink-700">
                     <span className="font-semibold">{preview.workingDays} ditë pune</span>
                     {` (${preview.calendarDays} kalendarike · ${preview.totalHours} orë)`}
                     {preview.holidayNames.length > 0

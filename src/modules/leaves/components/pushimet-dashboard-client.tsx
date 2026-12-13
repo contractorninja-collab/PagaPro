@@ -8,6 +8,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
+  Download,
   FileText,
   Info,
   RefreshCw,
@@ -22,10 +23,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { LeaveOperationalCalendar } from "@/modules/leaves/calendar/leave-operational-calendar";
+import { LeaveWallchart } from "@/modules/leaves/wallchart/leave-wallchart";
 import { AnnualLeaveBalancePanel } from "@/modules/leaves/components/annual-leave-balance-panel";
+import { OtherLeaveBalancePanel } from "@/modules/leaves/components/other-leave-balance-panel";
+import { useCan } from "@/components/layout/capability-provider";
+import type { AttentionContext } from "@/modules/leaves/helpers/leave-balance-attention";
 import type { LeaveQueueDecision } from "@/modules/leaves/services/leave-queue-decision-service";
-import type { PayrollSyncSkipRow } from "@/modules/leaves/services/leave-query-service";
+import type { PayrollSyncSkipRow, LeaveBalanceTotals } from "@/modules/leaves/services/leave-query-service";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { LeaveRequestsMobileList } from "@/modules/leaves/components/leave-requests-mobile-list";
 import { LeaveRequestsTable } from "@/modules/leaves/components/leave-requests-table";
@@ -47,9 +51,11 @@ import {
 import { formatSqDate } from "@/modules/employees/components/employees-labels";
 import {
   approveLeaveRequestAction,
+  bulkApproveLeaveRequestsAction,
   cancelLeaveRequestAction,
   generateLeaveDocumentAction,
   refreshLeaveBalancesAction,
+  type BulkApproveOutcome,
 } from "@/modules/leaves/actions/leave-actions";
 import { LEAVE_TYPE_LABELS_SQ } from "@/modules/leaves/helpers/leave-type-metadata";
 import type {
@@ -57,6 +63,7 @@ import type {
   PushimetCalendarChipDto,
   PushimetLeaveRowDto,
   PushimetTemplateOptionDto,
+  PushimetWallchartEmployeeDto,
 } from "@/modules/leaves/types/pushimet";
 
 function shiftMonth(year: number, month: number, delta: number): { year: number; month: number } {
@@ -69,7 +76,7 @@ const STAT_TONES: Record<SemanticTone, string> = {
   success: "bg-[#ecfdf5] text-[#15803d]",
   warning: "bg-[#fffbeb] text-[#b45309]",
   destructive: "bg-[#fef2f2] text-[#dc2626]",
-  neutral: "bg-[#f1f5f9] text-[#64748b]",
+  neutral: "bg-fill text-ink-500",
 };
 
 /**
@@ -99,7 +106,7 @@ function StatCard({
       </span>
       <div className="min-w-0">
         <p className={`truncate ${MICRO_LABEL}`}>{label}</p>
-        <p className="mt-0.5 text-[24px] font-extrabold leading-none tabular-nums tracking-[-0.02em] text-[#0f172a]">
+        <p className="mt-0.5 text-[24px] font-extrabold leading-none tabular-nums tracking-[-0.02em] text-ink-900">
           {value}
         </p>
       </div>
@@ -112,7 +119,7 @@ function StatCard({
   return (
     <Link
       href={href}
-      className={`flex items-center gap-3.5 p-4 transition-colors hover:bg-[#f8fafc] ${LEAVE_CARD}`}
+      className={`flex items-center gap-3.5 p-4 transition-colors hover:bg-fill-faint ${LEAVE_CARD}`}
     >
       {body}
     </Link>
@@ -129,9 +136,15 @@ export function PushimetDashboardClient(props: {
   queueDecisions: Record<string, LeaveQueueDecision>;
   /** Rows behind the payroll-sync-skip count, shown in a Sheet. */
   payrollSyncSkips: PayrollSyncSkipRow[];
+  /** Company position for the year, from a DB aggregate — not the capped list. */
+  balanceTotals: LeaveBalanceTotals;
   /** Computed from today on the server, not from the month being viewed. */
   onLeaveToday: PushimetLeaveRowDto[];
   chips: PushimetCalendarChipDto[];
+  /** Every current employee — the wallchart also shows who is present. */
+  wallchartEmployees: PushimetWallchartEmployeeDto[];
+  /** UTC today as YYYY-MM-DD, decided on the server like every other date. */
+  todayIso: string;
   holidayIsoDates: string[];
   calendarYear: number;
   calendarMonth: number;
@@ -141,6 +154,15 @@ export function PushimetDashboardClient(props: {
   health: {
     payrollSyncSkips: number;
     lastAccrual: { year: number; month: number } | null;
+  };
+  /**
+   * Leave policy switches, so the balance panels respect a company that turned
+   * a warning off instead of showing it alerts it asked not to see.
+   */
+  leavePolicy: {
+    splitLeaveMinWorkingDays: number;
+    warnCarryOverExpiry: boolean;
+    warnInsufficientBalance: boolean;
   };
   /** Rendered right after the stat tiles — overview before controls. */
   filtersSlot?: ReactNode;
@@ -160,6 +182,66 @@ export function PushimetDashboardClient(props: {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
+  /**
+   * Bulk approval. Selection lives on ids, not rows — after a refresh the
+   * approved ones vanish from `pendingRows` and stale ids simply stop counting.
+   * The dialog is confirm-then-result: it opens to state what will happen and,
+   * when anything fails, stays open with the per-request account instead of
+   * compressing five different failures into one toast.
+   */
+  const canWriteLeave = useCan("leave.write");
+  const canWriteDocuments = useCan("documents.write");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkRunning, setBulkRunning] = useState(false);
+  const [bulkResult, setBulkResult] = useState<BulkApproveOutcome | null>(null);
+
+  const selectedRows = useMemo(
+    () => props.pendingRows.filter((r) => selected.has(r.id)),
+    [props.pendingRows, selected],
+  );
+
+  function toggleSelected(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  async function runBulkApprove() {
+    if (bulkRunning || selectedRows.length === 0) return;
+    setBulkRunning(true);
+    try {
+      // Display order — startDate ascending, the order the queue argues for.
+      const r = await bulkApproveLeaveRequestsAction({
+        leaveIds: selectedRows.map((row) => row.id),
+      });
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      const outcome = r.data;
+      if (!outcome) return;
+      if (outcome.failures.length === 0) {
+        toast.success(
+          outcome.approved === 1 ? "1 kërkesë u miratua." : `${outcome.approved} kërkesa u miratuan.`,
+        );
+        setBulkOpen(false);
+        setSelected(new Set());
+        refresh();
+      } else {
+        // Keep the dialog open with the account; the queue refreshes behind it.
+        setBulkResult(outcome);
+        setSelected(new Set(outcome.failures.map((f) => f.leaveId)));
+        refresh();
+      }
+    } finally {
+      setBulkRunning(false);
+    }
+  }
+
   const prevHref = useMemo(() => {
     const { year, month } = shiftMonth(props.calendarYear, props.calendarMonth, -1);
     const p = new URLSearchParams(searchParams.toString());
@@ -175,6 +257,28 @@ export function PushimetDashboardClient(props: {
     p.set("month", String(month));
     return `/pushimet?${p.toString()}`;
   }, [props.calendarMonth, props.calendarYear, searchParams]);
+
+  /** Back to the current month, keeping every other filter as it is. */
+  const todayMonthHref = useMemo(() => {
+    const p = new URLSearchParams(searchParams.toString());
+    p.delete("year");
+    p.delete("month");
+    p.delete("page");
+    const qs = p.toString();
+    return qs ? `/pushimet?${qs}` : "/pushimet";
+  }, [searchParams]);
+
+  /**
+   * The export carries the filters currently on screen, minus paging — a CSV of
+   * page 3 would be a surprising thing to receive. The route re-reads these with
+   * the same parser the page uses, so the file matches the list.
+   */
+  const exportHref = useMemo(() => {
+    const p = new URLSearchParams(searchParams.toString());
+    p.delete("page");
+    const qs = p.toString();
+    return qs ? `/api/leaves/export?${qs}` : "/api/leaves/export";
+  }, [searchParams]);
 
   /**
    * Who is off today, deduplicated by employee. This used to be filtered out of
@@ -222,9 +326,20 @@ export function PushimetDashboardClient(props: {
     return flags;
   }
 
-  const otherTypeBalances = useMemo(
-    () => props.balances.filter((b) => b.leaveType !== "PUSHIM_VJETOR"),
-    [props.balances],
+  /**
+   * Shared by both balance panels. Built once here because it is the same
+   * question for both, and because the panels must never read a clock of their
+   * own — todayIso comes from the server for exactly that reason.
+   */
+  const attentionContext = useMemo<AttentionContext>(
+    () => ({
+      todayIso: props.todayIso,
+      currentYear: Number(props.todayIso.slice(0, 4)),
+      splitLeaveMinWorkingDays: props.leavePolicy.splitLeaveMinWorkingDays,
+      warnCarryOverExpiry: props.leavePolicy.warnCarryOverExpiry,
+      warnInsufficientBalance: props.leavePolicy.warnInsufficientBalance,
+    }),
+    [props.todayIso, props.leavePolicy],
   );
 
   /**
@@ -371,7 +486,7 @@ export function PushimetDashboardClient(props: {
             href={statusHref("DRAFT", false)}
           />
         </div>
-        <p className="text-[11.5px] text-[#94a3b8]">
+        <p className="text-[11.5px] text-ink-400">
           Shifrat janë për gjithë kompaninë dhe nuk ndikohen nga filtrat më poshtë. Klikoni një kuti
           për ta filtruar listën.
         </p>
@@ -389,10 +504,10 @@ export function PushimetDashboardClient(props: {
             <AlertTriangle className="h-4 w-4 text-[#b45309]" aria-hidden />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[13.5px] font-bold text-[#0f172a]">
+            <p className="text-[13.5px] font-bold text-ink-900">
               {props.health.payrollSyncSkips} ndryshime pushimi nuk arritën te payroll-i
             </p>
-            <p className="text-[12.5px] text-[#64748b]">
+            <p className="text-[12.5px] text-ink-500">
               Orët e pushimit në ato payroll-e janë të vjetruara.
             </p>
           </div>
@@ -410,16 +525,18 @@ export function PushimetDashboardClient(props: {
         <div
           className={`flex items-center gap-3.5 border-l-[3px] border-l-[#94a3b8] px-4 py-3 ${LEAVE_CARD}`}
         >
-          <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] bg-[#f1f5f9]">
-            <Info className="h-4 w-4 text-[#64748b]" aria-hidden />
+          <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] bg-fill">
+            <Info className="h-4 w-4 text-ink-500" aria-hidden />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[13.5px] font-bold text-[#0f172a]">
+            <p className="text-[13.5px] font-bold text-ink-900">
               {props.health.lastAccrual
                 ? `Akumulimi mujor u postua së fundi për ${String(props.health.lastAccrual.month).padStart(2, "0")}/${props.health.lastAccrual.year}`
                 : "Akumulimi mujor nuk është postuar asnjëherë"}
             </p>
-            <p className="text-[12.5px] text-[#64748b]">Postimi bëhet manualisht te Konfigurimet.</p>
+            <p className="text-[12.5px] text-ink-500">
+              Postohet automatikisht çdo ditë — nëse vonesa vazhdon, posto manualisht te Konfigurimet.
+            </p>
           </div>
           <Link href="/konfigurime" className={BTN_SECONDARY_DENSE}>
             Hap Konfigurimet →
@@ -434,16 +551,16 @@ export function PushimetDashboardClient(props: {
             <SheetTitle>Ndryshime që nuk arritën te payroll-i</SheetTitle>
           </SheetHeader>
           {props.payrollSyncSkips.length === 0 ? (
-            <p className="px-1 py-6 text-[13px] text-[#64748b]">
+            <p className="px-1 py-6 text-[13px] text-ink-500">
               Asgjë për të shfaqur në 60 ditët e fundit.
             </p>
           ) : (
-            <ul className="mt-2 divide-y divide-[#f1f5f9] overflow-y-auto">
+            <ul className="mt-2 divide-y divide-fill overflow-y-auto">
               {props.payrollSyncSkips.map((s) => (
                 <li key={s.id} className="py-3">
-                  <p className="text-[13px] font-semibold text-[#0f172a]">{s.employeeName}</p>
-                  <p className="mt-0.5 text-[12.5px] leading-relaxed text-[#64748b]">{s.reason}</p>
-                  <p className="mt-1 text-[11.5px] tabular-nums text-[#94a3b8]">
+                  <p className="text-[13px] font-semibold text-ink-900">{s.employeeName}</p>
+                  <p className="mt-0.5 text-[12.5px] leading-relaxed text-ink-500">{s.reason}</p>
+                  <p className="mt-1 text-[11.5px] tabular-nums text-ink-400">
                     {formatSqDate(s.occurredAtIso)}
                   </p>
                 </li>
@@ -458,20 +575,51 @@ export function PushimetDashboardClient(props: {
         <div className="min-w-0 space-y-6">
           {props.pendingRows.length > 0 ? (
             <div className={`overflow-hidden ${LEAVE_CARD}`}>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eef2f7] px-5 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-soft px-5 py-4">
                 <div className="min-w-0">
-                  <h2 className="flex items-center gap-2 text-[13.5px] font-bold tracking-[-0.01em] text-[#0f172a]">
+                  <h2 className="flex items-center gap-2 text-[13.5px] font-bold tracking-[-0.01em] text-ink-900">
                     Presin miratim
                     <TonePill tone="warning" size="sm">
                       {props.pendingRows.length}
                     </TonePill>
                   </h2>
-                  <p className="mt-0.5 text-[12px] text-[#64748b]">
+                  <p className="mt-0.5 text-[12px] text-ink-500">
                     Reflektohet menjëherë në payroll pas miratimit.
                   </p>
                 </div>
+                {props.pendingRows.length > 1 && canWriteLeave ? (
+                  <div className="flex shrink-0 items-center gap-3">
+                    <label className="flex cursor-pointer items-center gap-2 text-[12px] font-semibold text-ink-500">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-[#2563EB]"
+                        checked={selectedRows.length === props.pendingRows.length}
+                        onChange={() =>
+                          setSelected(
+                            selectedRows.length === props.pendingRows.length
+                              ? new Set()
+                              : new Set(props.pendingRows.map((r) => r.id)),
+                          )
+                        }
+                        aria-label="Zgjidh të gjitha kërkesat në pritje"
+                      />
+                      Zgjidh të gjitha
+                    </label>
+                    <button
+                      type="button"
+                      className={BTN_PRIMARY_DENSE}
+                      disabled={selectedRows.length === 0}
+                      onClick={() => {
+                        setBulkResult(null);
+                        setBulkOpen(true);
+                      }}
+                    >
+                      Mirato të zgjedhurat ({selectedRows.length})
+                    </button>
+                  </div>
+                ) : null}
               </div>
-              <ul className="divide-y divide-[#f1f5f9]">
+              <ul className="divide-y divide-fill">
                 {props.pendingRows.map((row) => {
                   const flags = conflictFlags(row);
                   const d = props.queueDecisions[row.id];
@@ -485,21 +633,30 @@ export function PushimetDashboardClient(props: {
                   return (
                     <li
                       key={row.id}
-                      className={`flex flex-col gap-3 border-l-[3px] px-5 py-3.5 transition-colors hover:bg-[#f8fafc] sm:flex-row sm:items-center ${rail}`}
+                      className={`flex flex-col gap-3 border-l-[3px] px-5 py-3.5 transition-colors hover:bg-fill-faint sm:flex-row sm:items-center ${rail}`}
                     >
                       <div className="flex min-w-0 flex-1 items-start gap-3">
+                        {props.pendingRows.length > 1 && canWriteLeave ? (
+                          <input
+                            type="checkbox"
+                            className="mt-2.5 h-4 w-4 shrink-0 accent-[#2563EB]"
+                            checked={selected.has(row.id)}
+                            onChange={() => toggleSelected(row.id)}
+                            aria-label={`Zgjidh kërkesën e ${row.employeeName}`}
+                          />
+                        ) : null}
                         <InitialsAvatar name={row.employeeName} />
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <Link
                               href={`/pushimet/${row.id}`}
-                              className="truncate text-[13.5px] font-semibold text-[#0f172a] transition-colors hover:text-brand-blue"
+                              className="truncate text-[13.5px] font-semibold text-ink-900 transition-colors hover:text-brand-blue"
                             >
                               {row.employeeName}
                             </Link>
                             <LeaveTypePill type={row.type} label={LEAVE_TYPE_LABELS_SQ[row.type]} />
                           </div>
-                          <p className="mt-0.5 text-[12px] tabular-nums text-[#64748b]">
+                          <p className="mt-0.5 text-[12px] tabular-nums text-ink-500">
                             {formatSqDate(row.startDateIso)} → {formatSqDate(row.endDateIso)}
                             {row.workingDays ?? row.totalDays
                               ? ` · ${row.workingDays ?? row.totalDays} ditë`
@@ -548,25 +705,29 @@ export function PushimetDashboardClient(props: {
                         </div>
                       </div>
                       <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
-                        <button
-                          type="button"
-                          className={BTN_PRIMARY_DENSE}
-                          disabled={busyId === row.id}
-                          onClick={() => void runApprove(row.id)}
-                        >
-                          Mirato
-                        </button>
-                        <button
-                          type="button"
-                          className={BTN_DESTRUCTIVE_DENSE}
-                          onClick={() => setRejectId(row.id)}
-                        >
-                          Refuzo
-                        </button>
+                        {canWriteLeave ? (
+                          <>
+                            <button
+                              type="button"
+                              className={BTN_PRIMARY_DENSE}
+                              disabled={busyId === row.id}
+                              onClick={() => void runApprove(row.id)}
+                            >
+                              Mirato
+                            </button>
+                            <button
+                              type="button"
+                              className={BTN_DESTRUCTIVE_DENSE}
+                              onClick={() => setRejectId(row.id)}
+                            >
+                              Refuzo
+                            </button>
+                          </>
+                        ) : null}
                         {/* One label for "open this request", everywhere. */}
                         <Link
                           href={`/pushimet/${row.id}`}
-                          className="text-[12.5px] font-semibold text-[#64748b] transition-colors hover:text-brand-blue"
+                          className="text-[12.5px] font-semibold text-ink-500 transition-colors hover:text-brand-blue"
                         >
                           Shiko detajet
                         </Link>
@@ -580,12 +741,18 @@ export function PushimetDashboardClient(props: {
 
           <div>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-[13.5px] font-bold tracking-[-0.01em] text-[#0f172a]">
+              <h2 className="text-[13.5px] font-bold tracking-[-0.01em] text-ink-900">
                 {props.pendingRows.length > 0 ? "Të vendosura" : "Kërkesat"}
               </h2>
-              <p className="text-[12px] text-[#94a3b8]">
-                {props.page.total} kërkesa · filtrimi aplikon edhe për kalendarin
-              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="text-[12px] text-ink-400">
+                  {props.page.total} kërkesa · filtrimi aplikon edhe për kalendarin
+                </p>
+                <a href={exportHref} className={BTN_SECONDARY_DENSE} download>
+                  <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                  Shkarko CSV
+                </a>
+              </div>
             </div>
             <LeaveRequestsTable
               rows={props.rows}
@@ -608,7 +775,7 @@ export function PushimetDashboardClient(props: {
 
             {props.page.pageCount > 1 ? (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[12px] text-[#94a3b8]">
+                <p className="text-[12px] text-ink-400">
                   Faqja {props.page.page} nga {props.page.pageCount}
                 </p>
                 <div className="flex items-center gap-2">
@@ -631,14 +798,19 @@ export function PushimetDashboardClient(props: {
             ) : null}
           </div>
 
-          {/* 5b — month calendar */}
-          <LeaveOperationalCalendar
+          {/* The team wallchart — rows are people, columns are days. It replaced
+              the month-cell calendar, which answered "who is off on day X" one
+              cell at a time and never showed who is present. */}
+          <LeaveWallchart
             year={props.calendarYear}
             month={props.calendarMonth}
-            chips={props.chips.filter((c) => c.status === "APPROVED" || c.status === "PENDING")}
+            employees={props.wallchartEmployees}
+            chips={props.chips}
             holidayIsoDates={props.holidayIsoDates}
+            todayIso={props.todayIso}
             prevHref={prevHref}
             nextHref={nextHref}
+            todayHref={todayMonthHref}
           />
         </div>
 
@@ -649,8 +821,8 @@ export function PushimetDashboardClient(props: {
             the page below this section. */}
         <div className="min-w-0 space-y-6">
           <div className={`overflow-hidden ${LEAVE_CARD}`}>
-            <div className="flex items-center justify-between gap-2 border-b border-[#eef2f7] px-4 py-3.5">
-              <h2 className="text-[13.5px] font-bold tracking-[-0.01em] text-[#0f172a]">Sot në pushim</h2>
+            <div className="flex items-center justify-between gap-2 border-b border-line-soft px-4 py-3.5">
+              <h2 className="text-[13.5px] font-bold tracking-[-0.01em] text-ink-900">Sot në pushim</h2>
               {todayOff.length > 0 ? (
                 <TonePill tone="info" size="sm">
                   {todayOff.length}
@@ -658,25 +830,25 @@ export function PushimetDashboardClient(props: {
               ) : null}
             </div>
             {todayOff.length === 0 ? (
-              <p className="px-4 py-6 text-center text-[13px] text-[#64748b]">
+              <p className="px-4 py-6 text-center text-[13px] text-ink-500">
                 Askush nuk është në pushim sot.
               </p>
             ) : (
-              <ul className="divide-y divide-[#f1f5f9]">
+              <ul className="divide-y divide-fill">
                 {todayOff.map((c) => {
                   const tone = LEAVE_TYPE_TONES[c.type];
                   return (
                     <li key={c.id}>
                       <Link
                         href={`/pushimet/${c.id}`}
-                        className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-[#f8fafc]"
+                        className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-fill-faint"
                       >
                         <span className={`h-2 w-2 shrink-0 rounded-full ${tone.dot}`} aria-hidden />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[13px] font-semibold text-[#0f172a]">
+                          <span className="block truncate text-[13px] font-semibold text-ink-900">
                             {c.employeeName}
                           </span>
-                          <span className="block truncate text-[11.5px] text-[#64748b]">
+                          <span className="block truncate text-[11.5px] text-ink-500">
                             {LEAVE_TYPE_LABELS_SQ[c.type]} · deri më {formatSqDate(c.endDateIso)}
                           </span>
                         </span>
@@ -695,8 +867,11 @@ export function PushimetDashboardClient(props: {
           wide object, not a rail ornament. */}
       <AnnualLeaveBalancePanel
         balances={props.balances}
+        companyTotals={props.balanceTotals}
         year={props.calendarYear}
+        attention={attentionContext}
         action={
+          !canWriteLeave ? null : (
           <button
             type="button"
             className={BTN_SECONDARY_DENSE}
@@ -710,79 +885,121 @@ export function PushimetDashboardClient(props: {
             />
             Rifresko balancat
           </button>
+          )
         }
       />
 
-      <div>
-          {otherTypeBalances.length > 0 ? (
-            <div className={`overflow-hidden ${LEAVE_CARD}`}>
-              <div className="border-b border-[#eef2f7] px-4 py-3.5">
-                <h2 className="text-[13.5px] font-bold tracking-[-0.01em] text-[#0f172a]">
-                  Lloje të tjera (kuotë vjetore)
-                </h2>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[300px] border-collapse text-[12.5px] text-[#111827]">
-                  <thead>
-                    <tr className="border-b border-[#eef2f7] bg-[#f8fafc]">
-                      <th className="px-4 py-2 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[#94a3b8]">
-                        Punonjësi
-                      </th>
-                      <th className="px-2 py-2 text-right text-[11px] font-bold uppercase tracking-[0.04em] text-[#94a3b8]">
-                        Kuota
-                      </th>
-                      <th className="px-2 py-2 text-right text-[11px] font-bold uppercase tracking-[0.04em] text-[#94a3b8]">
-                        Përdorur
-                      </th>
-                      <th className="px-4 py-2 text-right text-[11px] font-bold uppercase tracking-[0.04em] text-[#94a3b8]">
-                        Mbetur
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {otherTypeBalances.map((b) => {
-                      const neg = parseFloat(b.remainingDays) < 0;
-                      const tone = LEAVE_TYPE_TONES[b.leaveType];
-                      return (
-                        <tr
-                          key={b.id}
-                          className="border-b border-[#f1f5f9] transition-colors last:border-0 hover:bg-[#f8fafc]"
-                        >
-                          <td className="px-4 py-2.5">
-                            <p className="font-semibold text-[#0f172a]">{b.employeeName}</p>
-                            <p className="flex items-center gap-1.5 text-[11px] text-[#64748b]">
-                              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${tone.dot}`} aria-hidden />
-                              {LEAVE_TYPE_LABELS_SQ[b.leaveType]}
-                            </p>
-                          </td>
-                          <td className="px-2 py-2.5 text-right tabular-nums text-[#64748b]">
-                            {b.yearlyQuota}
-                          </td>
-                          <td className="px-2 py-2.5 text-right tabular-nums text-[#64748b]">
-                            {b.usedDays}
-                          </td>
-                          <td className="px-4 py-2.5 text-right tabular-nums">
-                            {neg ? (
-                              <span className="font-bold text-[#dc2626]">{b.remainingDays}</span>
-                            ) : (
-                              <span className="font-semibold text-[#0f172a]">{b.remainingDays}</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          ) : null}
-      </div>
+      <OtherLeaveBalancePanel balances={props.balances} attention={attentionContext} />
 
       <LeaveRejectDialog
         leaveId={rejectId}
         onOpenChange={(o) => !o && setRejectId(null)}
         onRejected={refresh}
       />
+
+      {/* Bulk approval: confirm first, and after a partial run stay open with
+          the per-request account — five different failures do not fit a toast. */}
+      <Dialog
+        open={bulkOpen}
+        onOpenChange={(o) => {
+          if (!o && !bulkRunning) {
+            setBulkOpen(false);
+            setBulkResult(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {bulkResult ? "Rezultati i miratimit" : `Mirato ${selectedRows.length} kërkesa?`}
+            </DialogTitle>
+          </DialogHeader>
+
+          {bulkResult ? (
+            <div className="space-y-3">
+              <p className="text-sm">
+                {bulkResult.approved === 1
+                  ? "1 kërkesë u miratua."
+                  : `${bulkResult.approved} kërkesa u miratuan.`}{" "}
+                <span className="font-semibold text-[#dc2626]">
+                  {bulkResult.failures.length === 1
+                    ? "1 dështoi:"
+                    : `${bulkResult.failures.length} dështuan:`}
+                </span>
+              </p>
+              <ul className="max-h-56 space-y-2 overflow-y-auto">
+                {bulkResult.failures.map((f) => {
+                  const row = props.pendingRows.find((r) => r.id === f.leaveId);
+                  return (
+                    <li
+                      key={f.leaveId}
+                      className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[12.5px]"
+                    >
+                      <p className="font-semibold text-[#7f1d1d]">
+                        {row ? row.employeeName : "Kërkesë"}
+                        {row
+                          ? ` · ${formatSqDate(row.startDateIso)} → ${formatSqDate(row.endDateIso)}`
+                          : ""}
+                      </p>
+                      <p className="mt-0.5 text-[#991b1b]">{f.error}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="text-[12px] text-ink-500">
+                Kërkesat e dështuara mbeten të zgjedhura në listë — trajtojini një nga një.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-sm text-ink-700">
+                Çdo kërkesë miratohet veç e veç, në radhë — bilanci dhe mbivendosjet validohen për
+                secilën. Nëse ndonjëra bllokohet, të tjerat vazhdojnë.
+              </p>
+              <ul className="max-h-56 space-y-1.5 overflow-y-auto">
+                {selectedRows.map((row) => {
+                  const d = props.queueDecisions[row.id];
+                  return (
+                    <li key={row.id} className="flex items-center justify-between gap-2 text-[12.5px]">
+                      <span className="min-w-0 truncate font-medium text-ink-900">
+                        {row.employeeName}
+                        <span className="text-ink-400">
+                          {" "}
+                          · {formatSqDate(row.startDateIso)} → {formatSqDate(row.endDateIso)}
+                        </span>
+                      </span>
+                      {d && d.severity !== "clean" ? (
+                        <TonePill tone={d.severity === "block" ? "destructive" : "warning"} size="sm">
+                          {d.severity === "block" ? "Bllokim" : "Kujdes"}
+                        </TonePill>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={bulkRunning}
+              onClick={() => {
+                setBulkOpen(false);
+                setBulkResult(null);
+              }}
+            >
+              Mbyll
+            </Button>
+            {bulkResult ? null : (
+              <Button type="button" disabled={bulkRunning} onClick={() => void runBulkApprove()}>
+                {bulkRunning ? "Duke miratuar…" : `Mirato ${selectedRows.length}`}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={genId != null} onOpenChange={(o) => !o && setGenId(null)}>
         <DialogContent>

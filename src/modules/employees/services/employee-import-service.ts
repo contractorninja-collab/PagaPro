@@ -6,6 +6,9 @@ import type {
   EmployeeImportPreview,
   EmployeeImportRow,
 } from "@/modules/employees/types/employee-import";
+import { normalizeKosovoBankName } from "@/modules/employees/constants/kosovo-banks";
+import { normalizeBankAccountNumber } from "@/modules/employees/validations/employee-schemas";
+import { encryptField } from "@/lib/field-crypto";
 
 export const EMPLOYEE_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
 export const EMPLOYEE_IMPORT_MAX_ROWS = 2_000;
@@ -18,6 +21,7 @@ export const EMPLOYEE_IMPORT_HEADERS = [
   "Paga bruto",
   "Banka",
   "Numri i llogarisë",
+  "Lloji",
 ] as const;
 
 type ImportField =
@@ -28,7 +32,8 @@ type ImportField =
   | "hireDate"
   | "baseSalaryMonthly"
   | "bankName"
-  | "iban";
+  | "iban"
+  | "employmentType";
 
 const HEADER_FIELDS: Record<string, ImportField> = {
   emri: "firstName",
@@ -42,6 +47,8 @@ const HEADER_FIELDS: Record<string, ImportField> = {
   "nr i llogarise": "iban",
   "nr llogarise": "iban",
   iban: "iban",
+  lloji: "employmentType",
+  "lloji i punesimit": "employmentType",
 };
 
 const REQUIRED_FIELDS = new Set<ImportField>(["firstName", "lastName", "personalId", "hireDate"]);
@@ -113,14 +120,10 @@ function parseSalary(value: string): { amount: string; provided: boolean; error:
   return { amount: amount.toFixed(2), provided: true, error: null };
 }
 
-function normalizeBankAccountNumber(value: string): { accountNumber: string | null; error: string | null } {
-  const accountNumber = value.replace(/\s+/g, "").toUpperCase();
-  if (!accountNumber) return { accountNumber: null, error: null };
-  if (!/^[A-Z0-9][A-Z0-9./-]{2,63}$/.test(accountNumber)) {
-    return { accountNumber, error: "Numri i llogarisë nuk ka format valid." };
-  }
-  return { accountNumber, error: null };
-}
+// The account-number rule now comes from employee-schemas, so the import cannot
+// admit what the employee form rejects. It used to accept /^[A-Z0-9][A-Z0-9./-]{2,63}$/
+// — three to sixty-four characters of very nearly anything — which is how
+// twelve-digit numbers reached the register.
 
 export function employeeImportTemplateBuffer(): Buffer {
   return Buffer.from(`\uFEFF${EMPLOYEE_IMPORT_HEADERS.join(",")}\r\n`, "utf8");
@@ -163,6 +166,7 @@ export function parseEmployeeImportCsv(source: Buffer): EmployeeImportRow[] {
       baseSalaryMonthly: "Paga bruto",
       bankName: "Banka",
       iban: "Numri i llogarisë",
+      employmentType: "Lloji",
     };
     throw new EmployeeImportError(`Mungojnë kolonat e detyrueshme: ${missing.map((field) => labels[field]).join(", ")}.`);
   }
@@ -191,6 +195,18 @@ export function parseEmployeeImportCsv(source: Buffer): EmployeeImportRow[] {
     const normalizedAccountNumber = normalizeBankAccountNumber(values.iban ?? "");
     if (normalizedAccountNumber.error) errors.push(normalizedAccountNumber.error);
 
+    // "Lloji": empty or "Punonjës" = employee; "Kontraktor" = service contract.
+    const typeRaw = (values.employmentType ?? "")
+      .trim()
+      .toLocaleLowerCase("sq-AL")
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "");
+    let employmentType: "EMPLOYEE" | "CONTRACTOR" = "EMPLOYEE";
+    if (typeRaw === "kontraktor" || typeRaw === "contractor") employmentType = "CONTRACTOR";
+    else if (typeRaw !== "" && typeRaw !== "punonjes" && typeRaw !== "employee") {
+      errors.push('Lloji duhet të jetë "Punonjës" ose "Kontraktor".');
+    }
+
     return {
       rowNumber: index + 2,
       firstName: values.firstName ?? "",
@@ -199,8 +215,13 @@ export function parseEmployeeImportCsv(source: Buffer): EmployeeImportRow[] {
       dateOfBirthIso: birthDate.iso,
       hireDateIso: hireDate.iso ?? "",
       baseSalaryMonthly: salary.amount,
-      bankName: values.bankName || null,
-      iban: normalizedAccountNumber.accountNumber,
+      // Client spreadsheets spell the same bank a dozen ways. Map what we can
+      // onto the licensed list so the register does not fill up with "RBKO",
+      // "PCB" and "Raiffeisen Bank" again; anything unrecognised is kept
+      // verbatim rather than dropped, and shows in the preview as written.
+      bankName: normalizeKosovoBankName(values.bankName).value,
+      iban: normalizedAccountNumber.value,
+      employmentType,
       intendedStatus: salary.provided && !salary.error && Number(salary.amount) > 0 ? "ACTIVE" : "INACTIVE",
       errors,
     };
@@ -235,14 +256,16 @@ async function importOneEmployee(
   companyId: string,
   actorUserId: string,
   row: EmployeeImportRow,
+  withoutCompensation = false,
 ): Promise<string> {
   return prisma.$transaction(async (tx) => {
     const hireDate = new Date(`${row.hireDateIso}T12:00:00.000Z`);
-    const salary = new Prisma.Decimal(row.baseSalaryMonthly);
+    const salary = withoutCompensation ? new Prisma.Decimal(0) : new Prisma.Decimal(row.baseSalaryMonthly);
+    const isContractor = row.employmentType === "CONTRACTOR";
     const employee = await tx.employee.create({
       data: {
         companyId,
-        employmentType: "EMPLOYEE",
+        employmentType: row.employmentType,
         status: row.intendedStatus,
         workArrangement: "ON_SITE",
         firstName: row.firstName,
@@ -252,17 +275,21 @@ async function importOneEmployee(
         hireDate,
         weeklyHours: new Prisma.Decimal(40),
         baseSalaryMonthly: salary,
-        applyTrust: true,
-        applyTax: true,
+        salaryPending: withoutCompensation,
+        // The same stamps the employee form applies for contractors: no
+        // pension, no tax withholding, no statutory minimum.
+        applyTrust: !isContractor,
+        applyTax: !isContractor,
+        exemptFromMinimumSalary: isContractor,
         bankName: row.bankName ?? undefined,
-        bankAccountIban: row.iban ?? undefined,
+        bankAccountIban: row.iban ? encryptField(row.iban) : undefined,
         addressCountry: "XK",
         documentsMissing: true,
       },
     });
 
     await tx.employmentPeriod.create({ data: { companyId, employeeId: employee.id, startedAt: hireDate, reason: "HIRE" } });
-    await tx.employeeSalaryChange.create({
+    if (!withoutCompensation) await tx.employeeSalaryChange.create({
       data: {
         companyId,
         employeeId: employee.id,
@@ -275,7 +302,11 @@ async function importOneEmployee(
     });
     if (row.iban) {
       await tx.employeeBankAccount.create({
-        data: { employeeId: employee.id, iban: row.iban, bankName: row.bankName ?? undefined, isPrimary: true, validFrom: hireDate },
+        // Encrypted on the way in, as the employee form does. This path used to
+        // store plaintext and lean on the next deploy's encrypt-bank-fields
+        // sweep to catch it, which left a window as long as the gap between
+        // an import and a deploy.
+        data: { employeeId: employee.id, iban: encryptField(row.iban), bankName: row.bankName ?? undefined, isPrimary: true, validFrom: hireDate },
       });
     }
 
@@ -287,7 +318,7 @@ async function importOneEmployee(
         kind: EmployeeHistoryEventKind.CREATED,
         title: "Punonjësi u importua",
         description: "Regjistrim fillestar nga importi CSV.",
-        employmentType: "EMPLOYEE",
+        employmentType: row.employmentType,
         status: row.intendedStatus,
         metadata,
       },
@@ -333,6 +364,15 @@ export async function commitEmployeeImport(
   companyId: string,
   actorUserId: string,
   source: Buffer,
+  opts?: {
+    /**
+     * Salary-blind import: the salary column is IGNORED (whatever it says),
+     * every row lands with salary 0 + salaryPending, no salary-history row,
+     * and Finance completes the profiles. Keeps bulk onboarding in HR's hands
+     * without handing them a way to read or write amounts.
+     */
+    withoutCompensation?: boolean;
+  },
 ): Promise<EmployeeImportCommitResult> {
   const preview = await previewEmployeeImport(companyId, source);
   const results: EmployeeImportCommitResult["rows"] = preview.rows
@@ -345,7 +385,7 @@ export async function commitEmployeeImport(
     const settled = await Promise.all(
       batch.map(async (row) => {
         try {
-          const employeeId = await importOneEmployee(companyId, actorUserId, row);
+          const employeeId = await importOneEmployee(companyId, actorUserId, row, opts?.withoutCompensation === true);
           return { rowNumber: row.rowNumber, personalId: row.personalId, employeeId, imported: true, errors: [] };
         } catch (error) {
           const duplicate = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";

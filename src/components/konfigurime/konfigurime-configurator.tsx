@@ -4,14 +4,18 @@ import { ImagePlus, Trash2, UserPlus } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useCan } from "@/components/layout/capability-provider";
 import { AppSubBar } from "@/components/layout/app-sub-bar";
 import { FormField, FormStack } from "@/components/patterns/form-stack";
 import { HolidaySettingsPanel } from "@/components/konfigurime/holiday-settings-panel";
 import { LeaveMonthlyAccrualPanel } from "@/components/konfigurime/leave-monthly-accrual-panel";
 import { KonfigurimePageSkeleton } from "@/components/konfigurime/konfigurime-skeleton";
+import { SetupWizardCard } from "@/components/konfigurime/setup/setup-wizard-card";
 import { DepartmentsSettingsPanel } from "@/modules/departments/components/departments-settings-panel";
+import { RestDaysPanel } from "@/components/konfigurime/rest-days-panel";
+import { CompanyUsersPanel } from "@/components/konfigurime/company-users-panel";
 import { JobTitlesSettingsPanel } from "@/modules/job-titles/components/job-titles-settings-panel";
 import type { KonfigurimeTabId } from "@/components/konfigurime/konfigurime-tabs";
 import { Button } from "@/components/ui/button";
@@ -22,10 +26,38 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn, randomClientId } from "@/lib/utils";
 import { useKonfigurimeSave } from "@/modules/konfigurime/hooks/use-konfigurime-save";
+import {
+  mergeEmployeeOptions,
+  applyServerChanges,
+  representativesMatch,
+} from "@/modules/konfigurime/helpers/merge-server-state";
 import { setLeaveTenureBonusAction } from "@/modules/konfigurime/actions/leave-policy-actions";
+import type { SaveKonfigurimeResult } from "@/modules/konfigurime/actions/save-konfigurime";
 import type { KonfigurimePageDto, KonfigurimeRepresentativeDto } from "@/modules/konfigurime/services/konfigurime-service";
 
 const fieldGrid = "grid grid-cols-1 gap-6 md:grid-cols-2 md:items-start";
+
+/**
+ * Lets the setup card drive the same save as the main button without
+ * duplicating the payload builder.
+ */
+export interface KonfigurimeSubmitOverrides {
+  /** Bypasses `reps` state — React batching makes set-then-submit unsafe. */
+  representativeEmployeeIds?: string[];
+  /**
+   * Configuration values to save instead of current state. The setup card uses
+   * this for fields it suggests a default for: seeding those into state from a
+   * child effect does not survive, because child effects run *before* the
+   * parent effect that resets state from `initial`.
+   */
+  configuration?: Partial<KonfigurimePageDto["configuration"]>;
+  logoFile?: File | null;
+  removeLogo?: boolean;
+  /** Wizard steps advance their own mirror; only the last one refreshes. */
+  skipRouterRefresh?: boolean;
+  /** The card reports its own progress; a toast per step would be noise. */
+  silentSuccess?: boolean;
+}
 
 type RepDraft = KonfigurimeRepresentativeDto & { rowKey: string };
 
@@ -127,6 +159,15 @@ export function KonfigurimeConfigurator({
 }) {
   const router = useRouter();
   const { pending, submit } = useKonfigurimeSave();
+  /**
+   * `pending` means a save is in flight; `locked` adds "or this member may not
+   * change company settings". Every control in this form already carried
+   * disabled={locked}, so one derived name covers all of them rather than
+   * twenty-six separate conditions.
+   */
+  const canWriteSettings = useCan("company.settings");
+  const canWriteEmployees = useCan("employees.write");
+  const locked = pending || !canWriteSettings;
   const [mounted, setMounted] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<KonfigurimeTabId>(initialTab);
@@ -158,6 +199,9 @@ export function KonfigurimeConfigurator({
   const [company, setCompany] = useState(initial.company);
   const [cfg, setCfg] = useState(initial.configuration);
   const [reps, setReps] = useState<RepDraft[]>(() => assignRepresentativeRowKeys(initial.representatives));
+  // The wizard creates employees without a refresh, so the signer dropdown
+  // cannot read `initial.employees` — it would stay empty for a new company.
+  const [employeeOptions, setEmployeeOptions] = useState(() => initial.employees);
   const [companyLogoFile, setCompanyLogoFile] = useState<File | null>(null);
   const [companyLogoPreview, setCompanyLogoPreview] = useState<string | null>(null);
   const [removeCompanyLogo, setRemoveCompanyLogo] = useState(false);
@@ -170,15 +214,39 @@ export function KonfigurimeConfigurator({
     setActiveTab(initialTab);
   }, [initialTab]);
 
+  const lastServerRef = useRef(initial);
   useEffect(() => {
-    setCompany(initial.company);
-    setCfg(initial.configuration);
-    setReps(assignRepresentativeRowKeys(initial.representatives));
-    setCompanyLogoFile(null);
-    setCompanyLogoPreview(null);
-    setRemoveCompanyLogo(false);
-    setFieldErrors({});
-    setFormError(null);
+    const lastServer = lastServerRef.current;
+    if (initial === lastServer) return; // mount: state was seeded from this already
+    lastServerRef.current = initial;
+
+    // A different company is never a merge — carrying one client's half-typed
+    // address into another's form would be a data leak, not a convenience.
+    // Switching companies reloads the page today; this does not depend on that.
+    if (initial.companyId !== lastServer.companyId) {
+      setCompany(initial.company);
+      setCfg(initial.configuration);
+      setReps(assignRepresentativeRowKeys(initial.representatives));
+      setEmployeeOptions(initial.employees);
+      setCompanyLogoFile(null);
+      setCompanyLogoPreview(null);
+      setRemoveCompanyLogo(false);
+      setFieldErrors({});
+      setFormError(null);
+      return;
+    }
+
+    setCompany((cur) => applyServerChanges(cur, lastServer.company, initial.company));
+    setCfg((cur) => applyServerChanges(cur, lastServer.configuration, initial.configuration));
+    setReps((cur) =>
+      representativesMatch(cur, lastServer.representatives)
+        ? assignRepresentativeRowKeys(initial.representatives)
+        : cur,
+    );
+    setEmployeeOptions((cur) => mergeEmployeeOptions(cur, initial.employees));
+    // A staged logo, a pending removal and the current errors are all local
+    // intent that no server round-trip should silently cancel; the save path
+    // clears them itself once it succeeds.
   }, [initial]);
 
   useEffect(() => {
@@ -195,13 +263,45 @@ export function KonfigurimeConfigurator({
       stampStorageKey: r.stampStorageKey ?? null,
     }));
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  /** Assets already on file for this person, so an id-only override keeps them. */
+  const pickRepresentativeAssets = (employeeId: string) => {
+    const existing = reps.find((r) => r.employeeId === employeeId);
+    return {
+      signatureStorageKey: existing?.signatureStorageKey ?? null,
+      stampStorageKey: existing?.stampStorageKey ?? null,
+    };
+  };
+
+  const submitKonfigurime = async (
+    overrides?: KonfigurimeSubmitOverrides,
+  ): Promise<SaveKonfigurimeResult> => {
     setFormError(null);
     setFieldErrors({});
 
+    // The setup card selects a representative and saves in one go. React
+    // batches state updates, so `reps` would still be stale here — the caller
+    // passes the id explicitly rather than hoping the re-render landed first.
+    const representatives =
+      overrides?.representativeEmployeeIds !== undefined
+        ? overrides.representativeEmployeeIds.map((employeeId) => ({
+            employeeId,
+            // Keep whatever this person already had — rebuilding the row from
+            // the id alone would blank their signature and stamp keys.
+            ...pickRepresentativeAssets(employeeId),
+          }))
+        : fixPayloadRepresentativeKeys();
+
+    const logoFile = overrides?.logoFile !== undefined ? overrides.logoFile : companyLogoFile;
+    const removeLogo = overrides?.removeLogo !== undefined ? overrides.removeLogo : removeCompanyLogo;
+
+    // Same reason as the representatives override, plus one of its own: the
+    // setup card suggests defaults for fields the client never types into, and
+    // seeding those into `cfg` from the card's own effect does not survive —
+    // child effects run before the parent effect below that resets from `initial`.
+    const cfgOut = overrides?.configuration ? { ...cfg, ...overrides.configuration } : cfg;
+
     const payload = {
-      companyLogoStorageKey: removeCompanyLogo ? null : initial.companyLogoStorageKey,
+      companyLogoStorageKey: removeLogo ? null : initial.companyLogoStorageKey,
       company: {
         legalName: company.legalName,
         fiscalNumber: company.fiscalNumber,
@@ -210,34 +310,34 @@ export function KonfigurimeConfigurator({
         phone: company.phone,
         website: company.website,
       },
-      representatives: fixPayloadRepresentativeKeys(),
+      representatives,
       configuration: {
-        minimumSalaryCurrent: parseOptionalNumber(cfg.minimumSalaryCurrent),
-        minimumSalaryFromJuly1: parseOptionalNumber(cfg.minimumSalaryFromJuly1),
-        trustContributionPercent: parseOptionalNumber(cfg.trustContributionPercent),
-        standardWeeklyHours: parseOptionalNumber(cfg.standardWeeklyHours),
-        contractReferencePrefix: cfg.contractReferencePrefix,
-        payrollPdfPrefix: cfg.payrollPdfPrefix,
-        generalDocumentPrefix: cfg.generalDocumentPrefix,
-        annualLeaveDaysDefault: parseOptionalNumber(cfg.annualLeaveDaysDefault),
-        personalLeaveDaysDefault: parseOptionalNumber(cfg.personalLeaveDaysDefault),
-        medicalLeaveDaysDefault: parseOptionalNumber(cfg.medicalLeaveDaysDefault),
-        workingDaysPerWeek: parseOptionalNumber(cfg.workingDaysPerWeek),
-        annualLeaveAccrualMode: cfg.annualLeaveAccrualMode,
-        annualLeaveRoundingMode: cfg.annualLeaveRoundingMode,
-        allowNegativeAnnualLeaveBalance: cfg.allowNegativeAnnualLeaveBalance,
-        medicalLeavePolicyNote: cfg.medicalLeavePolicyNote,
-        notifyContractExpiring: cfg.notifyContractExpiring,
-        notifyPayrollReminders: cfg.notifyPayrollReminders,
-        notifyLeaveApprovals: cfg.notifyLeaveApprovals,
-        notifyEmployeeWarnings: cfg.notifyEmployeeWarnings,
+        minimumSalaryCurrent: parseOptionalNumber(cfgOut.minimumSalaryCurrent),
+        minimumSalaryFromJuly1: parseOptionalNumber(cfgOut.minimumSalaryFromJuly1),
+        trustContributionPercent: parseOptionalNumber(cfgOut.trustContributionPercent),
+        standardWeeklyHours: parseOptionalNumber(cfgOut.standardWeeklyHours),
+        contractReferencePrefix: cfgOut.contractReferencePrefix,
+        payrollPdfPrefix: cfgOut.payrollPdfPrefix,
+        generalDocumentPrefix: cfgOut.generalDocumentPrefix,
+        annualLeaveDaysDefault: parseOptionalNumber(cfgOut.annualLeaveDaysDefault),
+        personalLeaveDaysDefault: parseOptionalNumber(cfgOut.personalLeaveDaysDefault),
+        medicalLeaveDaysDefault: parseOptionalNumber(cfgOut.medicalLeaveDaysDefault),
+        workingDaysPerWeek: parseOptionalNumber(cfgOut.workingDaysPerWeek),
+        annualLeaveAccrualMode: cfgOut.annualLeaveAccrualMode,
+        annualLeaveRoundingMode: cfgOut.annualLeaveRoundingMode,
+        allowNegativeAnnualLeaveBalance: cfgOut.allowNegativeAnnualLeaveBalance,
+        medicalLeavePolicyNote: cfgOut.medicalLeavePolicyNote,
+        notifyContractExpiring: cfgOut.notifyContractExpiring,
+        notifyPayrollReminders: cfgOut.notifyPayrollReminders,
+        notifyLeaveApprovals: cfgOut.notifyLeaveApprovals,
+        notifyEmployeeWarnings: cfgOut.notifyEmployeeWarnings,
       },
     };
 
     const fd = new FormData();
     fd.append("payload", JSON.stringify(payload));
-    if (companyLogoFile) fd.append("company_logo", companyLogoFile);
-    fd.append("remove_company_logo", String(removeCompanyLogo));
+    if (logoFile) fd.append("company_logo", logoFile);
+    fd.append("remove_company_logo", String(removeLogo));
 
     try {
       const result = await submit(fd);
@@ -248,16 +348,33 @@ export function KonfigurimeConfigurator({
         const firstPath = Object.keys(flat)[0];
         if (firstPath) setActiveTab(tabForKonfigurimePath(firstPath));
         toast.error((firstPath && flat[firstPath]) || result.error);
-        return;
+        return result;
       }
-      toast.success("Konfigurimet u ruajtën me sukses.");
+      if (!overrides?.silentSuccess) toast.success("Konfigurimet u ruajtën me sukses.");
       setCompanyLogoFile(null);
       setCompanyLogoPreview(null);
-      router.refresh();
+      // `removeCompanyLogo` is deliberately left alone: clearing it here fires
+      // before the refresh that nulls `initial.companyLogoStorageKey`, so the
+      // logo box and its delete button flash back for a beat as if the removal
+      // had failed. Once the refresh lands there is no key left to remove, and
+      // staging a new upload clears the flag itself.
+      /**
+       * The effect keyed on `initial` resets company/cfg/reps and drops a
+       * staged logo. Mid-wizard that would wipe what the client is typing, so
+       * the setup card advances its own mirror and refreshes once at the end.
+       */
+      if (!overrides?.skipRouterRefresh) router.refresh();
+      return result;
     } catch {
       toast.error("Gabim papritur gjatë ruajtjes.");
       setFormError("Gabim papritur gjatë ruajtjes.");
+      return { ok: false, error: "Gabim papritur gjatë ruajtjes." };
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitKonfigurime();
   };
 
   const patchRep = (rowKey: string, patch: Partial<KonfigurimeRepresentativeDto>) => {
@@ -298,7 +415,7 @@ export function KonfigurimeConfigurator({
         description="Parametra të kompanisë, përfaqësuesi ligjor, pagat, festat publike, dokumentet, pushimet dhe njoftimet — të izoluara për kompaninë aktive."
         actions={
           <div className="flex flex-col items-end gap-2">
-            <Button type="submit" form="konfigurime-form" className="hidden md:inline-flex" disabled={pending}>
+            <Button type="submit" form="konfigurime-form" className="hidden md:inline-flex" disabled={locked}>
               {pending ? "Duke ruajtur…" : "Ruaj ndryshimet"}
             </Button>
             {formError ? (
@@ -308,6 +425,41 @@ export function KonfigurimeConfigurator({
             ) : null}
           </div>
         }
+      />
+      {/* Sits OUTSIDE the form on purpose — see the rules in setup-wizard-card. */}
+      <SetupWizardCard
+        initial={initial}
+        company={company}
+        cfg={cfg}
+        pending={pending}
+        onPatchCompany={setCompany}
+        onPatchConfiguration={setCfg}
+        submitKonfigurime={submitKonfigurime}
+        onGoToTab={setActiveTab}
+        onEmployeesCreated={(created) =>
+          setEmployeeOptions((prev) => [
+            ...prev,
+            ...created.filter((c) => !prev.some((p) => p.id === c.id)),
+          ])
+        }
+        onRepresentativeSaved={(employeeId) => {
+          // Without this the main save button keeps sending the stale blank row
+          // the loader synthesised, and Zod rejects the whole save — or worse,
+          // sends the previous signer and silently reverts the one just chosen.
+          const emp = employeeOptions.find((e) => e.id === employeeId) ?? null;
+          setReps((prev) => [
+            {
+              rowKey: prev[0]?.rowKey ?? randomClientId(),
+              ...(prev[0]?.id ? { id: prev[0].id } : {}),
+              employeeId,
+              fullName: emp?.fullName ?? prev[0]?.fullName ?? "",
+              position: emp?.jobTitle ?? prev[0]?.position ?? null,
+              signatureStorageKey: prev[0]?.signatureStorageKey ?? null,
+              stampStorageKey: prev[0]?.stampStorageKey ?? null,
+            },
+          ]);
+        }}
+        onFinished={() => router.refresh()}
       />
       <form id="konfigurime-form" className={cn("space-y-8 pb-28 md:pb-8", className)} onSubmit={(e) => void handleSubmit(e)}>
         <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as KonfigurimeTabId)} className="w-full">
@@ -321,6 +473,7 @@ export function KonfigurimeConfigurator({
             <TabsTrigger value="dokumentet">Dokumentet</TabsTrigger>
             <TabsTrigger value="pushimet">Pushimet</TabsTrigger>
             <TabsTrigger value="njoftimet">Njoftimet</TabsTrigger>
+            <TabsTrigger value="perdoruesit">Përdoruesit</TabsTrigger>
           </TabsList>
 
           <TabsContent value="kompania">
@@ -345,7 +498,7 @@ export function KonfigurimeConfigurator({
                       }}
                       placeholder="Shoqëria Shembull Sh.p.k."
                       autoComplete="organization"
-                      disabled={pending}
+                      disabled={locked}
                     />
                   </FormField>
                   <FormField label="NUI" hint="Numri unik identifikues (fiskal)." error={fieldErrors["company.fiscalNumber"]}>
@@ -359,7 +512,7 @@ export function KonfigurimeConfigurator({
                         setCompany((c) => ({ ...c, fiscalNumber: e.target.value || null }));
                       }}
                       placeholder="812345678"
-                      disabled={pending}
+                      disabled={locked}
                     />
                   </FormField>
                   <FormField label="Adresa" className="md:col-span-2" error={fieldErrors["company.addressLine"]}>
@@ -374,7 +527,7 @@ export function KonfigurimeConfigurator({
                       }}
                       placeholder="Rruga, numri, qyteti"
                       autoComplete="street-address"
-                      disabled={pending}
+                      disabled={locked}
                     />
                   </FormField>
                   <FormField label="Email" error={fieldErrors["company.email"]}>
@@ -390,7 +543,7 @@ export function KonfigurimeConfigurator({
                       }}
                       placeholder="info@kompania.com"
                       autoComplete="email"
-                      disabled={pending}
+                      disabled={locked}
                     />
                   </FormField>
                   <FormField label="Telefoni" error={fieldErrors["company.phone"]}>
@@ -406,7 +559,7 @@ export function KonfigurimeConfigurator({
                       }}
                       placeholder="+383 44 000 000"
                       autoComplete="tel"
-                      disabled={pending}
+                      disabled={locked}
                     />
                   </FormField>
                   <FormField label="Website" className="md:col-span-2" error={fieldErrors["company.website"]}>
@@ -422,7 +575,7 @@ export function KonfigurimeConfigurator({
                       }}
                       placeholder="https://www.kompania.com"
                       autoComplete="url"
-                      disabled={pending}
+                      disabled={locked}
                     />
                   </FormField>
                 </div>
@@ -437,7 +590,7 @@ export function KonfigurimeConfigurator({
                   <CardTitle>Përfaqësuesit e autorizuar</CardTitle>
                   <CardDescription>Personat që nënshkruajnë dokumentet zyrtare dhe kontratat.</CardDescription>
                 </div>
-                <Button type="button" variant="secondary" size="sm" onClick={addRep} disabled={pending} className="shrink-0">
+                <Button type="button" variant="secondary" size="sm" onClick={addRep} disabled={locked} className="shrink-0">
                   <UserPlus className="mr-2 h-4 w-4" />
                   Shto përfaqësues
                 </Button>
@@ -461,7 +614,7 @@ export function KonfigurimeConfigurator({
                           variant="ghost"
                           size="sm"
                           className="text-destructive hover:text-destructive"
-                          disabled={pending}
+                          disabled={locked}
                           onClick={() => removeRep(idx)}
                         >
                           Hiq
@@ -470,7 +623,7 @@ export function KonfigurimeConfigurator({
                     </div>
                     {(() => {
                       const selectedEmployee =
-                        initial.employees.find((emp) => emp.id === rep.employeeId) ?? null;
+                        employeeOptions.find((emp) => emp.id === rep.employeeId) ?? null;
                       const linkedButInactive = Boolean(rep.employeeId) && !selectedEmployee;
                       const positionValue = selectedEmployee?.jobTitle ?? rep.position ?? "";
                       return (
@@ -491,14 +644,14 @@ export function KonfigurimeConfigurator({
                               value={rep.employeeId ?? ""}
                               onChange={(e) => {
                                 clearFieldErrorKey(`representatives.${idx}.employeeId`);
-                                const emp = initial.employees.find((x) => x.id === e.target.value) ?? null;
+                                const emp = employeeOptions.find((x) => x.id === e.target.value) ?? null;
                                 patchRep(rep.rowKey, {
                                   employeeId: emp?.id ?? null,
                                   fullName: emp?.fullName ?? "",
                                   position: emp?.jobTitle ?? null,
                                 });
                               }}
-                              disabled={pending}
+                              disabled={locked}
                             >
                               <option value="">Zgjidhni punonjësin</option>
                               {linkedButInactive ? (
@@ -506,23 +659,25 @@ export function KonfigurimeConfigurator({
                                   {rep.fullName || "Punonjës joaktiv"} (joaktiv)
                                 </option>
                               ) : null}
-                              {initial.employees.map((emp) => (
+                              {employeeOptions.map((emp) => (
                                 <option key={emp.id} value={emp.id}>
                                   {emp.fullName}
                                 </option>
                               ))}
                             </select>
-                            {initial.employees.length === 0 ? (
+                            {employeeOptions.length === 0 ? (
                               <p className="mt-2 text-xs text-muted-foreground">
                                 Nuk ka punonjës aktivë ende — shtojeni direkt me hapësirën më poshtë.
                               </p>
                             ) : null}
-                            <Link
-                              href="/punonjesit?shto=1"
-                              className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary underline-offset-4 hover:underline"
-                            >
-                              + Shto Punonjës
-                            </Link>
+                            {canWriteEmployees ? (
+                              <Link
+                                href="/punonjesit?shto=1"
+                                className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary underline-offset-4 hover:underline"
+                              >
+                                + Shto Punonjës
+                              </Link>
+                            ) : null}
                           </FormField>
                           <FormField label="Pozita" hint="Plotësohet automatikisht nga pozita e punonjësit.">
                             <Input
@@ -578,7 +733,7 @@ export function KonfigurimeConfigurator({
                           setCfg((c) => ({ ...c, minimumSalaryCurrent: e.target.value || null }));
                         }}
                         inputMode="decimal"
-                        disabled={pending}
+                        disabled={locked}
                       />
                       <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
                         €
@@ -607,7 +762,7 @@ export function KonfigurimeConfigurator({
                           setCfg((c) => ({ ...c, trustContributionPercent: e.target.value || null }));
                         }}
                         inputMode="decimal"
-                        disabled={pending}
+                        disabled={locked}
                       />
                       <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
                         %
@@ -628,12 +783,20 @@ export function KonfigurimeConfigurator({
                         setCfg((c) => ({ ...c, standardWeeklyHours: e.target.value || null }));
                       }}
                       inputMode="decimal"
-                      disabled={pending}
+                      disabled={locked}
                     />
                   </FormField>
                 </div>
               </CardContent>
             </Card>
+
+            {/* Kiosk-hour policies — meaningless without the time clock, so a
+                company without the entitlement never sees the panel at all. */}
+            {initial.timeClockEnabled ? (
+              <div className="mt-4">
+                <RestDaysPanel />
+              </div>
+            ) : null}
           </TabsContent>
 
           <TabsContent value="departamentet">
@@ -641,7 +804,10 @@ export function KonfigurimeConfigurator({
           </TabsContent>
 
           <TabsContent value="pozitat">
-            <JobTitlesSettingsPanel initialJobTitles={initial.jobTitles} />
+            <JobTitlesSettingsPanel
+              initialJobTitles={initial.jobTitles}
+              departments={initial.departments.map((d) => d.name)}
+            />
           </TabsContent>
 
           <TabsContent value="festat">
@@ -678,7 +844,7 @@ export function KonfigurimeConfigurator({
                     </div>
                     <div className="space-y-2">
                       <div className="flex flex-wrap gap-2">
-                        <Button type="button" variant="outlinePrimary" asChild disabled={pending}>
+                        <Button type="button" variant="outlinePrimary" asChild disabled={locked}>
                           <label htmlFor="company-logo" className="cursor-pointer">
                             <ImagePlus className="mr-2 h-4 w-4" />
                             {initial.companyLogoStorageKey && !removeCompanyLogo ? "Zëvendëso" : "Ngarko logon"}
@@ -689,7 +855,7 @@ export function KonfigurimeConfigurator({
                           type="file"
                           accept="image/png,image/jpeg,image/webp"
                           className="sr-only"
-                          disabled={pending}
+                          disabled={locked}
                           onChange={(event) => {
                             const file = event.target.files?.[0] ?? null;
                             if (!file) return;
@@ -711,7 +877,7 @@ export function KonfigurimeConfigurator({
                           <Button
                             type="button"
                             variant="outlinePrimary"
-                            disabled={pending}
+                            disabled={locked}
                             onClick={() => {
                               setCompanyLogoFile(null);
                               setCompanyLogoPreview(null);
@@ -763,7 +929,7 @@ export function KonfigurimeConfigurator({
                           setCfg((c) => ({ ...c, annualLeaveDaysDefault: e.target.value || null }));
                         }}
                         inputMode="decimal"
-                        disabled={pending}
+                        disabled={locked}
                       />
                     </FormField>
                     <FormField label="Leje personale" error={fieldErrors["configuration.personalLeaveDaysDefault"]}>
@@ -780,7 +946,7 @@ export function KonfigurimeConfigurator({
                           setCfg((c) => ({ ...c, personalLeaveDaysDefault: e.target.value || null }));
                         }}
                         inputMode="decimal"
-                        disabled={pending}
+                        disabled={locked}
                       />
                     </FormField>
                     <FormField
@@ -802,7 +968,7 @@ export function KonfigurimeConfigurator({
                         }}
                         placeholder="5"
                         inputMode="decimal"
-                        disabled={pending}
+                        disabled={locked}
                       />
                     </FormField>
                     <FormField
@@ -824,7 +990,7 @@ export function KonfigurimeConfigurator({
                         }}
                         placeholder="20"
                         inputMode="decimal"
-                        disabled={pending}
+                        disabled={locked}
                       />
                     </FormField>
                     <FormField
@@ -843,7 +1009,7 @@ export function KonfigurimeConfigurator({
                           setCfg((c) => ({ ...c, medicalLeavePolicyNote: e.target.value || null }));
                         }}
                         placeholder="P.sh. procedura për lëndim në punë, raport mjekësor…"
-                        disabled={pending}
+                        disabled={locked}
                       />
                     </FormField>
                   </div>
@@ -873,7 +1039,7 @@ export function KonfigurimeConfigurator({
                     title="Kontrata afër skadimit"
                     description="Sinjal kur kontratat qëndrojnë pa rinovim."
                     checked={cfg.notifyContractExpiring}
-                    disabled={pending}
+                    disabled={locked}
                     onCheckedChange={(v) => setCfg((c) => ({ ...c, notifyContractExpiring: v }))}
                   />
                   <NotificationToggle
@@ -881,7 +1047,7 @@ export function KonfigurimeConfigurator({
                     title="Payroll reminders"
                     description="Para afateve të përpunimit të pagës."
                     checked={cfg.notifyPayrollReminders}
-                    disabled={pending}
+                    disabled={locked}
                     onCheckedChange={(v) => setCfg((c) => ({ ...c, notifyPayrollReminders: v }))}
                   />
                   <NotificationToggle
@@ -889,7 +1055,7 @@ export function KonfigurimeConfigurator({
                     title="Leave approvals"
                     description="Kërkesat në pritje të vendimit."
                     checked={cfg.notifyLeaveApprovals}
-                    disabled={pending}
+                    disabled={locked}
                     onCheckedChange={(v) => setCfg((c) => ({ ...c, notifyLeaveApprovals: v }))}
                   />
                   <NotificationToggle
@@ -897,18 +1063,22 @@ export function KonfigurimeConfigurator({
                     title="Employee warnings"
                     description="Për incidentet ose dokumentacionin e paplotë."
                     checked={cfg.notifyEmployeeWarnings}
-                    disabled={pending}
+                    disabled={locked}
                     onCheckedChange={(v) => setCfg((c) => ({ ...c, notifyEmployeeWarnings: v }))}
                   />
                 </div>
               </CardContent>
             </Card>
           </TabsContent>
+
+          <TabsContent value="perdoruesit">
+            <CompanyUsersPanel />
+          </TabsContent>
         </Tabs>
       </form>
 
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur md:hidden">
-        <Button type="submit" form="konfigurime-form" className="w-full" size="lg" disabled={pending}>
+        <Button type="submit" form="konfigurime-form" className="w-full" size="lg" disabled={locked}>
           {pending ? "Duke ruajtur…" : "Ruaj ndryshimet"}
         </Button>
       </div>

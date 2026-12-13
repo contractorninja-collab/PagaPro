@@ -1,5 +1,7 @@
 import type { LeaveRequestStatus, LeaveType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { CARRY_EXPIRY_SOON_DAYS } from "@/modules/leaves/helpers/leave-balance-attention";
+import { leaveTypesWithBalance } from "@/modules/leaves/helpers/leave-type-metadata";
 
 export type LeaveListFilters = {
   employeeId?: string;
@@ -48,7 +50,56 @@ const LEAVE_ROW_INCLUDE = {
   },
 } as const;
 
+/**
+ * The archive additionally reports whether a request has an archived document.
+ *
+ * The calendar and the "who is off today" card never render that, and the
+ * calendar query is capped at 400 rows — loading the relation there would cost
+ * an extra round trip on every page view to build something immediately thrown
+ * away. So only the paged list and the export ask for it.
+ */
+const LEAVE_ROW_INCLUDE_WITH_DOCUMENTS = {
+  ...LEAVE_ROW_INCLUDE,
+  documents: {
+    select: { id: true, generatedDocumentId: true },
+    orderBy: { createdAt: "desc" },
+  },
+} as const;
+
 export const LEAVE_PAGE_SIZE = 50;
+
+/**
+ * Ceiling for one CSV. Reached only by a company with years of history and no
+ * filter applied; the caller is told when it bites rather than handed a short
+ * file that looks complete.
+ */
+export const LEAVE_EXPORT_MAX_ROWS = 5000;
+
+/**
+ * The filtered list for the CSV export — same `where` as the screen, no paging.
+ *
+ * Fetches one row past the cap so truncation is a fact rather than an
+ * assumption: a file silently cut at exactly N reads as a complete file.
+ */
+export async function listLeaveRequestsForExport(
+  companyId: string,
+  filters: LeaveListFilters,
+): Promise<{
+  rows: Awaited<ReturnType<typeof listLeaveRequestsPage>>["rows"];
+  truncated: boolean;
+}> {
+  const found = await prisma.leaveRequest.findMany({
+    where: leaveWhere(companyId, filters),
+    orderBy: [{ startDate: "desc" }],
+    take: LEAVE_EXPORT_MAX_ROWS + 1,
+    include: LEAVE_ROW_INCLUDE_WITH_DOCUMENTS,
+  });
+
+  return {
+    rows: found.slice(0, LEAVE_EXPORT_MAX_ROWS),
+    truncated: found.length > LEAVE_EXPORT_MAX_ROWS,
+  };
+}
 
 export async function listLeaveRequestsFiltered(companyId: string, filters: LeaveListFilters) {
   return prisma.leaveRequest.findMany({
@@ -56,6 +107,48 @@ export async function listLeaveRequestsFiltered(companyId: string, filters: Leav
     orderBy: [{ startDate: "desc" }],
     take: 400,
     include: LEAVE_ROW_INCLUDE,
+  });
+}
+
+/**
+ * The wallchart's feed: the same employee/department/type/status filters as
+ * the list, but over an explicit UTC day range instead of the year/month
+ * window — a six-week grid borrows days from the neighbouring months, and
+ * absences on those borrowed days must still draw.
+ */
+export async function listLeaveRequestsForWallchart(
+  companyId: string,
+  filters: LeaveListFilters,
+  rangeStart: Date,
+  rangeEnd: Date,
+) {
+  const where = leaveWhere(companyId, { ...filters, year: undefined, month: undefined });
+  return prisma.leaveRequest.findMany({
+    where: { ...where, AND: [{ startDate: { lte: rangeEnd } }, { endDate: { gte: rangeStart } }] },
+    orderBy: [{ startDate: "asc" }],
+    take: 400,
+    include: LEAVE_ROW_INCLUDE,
+  });
+}
+
+/**
+ * Everyone the wallchart draws a row for — including people with no absence,
+ * because "who is NOT away that week" is half of what a wallchart answers.
+ * Ordered so department groups come out contiguous.
+ */
+export async function listWallchartRoster(companyId: string) {
+  return prisma.employee.findMany({
+    where: { companyId, status: { not: "TERMINATED" } },
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      jobTitle: true,
+      departmentId: true,
+      department: { select: { name: true } },
+    },
+    orderBy: [{ department: { name: "asc" } }, { lastName: "asc" }, { firstName: "asc" }],
+    take: 500,
   });
 }
 
@@ -90,7 +183,7 @@ export async function listLeaveRequestsPage(
       where: { ...where, status: "PENDING" },
       orderBy: [{ startDate: "asc" }],
       take: 200,
-      include: LEAVE_ROW_INCLUDE,
+      include: LEAVE_ROW_INCLUDE_WITH_DOCUMENTS,
     }),
     pendingOnly ? Promise.resolve(0) : prisma.leaveRequest.count({ where: restWhere }),
     pendingOnly
@@ -100,7 +193,7 @@ export async function listLeaveRequestsPage(
           orderBy: [{ startDate: "desc" }],
           skip: (safePage - 1) * LEAVE_PAGE_SIZE,
           take: LEAVE_PAGE_SIZE,
-          include: LEAVE_ROW_INCLUDE,
+          include: LEAVE_ROW_INCLUDE_WITH_DOCUMENTS,
         }),
   ]);
 
@@ -142,6 +235,100 @@ export async function listOnLeaveToday(companyId: string, now = new Date()) {
  * Approved leave whose payroll hours never landed. Stale payroll is otherwise
  * only discoverable by opening one request's timeline and reading it.
  */
+export interface LeaveBalanceTotals {
+  employees: number;
+  yearlyQuota: string;
+  carryOverDays: string;
+  accruedYtd: string;
+  usedDays: string;
+  pendingDays: string;
+  remainingDays: string;
+  /**
+   * Employees in day-debt, counted by the database for the same reason the sums
+   * are: the panel's list is capped, and a tile that disagreed with the footer
+   * beneath it on the same card would be worse than no tile.
+   */
+  negativeCount: number;
+  /** Employees whose carried-over days expire within the engine's 45-day window. */
+  carryExpiringSoonCount: number;
+  /** Distinct engine versions behind these rows — more than one means the sum mixes definitions. */
+  ruleVersions: string[];
+}
+
+/**
+ * The company's leave position for a year.
+ *
+ * Computed by the database, not by adding up the rows on screen: that list is
+ * capped at 400, so summing it would quietly under-report every company past
+ * roughly 130 employees and the total would change as filters moved. The same
+ * exclusions as the panel apply — departed staff are out, and an employee
+ * filter narrows this too, so the footer always describes the rows above it.
+ */
+export async function leaveBalanceTotals(
+  companyId: string,
+  year: number,
+  leaveType: LeaveType,
+  employeeId?: string | null,
+): Promise<LeaveBalanceTotals> {
+  const where = {
+    companyId,
+    year,
+    leaveType,
+    ...(employeeId ? { employeeId } : {}),
+    employee: { status: { not: "TERMINATED" as const } },
+  };
+
+  // Both counts join the batch already in flight rather than adding a round trip.
+  const now = new Date();
+  const carryHorizon = new Date(now.getTime() + CARRY_EXPIRY_SOON_DAYS * 86_400_000);
+
+  const [agg, versions, negativeCount, carryExpiringSoonCount] = await Promise.all([
+    prisma.leaveBalance.aggregate({
+      where,
+      _count: { _all: true },
+      _sum: {
+        yearlyQuota: true,
+        carryOverDays: true,
+        accruedYtd: true,
+        usedDays: true,
+        pendingDays: true,
+        remainingDays: true,
+      },
+    }),
+    prisma.leaveBalance.groupBy({
+      by: ["computedFromRuleVersion"],
+      where,
+    }),
+    prisma.leaveBalance.count({ where: { ...where, remainingDays: { lt: 0 } } }),
+    prisma.leaveBalance.count({
+      where: {
+        ...where,
+        carryOverDays: { gt: 0 },
+        carryExpiresAt: { gte: now, lte: carryHorizon },
+      },
+    }),
+  ]);
+
+  const n = (v: { toString(): string } | null | undefined): string =>
+    v == null ? "0.00" : Number(v.toString()).toFixed(2);
+
+  return {
+    employees: agg._count._all,
+    yearlyQuota: n(agg._sum.yearlyQuota),
+    carryOverDays: n(agg._sum.carryOverDays),
+    accruedYtd: n(agg._sum.accruedYtd),
+    usedDays: n(agg._sum.usedDays),
+    pendingDays: n(agg._sum.pendingDays),
+    remainingDays: n(agg._sum.remainingDays),
+    negativeCount,
+    carryExpiringSoonCount,
+    ruleVersions: versions
+      .map((v) => v.computedFromRuleVersion)
+      .filter((v): v is string => Boolean(v))
+      .sort(),
+  };
+}
+
 export interface PayrollSyncSkipRow {
   id: string;
   employeeName: string;
@@ -272,6 +459,9 @@ export async function leaveDashboardStats(companyId: string) {
   return { pending, approvedThisUtcMonth: approvedMonth, draft };
 }
 
+/** How many employees any one company-wide picklist or panel will load. */
+export const EMPLOYEE_PICKLIST_CAP = 500;
+
 export async function listActiveEmployeesPicklist(companyId: string) {
   return prisma.employee.findMany({
     where: { companyId, status: { not: "TERMINATED" } },
@@ -283,7 +473,7 @@ export async function listActiveEmployeesPicklist(companyId: string) {
       terminationDate: true,
     },
     orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
-    take: 500,
+    take: EMPLOYEE_PICKLIST_CAP,
   });
 }
 
@@ -315,7 +505,17 @@ export async function listLeaveTemplatesPicklist(companyId: string) {
  *
  * `employeeId` narrows the panel to one person, which is what the filter bar's
  * employee dropdown is for.
+ *
+ * The cap is derived rather than picked. `@@unique([companyId, employeeId,
+ * leaveType, year])` means exactly one row per employee per type per year, so
+ * with an explicit type filter the row count is `employees × 3` and the ceiling
+ * follows from the employee ceiling. The old bare `take: 400` filtered by no
+ * type at all, which made the arithmetic unprovable and silently truncated the
+ * panel at roughly 133 employees — a real problem now that search over this
+ * array is how you find a person.
  */
+export const BALANCE_OVERVIEW_ROW_CAP = EMPLOYEE_PICKLIST_CAP * leaveTypesWithBalance().length;
+
 export async function listLeaveBalancesOverview(
   companyId: string,
   year: number,
@@ -325,6 +525,7 @@ export async function listLeaveBalancesOverview(
     where: {
       companyId,
       year,
+      leaveType: { in: leaveTypesWithBalance() },
       ...(employeeId ? { employeeId } : {}),
       employee: { status: { not: "TERMINATED" } },
     },
@@ -339,7 +540,7 @@ export async function listLeaveBalancesOverview(
       },
     },
     orderBy: [{ employee: { lastName: "asc" } }, { leaveType: "asc" }],
-    take: 400,
+    take: BALANCE_OVERVIEW_ROW_CAP,
   });
 }
 
@@ -382,5 +583,11 @@ export async function listLeaveHistoryForEmployee(companyId: string, employeeId:
     where: { companyId, employeeId },
     orderBy: { startDate: "desc" },
     take: 40,
+  });
+}
+
+export async function listLeaveBalancesForEmployee(companyId: string, employeeId: string, year: number) {
+  return prisma.leaveBalance.findMany({
+    where: { companyId, employeeId, year, leaveType: { in: leaveTypesWithBalance() } },
   });
 }

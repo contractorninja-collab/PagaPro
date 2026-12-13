@@ -3,18 +3,21 @@ import Link from "next/link";
 import type { DocumentCategory } from "@prisma/client";
 import { AppSubBar } from "@/components/layout/app-sub-bar";
 import { Button } from "@/components/ui/button";
+import { DocumentComposer } from "@/modules/documents/components/document-composer";
 import { DocumentsDashboardClient } from "@/modules/documents/components/documents-dashboard-client";
 import { DocumentsListFilters } from "@/modules/documents/components/documents-list-filters";
 import { WarningIssueTrigger } from "@/modules/documents/components/warning-issue-trigger";
+import { loadDocumentComposerOptions } from "@/modules/documents/services/document-composer-options";
 import {
   getDocumentRegisterCounts,
   listArtifactAuthorsForFilter,
-  listDocumentArtifactsPage,
+  listDocumentRegisterPage,
   listDocumentTemplatesWithVersions,
   listEmployeesForDocumentFilters,
 } from "@/modules/documents/services/document-queries";
 import { WarningIssuePanel } from "@/modules/warnings/components/warning-issue-panel";
-import { requireCompanyContextPage } from "@/server/company-context";
+import { permissionSubjectOf, requireCompanyContextPage } from "@/server/company-context";
+import { can } from "@/server/permissions";
 
 export const metadata: Metadata = {
   title: "Dokumentet",
@@ -40,7 +43,10 @@ export default async function DokumentetPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { companyId } = await requireCompanyContextPage();
+  const context = await requireCompanyContextPage();
+  const { companyId } = context;
+  // A server component cannot use the client hook, so it asks the same matrix.
+  const canWriteDocuments = can(permissionSubjectOf(context), "documents.write");
 
   const sp = await searchParams;
   const q = first(sp, "q");
@@ -54,6 +60,10 @@ export default async function DokumentetPage({
   const archived = archivedRaw === "yes" || archivedRaw === "no" ? archivedRaw : "all";
   const authorId = first(sp, "authorId");
   const pageNumber = Number(first(sp, "page")) || 1;
+  // Deep links from other modules (an employee's profile, the dashboard) open
+  // the composer with the kind and the person already chosen.
+  const composeCategory = first(sp, "category");
+  const composeEmployeeId = first(sp, "employeeId");
 
   const filters = {
     q: q || undefined,
@@ -64,19 +74,21 @@ export default async function DokumentetPage({
     createdByUserId: authorId || undefined,
   } as const;
 
-  let artifactPage;
+  let registerPage;
   let counts;
   let templates;
   let employees;
   let authors;
+  let composerOptions;
 
   try {
-    [artifactPage, counts, templates, employees, authors] = await Promise.all([
-      listDocumentArtifactsPage(companyId, filters, pageNumber),
+    [registerPage, counts, templates, employees, authors, composerOptions] = await Promise.all([
+      listDocumentRegisterPage(companyId, filters, pageNumber),
       getDocumentRegisterCounts(companyId),
       listDocumentTemplatesWithVersions(companyId),
       listEmployeesForDocumentFilters(companyId),
       listArtifactAuthorsForFilter(companyId),
+      canWriteDocuments ? loadDocumentComposerOptions(companyId) : Promise.resolve(null),
     ]);
   } catch (err) {
     console.error("[pagapro] DokumentetPage load failed", err);
@@ -99,21 +111,43 @@ export default async function DokumentetPage({
     );
   }
 
-  const artifactRows = artifactPage.rows.map((a) => ({
-    id: a.id,
-    title: a.title,
-    displayFilename: a.displayFilename,
-    documentCategory: a.documentCategory,
-    kind: a.kind,
-    generationStatus: a.generationStatus,
-    createdAt: a.createdAt.toISOString(),
-    createdAtLabel: a.createdAt.toLocaleString("sq-AL", { dateStyle: "short", timeStyle: "short" }),
-    isArchived: a.isArchived,
-    employeeLabel: a.employee ? `${a.employee.firstName} ${a.employee.lastName}`.trim() : null,
-    templateName: a.templateVersion.template.name,
-    authorLabel: a.createdBy ? a.createdBy.displayName?.trim() || a.createdBy.email || null : null,
-    hasPdf: Boolean(a.generatedPdfStorageKey),
-  }));
+  const MEASURE_TITLES: Record<string, string> = {
+    ME_SHKRIM: "Vërejtje me shkrim",
+    VERBALE: "Vërejtje me gojë",
+  };
+
+  const registerRows = registerPage.rows.map((row) => {
+    if (row.rowType === "warning") {
+      const w = row.warning;
+      return {
+        rowType: "warning" as const,
+        id: w.id,
+        employeeId: w.employeeId,
+        title: MEASURE_TITLES[w.measure ?? ""] ?? "Vërejtje disiplinore",
+        summary: w.summary,
+        createdAt: w.issuedAt.toISOString(),
+        createdAtLabel: w.issuedAt.toLocaleDateString("sq-AL", { dateStyle: "short" }),
+        employeeLabel: w.employeeLabel,
+      };
+    }
+    const a = row.artifact;
+    return {
+      rowType: "artifact" as const,
+      id: a.id,
+      title: a.title,
+      displayFilename: a.displayFilename,
+      documentCategory: a.documentCategory,
+      kind: a.kind,
+      generationStatus: a.generationStatus,
+      createdAt: a.createdAt.toISOString(),
+      createdAtLabel: a.createdAt.toLocaleString("sq-AL", { dateStyle: "short", timeStyle: "short" }),
+      isArchived: a.isArchived,
+      employeeLabel: a.employee ? `${a.employee.firstName} ${a.employee.lastName}`.trim() : null,
+      templateName: a.templateVersion.template.name,
+      authorLabel: a.createdBy ? a.createdBy.displayName?.trim() || a.createdBy.email || null : null,
+      hasPdf: Boolean(a.generatedPdfStorageKey),
+    };
+  });
 
   const templateSummary = {
     total: templates.length,
@@ -133,7 +167,7 @@ export default async function DokumentetPage({
       <AppSubBar
         eyebrow="Menaxhimi i dokumenteve"
         title="Dokumentet"
-        description="Regjistri i çdo dokumenti të lëshuar — kontrata, pushime, largime, aneks dhe vërejtje."
+        description="Kontrata, anekse, vendime pushimi dhe largimi, vërejtje. Lëshohen këtu dhe ruhen në regjistër."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" size="sm" asChild>
@@ -147,20 +181,25 @@ export default async function DokumentetPage({
                 }))}
               />
             </WarningIssueTrigger>
-            <Button asChild>
-              <Link href="/dokumentet/generate">Gjenero dokumente</Link>
-            </Button>
           </div>
         }
       />
+      {composerOptions ? (
+        <DocumentComposer
+          options={composerOptions}
+          initialCategory={composeCategory || undefined}
+          initialEmployeeId={composeEmployeeId || undefined}
+        />
+      ) : null}
       <DocumentsDashboardClient
-        artifacts={artifactRows}
+        canCompose={Boolean(composerOptions)}
+        rows={registerRows}
         counts={counts}
         page={{
-          page: artifactPage.page,
-          pageCount: artifactPage.pageCount,
-          total: artifactPage.total,
-          pageSize: artifactPage.pageSize,
+          page: registerPage.page,
+          pageCount: registerPage.pageCount,
+          total: registerPage.total,
+          pageSize: registerPage.pageSize,
         }}
         filtersActive={filtersActive}
         templateSummary={templateSummary}

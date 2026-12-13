@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import type { PayrollCorrectionKind } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { companyContextErrorMessage, getCompanyContext } from "@/server/company-context";
+import { companyContextErrorMessage, getCompanyContext, permissionSubjectOf, requireCapability } from "@/server/company-context";
+import { can } from "@/server/permissions";
 import {
   approvePayroll,
   archivePayroll,
@@ -32,6 +33,7 @@ import {
   formatPayrollFieldErrors,
 } from "@/modules/payroll/validators/payroll-schemas";
 import { resolvePayrollMonthWorkingTime } from "@/modules/payroll/services/payroll-working-time-service";
+import { timeClockOwnsMonth } from "@/modules/payroll/services/payroll-timeclock-sync-service";
 import { listEmployeesEligibleForPayrollSelection } from "@/modules/payroll/services/payroll-selection-service";
 
 export type PayrollActionResult<T = undefined> =
@@ -83,7 +85,13 @@ export async function payrollSelectionPreviewAction(
   if (!wt || !settings) {
     return { ok: false, error: "Mungon PayrollSettings për këtë kompani." };
   }
-  const employees = await listEmployeesEligibleForPayrollSelection(companyId, year, month);
+  const employeesRaw = await listEmployeesEligibleForPayrollSelection(companyId, year, month);
+  // The picker needs names and eligibility, not compensation. Anyone with
+  // company context may open it, so the roster's money fields are redacted
+  // for viewers without salary visibility.
+  const employees = can(permissionSubjectOf(result.context), "salaries.view")
+    ? employeesRaw
+    : employeesRaw.map((e) => ({ ...e, baseSalaryMonthly: null, targetNetMonthly: null }));
   return {
     ok: true,
     data: {
@@ -103,9 +111,9 @@ export async function payrollSelectionPreviewAction(
 }
 
 export async function createPayrollDraftAction(raw: unknown): Promise<PayrollActionResult<{ id: string }>> {
-  const result = await getCompanyContext();
+  const result = await requireCapability("payroll.prepare");
   if (!result.ok) {
-    return { ok: false, error: companyContextErrorMessage(result.reason) };
+    return { ok: false, error: result.error };
   }
   const { companyId, user } = result.context;
   const parsed = payrollCreateSchema.safeParse(raw);
@@ -139,8 +147,8 @@ export async function createPayrollDraftAction(raw: unknown): Promise<PayrollAct
 }
 
 export async function regeneratePayrollAction(payrollId: string): Promise<PayrollActionResult> {
-  const result = await getCompanyContext();
-  if (!result.ok) return { ok: false, error: companyContextErrorMessage(result.reason) };
+  const result = await requireCapability("payroll.prepare");
+  if (!result.ok) return { ok: false, error: result.error };
   const { companyId, user } = result.context;
   const res = await regeneratePayrollEntriesAndCalculate(companyId, payrollId, user.id);
   if (!res.ok) return { ok: false, error: res.error };
@@ -153,8 +161,8 @@ export async function regeneratePayrollAction(payrollId: string): Promise<Payrol
 export async function includeAllEmployeesInPayrollAction(
   payrollId: string,
 ): Promise<PayrollActionResult> {
-  const result = await getCompanyContext();
-  if (!result.ok) return { ok: false, error: companyContextErrorMessage(result.reason) };
+  const result = await requireCapability("payroll.prepare");
+  if (!result.ok) return { ok: false, error: result.error };
   const { companyId, user } = result.context;
   const res = await includeAllEmployeesInPayroll(companyId, payrollId, user.id);
   if (!res.ok) return { ok: false, error: res.error };
@@ -164,8 +172,8 @@ export async function includeAllEmployeesInPayrollAction(
 }
 
 export async function reviewPayrollAction(payrollId: string): Promise<PayrollActionResult> {
-  const result = await getCompanyContext();
-  if (!result.ok) return { ok: false, error: companyContextErrorMessage(result.reason) };
+  const result = await requireCapability("payroll.signoff");
+  if (!result.ok) return { ok: false, error: result.error };
   const { companyId, user } = result.context;
   const res = await reviewPayrollExplicit(companyId, payrollId, user.id);
   if (!res.ok) return { ok: false, error: res.error };
@@ -175,8 +183,8 @@ export async function reviewPayrollAction(payrollId: string): Promise<PayrollAct
 }
 
 export async function returnPayrollReviewToDraftAction(payrollId: string): Promise<PayrollActionResult> {
-  const result = await getCompanyContext();
-  if (!result.ok) return { ok: false, error: companyContextErrorMessage(result.reason) };
+  const result = await requireCapability("payroll.signoff");
+  if (!result.ok) return { ok: false, error: result.error };
   const { companyId, user } = result.context;
   const res = await returnPayrollReviewToDraft(companyId, payrollId, user.id);
   if (!res.ok) return { ok: false, error: res.error };
@@ -186,8 +194,8 @@ export async function returnPayrollReviewToDraftAction(payrollId: string): Promi
 }
 
 export async function approvePayrollAction(payrollId: string): Promise<PayrollActionResult> {
-  const result = await getCompanyContext();
-  if (!result.ok) return { ok: false, error: companyContextErrorMessage(result.reason) };
+  const result = await requireCapability("payroll.signoff");
+  if (!result.ok) return { ok: false, error: result.error };
   const { companyId, user } = result.context;
   const res = await approvePayroll(companyId, payrollId, user.id);
   if (!res.ok) return { ok: false, error: res.error };
@@ -197,8 +205,8 @@ export async function approvePayrollAction(payrollId: string): Promise<PayrollAc
 }
 
 export async function validatePayrollAction(payrollId: string): Promise<PayrollActionResult<{ warnings: string[] }>> {
-  const result = await getCompanyContext();
-  if (!result.ok) return { ok: false, error: companyContextErrorMessage(result.reason) };
+  const result = await requireCapability("payroll.prepare");
+  if (!result.ok) return { ok: false, error: result.error };
   const { companyId } = result.context;
   const res = await validatePayrollSpreadsheet(companyId, payrollId);
   if (!res.ok) return { ok: false, error: res.error };
@@ -207,8 +215,8 @@ export async function validatePayrollAction(payrollId: string): Promise<PayrollA
 }
 
 export async function lockPayrollAction(payrollId: string): Promise<PayrollActionResult> {
-  const result = await getCompanyContext();
-  if (!result.ok) return { ok: false, error: companyContextErrorMessage(result.reason) };
+  const result = await requireCapability("payroll.signoff");
+  if (!result.ok) return { ok: false, error: result.error };
   const { companyId, user } = result.context;
   const res = await lockPayrollWithSnapshot(companyId, payrollId, user.id);
   if (!res.ok) return { ok: false, error: res.error };
@@ -218,8 +226,8 @@ export async function lockPayrollAction(payrollId: string): Promise<PayrollActio
 }
 
 export async function archivePayrollAction(payrollId: string): Promise<PayrollActionResult> {
-  const result = await getCompanyContext();
-  if (!result.ok) return { ok: false, error: companyContextErrorMessage(result.reason) };
+  const result = await requireCapability("payroll.signoff");
+  if (!result.ok) return { ok: false, error: result.error };
   const { companyId, user } = result.context;
   const res = await archivePayroll(companyId, payrollId, user.id);
   if (!res.ok) return { ok: false, error: res.error };
@@ -229,8 +237,12 @@ export async function archivePayrollAction(payrollId: string): Promise<PayrollAc
 }
 
 export async function generatePayrollAtkExportAction(payrollId: string): Promise<PayrollActionResult<{ exportId: string }>> {
-  const result = await getCompanyContext();
-  if (!result.ok) return { ok: false, error: companyContextErrorMessage(result.reason) };
+  const result = await requireCapability("payroll.prepare");
+  if (!result.ok) return { ok: false, error: result.error };
+  // The ATK workbook lists every employee's gross/tax/pension.
+  if (!can(permissionSubjectOf(result.context), "salaries.full")) {
+    return { ok: false, error: "Nuk keni leje të shihni totalet dhe eksportet e pagave." };
+  }
   const { companyId, user } = result.context;
 
   const res = await generatePayrollAtkExport({ companyId, payrollId, actorUserId: user.id });
@@ -241,8 +253,8 @@ export async function generatePayrollAtkExportAction(payrollId: string): Promise
 }
 
 export async function archivePayrollAtkExportAction(exportId: string): Promise<PayrollActionResult> {
-  const result = await getCompanyContext();
-  if (!result.ok) return { ok: false, error: companyContextErrorMessage(result.reason) };
+  const result = await requireCapability("payroll.prepare");
+  if (!result.ok) return { ok: false, error: result.error };
   const { companyId, user } = result.context;
 
   const row = await prisma.payrollATKExport.findFirst({
@@ -259,8 +271,12 @@ export async function archivePayrollAtkExportAction(exportId: string): Promise<P
 }
 
 export async function generatePayrollPdfsAction(payrollId: string): Promise<PayrollActionResult> {
-  const result = await getCompanyContext();
-  if (!result.ok) return { ok: false, error: companyContextErrorMessage(result.reason) };
+  const result = await requireCapability("payroll.prepare");
+  if (!result.ok) return { ok: false, error: result.error };
+  // Payslips and registers print every employee's amounts.
+  if (!can(permissionSubjectOf(result.context), "salaries.full")) {
+    return { ok: false, error: "Nuk keni leje të shihni totalet dhe eksportet e pagave." };
+  }
   const { companyId, user } = result.context;
 
   const payroll = await prisma.payroll.findFirst({
@@ -282,9 +298,45 @@ export async function generatePayrollPdfsAction(payrollId: string): Promise<Payr
   return { ok: true };
 }
 
+/** The hour columns Prezenca writes; the spreadsheet must not fight it. */
+const CLOCK_OWNED_FIELDS = [
+  "actualRegularHours",
+  "overtimeHours",
+  "weekendHours",
+  "holidayHours",
+  "nightHours",
+] as const;
+
+/**
+ * Hiding the cell is not a gate — this is the server-side rule. A hand edit to
+ * a clock-owned hour column is rejected here, in the action, so the time-clock
+ * sync itself (which calls the service directly) can still write them.
+ */
+async function rejectIfClockOwned(
+  companyId: string,
+  entryId: string,
+  patch: Record<string, unknown>,
+): Promise<string | null> {
+  if (!CLOCK_OWNED_FIELDS.some((f) => patch[f] !== undefined)) return null;
+  const entry = await prisma.payrollEntry.findFirst({
+    where: { id: entryId, payroll: { companyId } },
+    select: { employeeId: true, payroll: { select: { year: true, month: true } } },
+  });
+  if (!entry) return null; // the service will report "not found" properly
+  const owned = await timeClockOwnsMonth(
+    companyId,
+    entry.employeeId,
+    entry.payroll.year,
+    entry.payroll.month,
+  );
+  return owned
+    ? "Orët e këtij punonjësi vijnë nga ora e punës — rregullohen te Prezenca, jo në tabelë."
+    : null;
+}
+
 export async function updatePayrollEntryAction(raw: unknown): Promise<PayrollActionResult> {
-  const result = await getCompanyContext();
-  if (!result.ok) return { ok: false, error: companyContextErrorMessage(result.reason) };
+  const result = await requireCapability("payroll.prepare");
+  if (!result.ok) return { ok: false, error: result.error };
   const { companyId, user } = result.context;
   const parsed = payrollEntryPatchSchema.safeParse(raw);
   if (!parsed.success) {
@@ -296,6 +348,23 @@ export async function updatePayrollEntryAction(raw: unknown): Promise<PayrollAct
   }
   const { payrollId, entryId, ...patch } = parsed.data;
   void payrollId;
+  // Writing money blind is a covert channel (set a gross override, watch a
+  // dashboard count move) and workflow nonsense — a blind preparer edits
+  // hours, never amounts. Bonus/Avans are amounts too.
+  if (!can(permissionSubjectOf(result.context), "salaries.view")) {
+    const moneyKeys = [
+      "manualGrossOverride",
+      "manualNetOverride",
+      "bonuses",
+      "salaryAdvanceDeduction",
+      "otherDeductions",
+    ] as const;
+    if (moneyKeys.some((k) => (patch as Record<string, unknown>)[k] !== undefined)) {
+      return { ok: false, error: "Nuk keni leje të ndryshoni shuma — vetëm orët." };
+    }
+  }
+  const ownedError = await rejectIfClockOwned(companyId, entryId, patch);
+  if (ownedError) return { ok: false, error: ownedError };
   const res = await updatePayrollEntryAmounts(companyId, entryId, patch, user.id);
   if (!res.ok) return { ok: false, error: res.error };
   safeRevalidatePath(`/pagat/${parsed.data.payrollId}`);
@@ -303,8 +372,8 @@ export async function updatePayrollEntryAction(raw: unknown): Promise<PayrollAct
 }
 
 export async function patchPayrollEntriesBulkAction(raw: unknown): Promise<PayrollActionResult> {
-  const result = await getCompanyContext();
-  if (!result.ok) return { ok: false, error: companyContextErrorMessage(result.reason) };
+  const result = await requireCapability("payroll.prepare");
+  if (!result.ok) return { ok: false, error: result.error };
   const { companyId, user } = result.context;
   const parsed = payrollBulkPatchSchema.safeParse(raw);
   if (!parsed.success) {
@@ -318,6 +387,26 @@ export async function patchPayrollEntriesBulkAction(raw: unknown): Promise<Payro
     const { entryId, ...rest } = r;
     return { entryId, patch: rest };
   });
+  // Same rule as the single-cell action: a viewer without salary visibility
+  // edits hours, never amounts.
+  if (!can(permissionSubjectOf(result.context), "salaries.view")) {
+    const moneyKeys = [
+      "manualGrossOverride",
+      "manualNetOverride",
+      "bonuses",
+      "salaryAdvanceDeduction",
+      "otherDeductions",
+    ] as const;
+    for (const row of rows) {
+      if (moneyKeys.some((k) => (row.patch as Record<string, unknown>)[k] !== undefined)) {
+        return { ok: false, error: "Nuk keni leje të ndryshoni shuma — vetëm orët." };
+      }
+    }
+  }
+  for (const row of rows) {
+    const ownedError = await rejectIfClockOwned(companyId, row.entryId, row.patch);
+    if (ownedError) return { ok: false, error: ownedError };
+  }
   const res = await patchPayrollEntriesBulk(companyId, parsed.data.payrollId, rows, user.id);
   if (!res.ok) return { ok: false, error: res.error };
   safeRevalidatePath(`/pagat/${parsed.data.payrollId}`);
@@ -325,9 +414,13 @@ export async function patchPayrollEntriesBulkAction(raw: unknown): Promise<Payro
 }
 
 export async function createPayrollCorrectionAction(raw: unknown): Promise<PayrollActionResult<{ id: string }>> {
-  const result = await getCompanyContext();
-  if (!result.ok) return { ok: false, error: companyContextErrorMessage(result.reason) };
+  const result = await requireCapability("payroll.prepare");
+  if (!result.ok) return { ok: false, error: result.error };
   const { companyId, user } = result.context;
+  // A correction IS an amount; a viewer who may not see money may not write it.
+  if (!can(permissionSubjectOf(result.context), "salaries.view")) {
+    return { ok: false, error: "Nuk keni leje të shihni shumat e pagave." };
+  }
   const parsed = payrollCorrectionCreateSchema.safeParse(raw);
   if (!parsed.success) {
     return {

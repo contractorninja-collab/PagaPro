@@ -1,6 +1,12 @@
 import { Prisma } from "@prisma/client";
 import type { Employee, PayrollEntryStatus, PayrollPeriodStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import {
+  redactPayrollDetail,
+  redactPayrollListRow,
+  type RedactedPayrollDetail,
+  type SalaryViewer,
+} from "@/server/salary-redaction";
 import { calendarDaysInMonth } from "@/modules/payroll/helpers/payroll-anchor";
 import { payrollMonthLabel } from "@/modules/payroll/helpers/month-label";
 import { decimalToPlain } from "@/modules/payroll/helpers/money-format";
@@ -21,10 +27,15 @@ import {
 import { statutorySickLeavePayPercent } from "@/modules/payroll/calculation/legislation/sick-pay";
 import { generatePayrollPdfArtifacts } from "@/modules/payroll/services/payroll-pdf-service";
 import { countWeekdaysInclusiveUtc } from "@/modules/payroll/helpers/weekday-count";
+import {
+  countWorkingDaysInWindow,
+  resolveEmploymentWindow,
+  type EmploymentWindow,
+} from "@/modules/payroll/calculation/employment-window";
 
 const EDITABLE: PayrollPeriodStatus[] = ["DRAFT"];
 
-function payrollNotEditableMessage(status: PayrollPeriodStatus): string | null {
+export function payrollNotEditableMessage(status: PayrollPeriodStatus): string | null {
   if (!EDITABLE.includes(status)) {
     return "Ky payroll nuk mund të modifikohet në këtë status (vetëm DRAFT).";
   }
@@ -49,16 +60,63 @@ function payrollCalculationBreakdownAsJson(breakdown: Record<string, unknown>): 
   return JSON.parse(JSON.stringify(breakdown)) as object;
 }
 
+/**
+ * The days each candidate was actually employed inside the payroll month.
+ *
+ * Employees with no period rows fall back to their hire/termination dates, so
+ * anyone predating the EmploymentPeriod table keeps behaving exactly as before
+ * — dropping them from payroll would be a worse bug than the one this fixes.
+ */
+async function resolveEmploymentWindowsForEmployees(
+  companyId: string,
+  employees: Employee[],
+  start: Date,
+  end: Date,
+): Promise<Record<string, EmploymentWindow>> {
+  if (employees.length === 0) return {};
+
+  const periods = await prisma.employmentPeriod.findMany({
+    where: { companyId, employeeId: { in: employees.map((e) => e.id) } },
+    select: { employeeId: true, startedAt: true, endedAt: true },
+    orderBy: { startedAt: "asc" },
+  });
+
+  const byEmployee = new Map<string, { startedAt: Date; endedAt: Date | null }[]>();
+  for (const p of periods) {
+    const list = byEmployee.get(p.employeeId) ?? [];
+    list.push({ startedAt: p.startedAt, endedAt: p.endedAt });
+    byEmployee.set(p.employeeId, list);
+  }
+
+  const out: Record<string, EmploymentWindow> = {};
+  for (const employee of employees) {
+    out[employee.id] = resolveEmploymentWindow({
+      periods: byEmployee.get(employee.id) ?? [],
+      hireDate: employee.hireDate,
+      terminationDate: employee.terminationDate,
+      monthStart: start,
+      monthEnd: end,
+    });
+  }
+  return out;
+}
+
 async function findEmployeesEligibleForPayrollMonth(
   companyId: string,
   year: number,
   month: number,
   start: Date,
   end: Date,
-): Promise<{ ok: true; employees: Employee[] } | { ok: false; error: string }> {
+): Promise<
+  { ok: true; employees: Employee[]; windows: Record<string, EmploymentWindow> } | { ok: false; error: string }
+> {
   const eligibleWhere = {
     companyId,
     employmentType: "EMPLOYEE" as const,
+    // A profile whose salary Finance has not set yet cannot be calculated —
+    // and the engine's behavior on a 0 salary ranges from a silent zero row
+    // to aborting the whole company's run. Excluded until completed.
+    salaryPending: false,
     hireDate: { lte: end },
     OR: [
       {
@@ -72,13 +130,20 @@ async function findEmployeesEligibleForPayrollMonth(
     ],
   };
 
-  const employees = await prisma.employee.findMany({
+  const candidates = await prisma.employee.findMany({
     where: eligibleWhere,
     orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
   });
 
+  // The WHERE above is a superset: it reads two Employee columns, which cannot
+  // express a gap in employment. Someone re-hired after a break has a cleared
+  // terminationDate and their original hireDate, so every month in between still
+  // matches. The employment periods are what settle it.
+  const windows = await resolveEmploymentWindowsForEmployees(companyId, candidates, start, end);
+  const employees = candidates.filter((e) => windows[e.id]?.employed);
+
   if (employees.length > 0) {
-    return { ok: true, employees };
+    return { ok: true, employees, windows };
   }
 
   const totalInCompany = await prisma.employee.count({ where: { companyId } });
@@ -142,7 +207,7 @@ async function findEmployeesEligibleForPayrollMonth(
   };
 }
 
-export async function listPayrollsForCompany(companyId: string, year?: number) {
+export async function listPayrollsForCompany(companyId: string, viewer: SalaryViewer, year?: number) {
   const rows = await prisma.payroll.findMany({
     where: {
       companyId,
@@ -171,21 +236,28 @@ export async function listPayrollsForCompany(companyId: string, year?: number) {
   });
   const companyLabel = company?.tradeName?.trim() || company?.legalName || "";
 
-  return rows.map((p) => ({
+  // One count decides whether STANDARD viewers may see period totals at all —
+  // a total minus their visible rows would reveal the confidential remainder.
+  const confidentialCount = await prisma.employee.count({
+    where: { companyId, salaryConfidential: true },
+  });
+  const anyConfidential = confidentialCount > 0;
+
+  return rows.map((p) => redactPayrollListRow({
     id: p.id,
     year: p.year,
     month: p.month,
     monthLabel: payrollMonthLabel(p.year, p.month),
     companyLabel,
     employeeCount: p._count.entries,
-    totalGross: decimalToPlain(grossMap.get(p.id)),
-    totalNet: decimalToPlain(netMap.get(p.id)),
+    totalGross: decimalToPlain(grossMap.get(p.id)) as string | null,
+    totalNet: decimalToPlain(netMap.get(p.id)) as string | null,
     status: p.status,
     createdAt: p.createdAt.toISOString(),
-  }));
+  }, viewer, { anyConfidential }));
 }
 
-export async function getPayrollDetailDto(companyId: string, payrollId: string) {
+async function getPayrollDetailRaw(companyId: string, payrollId: string) {
   const payroll = await prisma.payroll.findFirst({
     where: { id: payrollId, companyId },
     include: {
@@ -213,6 +285,8 @@ export async function getPayrollDetailDto(companyId: string, payrollId: string) 
               personalId: true,
               employmentType: true,
               jobTitle: true,
+              salaryConfidential: true,
+              salaryPending: true,
             },
           },
           adjustments: true,
@@ -226,8 +300,33 @@ export async function getPayrollDetailDto(companyId: string, payrollId: string) 
 
   const company = await prisma.company.findUnique({
     where: { id: companyId },
-    select: { legalName: true, tradeName: true },
+    select: { legalName: true, tradeName: true, timeClockEnabled: true },
   });
+
+  /**
+   * Rows whose hour columns the badge clock owns: the module is on and the
+   * employee actually punched in this month. The spreadsheet greys those cells
+   * and the action layer refuses hand edits to them — Prezenca is where such
+   * hours are corrected.
+   */
+  const clockOwnedEmployeeIds = new Set<string>();
+  if (company?.timeClockEnabled) {
+    const monthStart = new Date(Date.UTC(payroll.year, payroll.month - 1, 1));
+    const monthEnd = new Date(Date.UTC(payroll.year, payroll.month, 0, 23, 59, 59, 999));
+    const dayMs = 24 * 60 * 60 * 1000;
+    const punched = await prisma.timeClockPunch.groupBy({
+      by: ["employeeId"],
+      where: {
+        companyId,
+        voidedAt: null,
+        occurredAt: {
+          gte: new Date(monthStart.getTime() - dayMs),
+          lte: new Date(monthEnd.getTime() + dayMs),
+        },
+      },
+    });
+    for (const p of punched) clockOwnedEmployeeIds.add(p.employeeId);
+  }
 
   const activities = await prisma.domainActivity.findMany({
     where: { companyId, entityType: "Payroll", entityId: payrollId },
@@ -339,6 +438,10 @@ export async function getPayrollDetailDto(companyId: string, payrollId: string) 
       jobTitle: e.jobTitleSnapshot ?? e.employee.jobTitle ?? "",
       personalId: e.employee.personalId,
       employmentType: e.employmentTypeSnapshot,
+      /** High-level personnel — STANDARD-tier viewers get this row masked. */
+      salaryConfidential: e.employee.salaryConfidential,
+      /** Profile still waiting for Finance to set a salary. */
+      salaryPending: e.employee.salaryPending,
       isLocked: e.isLocked,
       expectedWorkingDays: e.expectedWorkingDays,
       expectedRegularHours: e.expectedRegularHours != null ? decimalToPlain(e.expectedRegularHours) : null,
@@ -375,6 +478,7 @@ export async function getPayrollDetailDto(companyId: string, payrollId: string) 
       manualNetReason: e.manualNetReason,
       notes: e.notes,
       paidDays: decimalToPlain(e.paidDays),
+      timeClockOwned: clockOwnedEmployeeIds.has(e.employee.id),
       breakdown: jsonSerializableClone(e.calculationBreakdown),
       adjustments: e.adjustments.map((a) => ({
         id: a.id,
@@ -513,8 +617,29 @@ export async function createPayrollDraft(
  * rebuild pro-rates a leaver instead of paying them a whole month. Callers that
  * know the last working day (the termination workflow) override these.
  */
-function terminationDayCaps(employees: Employee[], start: Date, end: Date): Record<string, Date> {
+/**
+ * Last day worked this month for everyone leaving in it. `Employee.terminationDate`
+ * is only written when a termination is completed, and completion comes after the
+ * final payroll — so an approved, not-yet-completed termination supplies its own
+ * last working day, or a recalculation would pay the leaver a full month.
+ */
+async function terminationDayCaps(
+  companyId: string,
+  employees: Employee[],
+  start: Date,
+  end: Date,
+): Promise<Record<string, Date>> {
   const caps: Record<string, Date> = {};
+  const approved = await prisma.termination.findMany({
+    where: {
+      companyId,
+      status: "APPROVED",
+      employeeId: { in: employees.map((e) => e.id) },
+      lastWorkingDay: { gte: start, lte: end },
+    },
+    select: { employeeId: true, lastWorkingDay: true },
+  });
+  for (const t of approved) caps[t.employeeId] = t.lastWorkingDay;
   for (const employee of employees) {
     const left = employee.terminationDate;
     if (left && left >= start && left <= end) caps[employee.id] = left;
@@ -534,11 +659,17 @@ async function createPayrollEntriesForEmployeesTx(
     wt: NonNullable<Awaited<ReturnType<typeof resolvePayrollMonthWorkingTime>>>;
     sickPct: string;
     lastWorkingDayByEmployeeId?: Record<string, Date>;
+    /** Days actually employed this month, per employee — drives the pro-rata. */
+    employmentWindows?: Record<string, EmploymentWindow>;
     entryStatus: PayrollEntryStatus;
     lineOverridesByEmployeeId?: Record<string, Partial<SpreadsheetLineComputationInput>>;
   },
 ): Promise<{ aggPaidLeaveHrs: number; aggSickLeaveHrs: number; aggUnpaidLeaveHrs: number }> {
   const wd = params.wt.expectedWorkingDays;
+  // The full-month figure already excludes weekday public holidays, so a partial
+  // window has to exclude them too — otherwise a short month credits a day the
+  // denominator removed.
+  const holidayIsoDates = new Set(params.wt.weekdayPublicHolidayDates ?? []);
   const { start, end } = periodBoundsUtc(params.payrollYear, params.payrollMonth);
   const days = calendarDaysInMonth(params.payrollYear, params.payrollMonth);
 
@@ -552,6 +683,14 @@ async function createPayrollEntriesForEmployeesTx(
     standardWeeklyHours: params.wt.standardWeeklyHours,
     nightWorkPeriodDescription: params.wt.nightWorkPeriodDescription,
   };
+
+  // Resolved once; the snapshot must say where the person worked THIS month,
+  // and the name survives even if the department is later renamed or removed.
+  const departments = await tx.department.findMany({
+    where: { companyId: params.companyId },
+    select: { id: true, name: true },
+  });
+  const departmentNameById = new Map(departments.map((d) => [d.id, d.name]));
 
   let aggPaidLeaveHrs = 0;
   let aggSickLeaveHrs = 0;
@@ -607,11 +746,33 @@ async function createPayrollEntriesForEmployeesTx(
     let lineWd = wd;
     let expHoursForLine = empFullMonthHours;
     const lwCap = params.lastWorkingDayByEmployeeId?.[emp.id];
-    if (lwCap) {
-      const effectiveEnd = lwCap.getTime() < end.getTime() ? lwCap : end;
-      const effectiveStart = emp.hireDate.getTime() > start.getTime() ? emp.hireDate : start;
-      const partialWd = countWeekdaysInclusiveUtc(effectiveStart, effectiveEnd);
-      lineWd = Math.max(0, partialWd);
+    const employmentWindow = params.employmentWindows?.[emp.id];
+
+    // Pro-rata used to run only when a termination cap existed, so a leaver was
+    // pro-rated and a joiner was not — someone hired on the 20th was paid the
+    // whole month, and every gap month of a re-hired employee was too. The days
+    // now come from the window the person was actually employed, and the
+    // termination workflow's own last-working-day still caps it on top.
+    if (employmentWindow || lwCap) {
+      const capped: EmploymentWindow | undefined = employmentWindow
+        ? lwCap
+          ? {
+              ...employmentWindow,
+              segments: employmentWindow.segments
+                .map((s) => ({ start: s.start, end: s.end.getTime() < lwCap.getTime() ? s.end : lwCap }))
+                .filter((s) => s.start.getTime() <= s.end.getTime()),
+            }
+          : employmentWindow
+        : undefined;
+
+      if (capped) {
+        lineWd = Math.max(0, countWorkingDaysInWindow(capped, holidayIsoDates));
+      } else if (lwCap) {
+        // No window (should not happen, but a payroll line must never guess high).
+        const effectiveEnd = lwCap.getTime() < end.getTime() ? lwCap : end;
+        const effectiveStart = emp.hireDate.getTime() > start.getTime() ? emp.hireDate : start;
+        lineWd = Math.max(0, countWeekdaysInclusiveUtc(effectiveStart, effectiveEnd));
+      }
       expHoursForLine = lineWd * dailyH;
     }
 
@@ -666,7 +827,10 @@ async function createPayrollEntriesForEmployeesTx(
     );
 
     if (!calc.ok) {
-      throw new Error(calc.issues.map((i) => i.message).join("; "));
+      // Below-minimum is a WARNING on an ok line now, never an issue here —
+      // what remains are genuine computation failures. Name the person.
+      const who = `${emp.firstName} ${emp.lastName}`.trim();
+      throw new Error(`${who}: ${calc.issues.map((i) => i.message).join("; ")}`);
     }
 
     const v = calc.value;
@@ -681,6 +845,10 @@ async function createPayrollEntriesForEmployeesTx(
         calendarDaysInMonth: days,
         paidDays: new Prisma.Decimal(lineWd),
         jobTitleSnapshot: emp.jobTitle,
+        departmentIdSnapshot: emp.departmentId,
+        departmentNameSnapshot: emp.departmentId
+          ? departmentNameById.get(emp.departmentId) ?? null
+          : null,
         compensationBasisSnapshot: emp.compensationBasis,
         contractGrossMonthlySnapshot: emp.baseSalaryMonthly,
         contractNetMonthlySnapshot: emp.targetNetMonthly,
@@ -790,6 +958,7 @@ export async function recalculatePayrollEntriesForEmployees(params: {
 
   const employees = eligibleFiltered.filter((e) => employeeIds.includes(e.id));
   const entryStatus = params.entryStatus ?? "FINAL";
+  const leaverCaps = await terminationDayCaps(params.companyId, employees, start, end);
 
   let leaveTotals = { aggPaidLeaveHrs: 0, aggSickLeaveHrs: 0, aggUnpaidLeaveHrs: 0 };
 
@@ -833,10 +1002,11 @@ export async function recalculatePayrollEntriesForEmployees(params: {
         wt,
         sickPct,
         lastWorkingDayByEmployeeId: {
-          ...terminationDayCaps(employees, start, end),
+          ...leaverCaps,
           ...(params.lastWorkingDayByEmployeeId ?? {}),
         },
         entryStatus,
+        employmentWindows: picked.windows,
         lineOverridesByEmployeeId: params.lineOverridesByEmployeeId,
       });
 
@@ -944,6 +1114,7 @@ export async function regeneratePayrollEntriesAndCalculate(
   const inclSet = new Set(inclusion.map((i) => i.employeeId));
 
   const employees = picked.employees.filter((e) => inclSet.size === 0 || inclSet.has(e.id));
+  const leaverCaps = await terminationDayCaps(companyId, employees, start, end);
 
   // The rebuild below deletes every entry first. Refuse rather than empty a draft
   // that cannot be repopulated — that silently destroyed calculated lines.
@@ -974,7 +1145,8 @@ export async function regeneratePayrollEntriesAndCalculate(
         ctx,
         wt,
         sickPct,
-        lastWorkingDayByEmployeeId: terminationDayCaps(employees, start, end),
+        lastWorkingDayByEmployeeId: leaverCaps,
+        employmentWindows: picked.windows,
         entryStatus: "FINAL",
       });
       aggPaidLeaveHrs = totals.aggPaidLeaveHrs;
@@ -1036,6 +1208,12 @@ export async function reviewPayrollExplicit(
   const payroll = await prisma.payroll.findFirst({ where: { id: payrollId, companyId } });
   if (!payroll) return { ok: false, error: "Payroll nuk u gjet." };
   if (payroll.status !== "DRAFT") return { ok: false, error: "Vetëm payroll-i në DRAFT kalon në REVIEWED manualisht." };
+  // Valido first — this was the side door around the check in approvePayroll:
+  // DRAFT→REVIEWED here, then approve accepts REVIEWED without ever validating.
+  // clearPayrollValidation wipes validatedAt on any edit, so the gate is real.
+  if (payroll.validatedAt == null) {
+    return { ok: false, error: "Ekzekutoni «Valido» para se ta shënoni si të shqyrtuar." };
+  }
 
   await prisma.payroll.update({
     where: { id: payrollId },
@@ -1074,6 +1252,12 @@ export async function approvePayroll(
     return { ok: false, error: "Miratimi kërkon payroll në draft." };
   }
   if (payroll._count.entries === 0) return { ok: false, error: "S’ka rreshta pagë për të miratuar." };
+  // Valido-before-Mirato was client-side folklore until now: the detail page
+  // enforced it in the button gating while this service accepted any DRAFT.
+  // REVIEWED rows are exempt — legacy periods predate the validation step.
+  if (payroll.status === "DRAFT" && payroll.validatedAt == null) {
+    return { ok: false, error: "Ekzekutoni «Valido» para miratimit." };
+  }
 
   await prisma.payroll.update({
     where: { id: payrollId },
@@ -1242,6 +1426,12 @@ export type PayrollEntrySpreadsheetPatch = {
   weekendHours?: string;
   holidayHours?: string;
   nightHours?: string;
+  /**
+   * Uplift-only stacked hours (multiplier − 1). Written by the time-clock sync;
+   * the spreadsheet has no cell for them, so hand edits leave them untouched.
+   */
+  overtimeStackHours?: string;
+  nightStackHours?: string;
   manualGrossOverride?: string | null;
   manualNetOverride?: string | null;
   manualGrossReason?: string | null;
@@ -1313,8 +1503,79 @@ export async function updatePayrollEntryAmounts(
   const dailyH =
     Number.isFinite(rawDailyH) && rawDailyH > 0 ? rawDailyH : Number(wt.hoursPerWorkingDay);
   const fullMonthHours = (fullMonthWd * dailyH).toFixed(2);
-  const wd = entry.expectedWorkingDays ?? fullMonthWd;
-  const expHours = entry.expectedRegularHours?.toString() ?? fullMonthHours;
+
+  /**
+   * The stored expected hours are a snapshot from the moment the payroll was
+   * drafted. A termination recorded AFTER drafting never reached that
+   * snapshot, so a leaver's row still expected a full month — the engine then
+   * saw no partial period and enforced the monthly minimum against lawful
+   * pro-rata pay. Re-derive the employment window fresh on every recalc; the
+   * row can only shrink toward the real window, never grow past its snapshot.
+   */
+  const monthStart = new Date(Date.UTC(entry.payroll.year, entry.payroll.month - 1, 1));
+  const monthEnd = new Date(Date.UTC(entry.payroll.year, entry.payroll.month, 0, 23, 59, 59, 999));
+  const freshWindows = await resolveEmploymentWindowsForEmployees(
+    companyId,
+    [entry.employee],
+    monthStart,
+    monthEnd,
+  );
+  const freshWindow = freshWindows[entry.employeeId];
+
+  /**
+   * The Largimet workflow knows the last working day BEFORE the employee row
+   * is formally terminated — creation caps by it, so recalc must too, or a
+   * leaver whose outcome is not yet applied keeps a full-month expectation.
+   */
+  const activeTermination = await prisma.termination.findFirst({
+    where: {
+      companyId,
+      employeeId: entry.employeeId,
+      status: { not: "CANCELLED" },
+      lastWorkingDay: { gte: monthStart, lte: monthEnd },
+    },
+    orderBy: { lastWorkingDay: "desc" },
+    select: { lastWorkingDay: true },
+  });
+  const lwCap = activeTermination?.lastWorkingDay ?? null;
+
+  const snapshotWd = entry.expectedWorkingDays
+    ? Number(entry.expectedWorkingDays)
+    : fullMonthWd;
+  let wd: number = Number.isFinite(snapshotWd) ? snapshotWd : fullMonthWd;
+  const holidaySet = new Set(wt.weekdayPublicHolidayDates ?? []);
+  if (freshWindow?.employed) {
+    const capped: EmploymentWindow = lwCap
+      ? {
+          ...freshWindow,
+          segments: freshWindow.segments
+            .map((seg) => ({
+              start: seg.start,
+              end: seg.end.getTime() < lwCap.getTime() ? seg.end : lwCap,
+            }))
+            .filter((seg) => seg.start.getTime() <= seg.end.getTime()),
+        }
+      : freshWindow;
+    const freshWd = Math.max(0, countWorkingDaysInWindow(capped, holidaySet));
+    if (freshWd < wd) wd = freshWd;
+  } else if (lwCap) {
+    const effectiveStart =
+      entry.employee.hireDate.getTime() > monthStart.getTime()
+        ? entry.employee.hireDate
+        : monthStart;
+    const cappedWd = Math.max(
+      0,
+      countWorkingDaysInWindow(
+        { employed: true, partial: true, segments: [{ start: effectiveStart, end: lwCap }] },
+        holidaySet,
+      ),
+    );
+    if (cappedWd < wd) wd = cappedWd;
+  }
+  const expHours =
+    wd !== snapshotWd || entry.expectedRegularHours == null
+      ? (wd * dailyH).toFixed(2)
+      : entry.expectedRegularHours.toString();
 
   const calendarSnapshot: PayrollMonthCalendarSnapshot = {
     expectedWorkingDays: fullMonthWd,
@@ -1340,6 +1601,8 @@ export async function updatePayrollEntryAmounts(
     weekendHours: pick(patch.weekendHours, entry.weekendHours),
     holidayHours: pick(patch.holidayHours, entry.holidayHours),
     nightHours: pick(patch.nightHours, entry.nightHours),
+    overtimeStackHours: pick(patch.overtimeStackHours, entry.overtimeStackHours),
+    nightStackHours: pick(patch.nightStackHours, entry.nightStackHours),
     bonuses: pick(patch.bonuses, entry.bonuses),
     otherDeductions: pick(patch.otherDeductions, entry.otherDeductions),
     salaryAdvanceDeduction: pick(patch.salaryAdvanceDeduction, entry.salaryAdvanceDeduction),
@@ -1366,7 +1629,10 @@ export async function updatePayrollEntryAmounts(
     calendarSnapshot,
   );
 
-  if (!calc.ok) return { ok: false, error: calc.issues.map((i) => i.message).join("; ") };
+  if (!calc.ok) {
+    // Below-minimum is a WARNING on an ok line now, never an issue here.
+    return { ok: false, error: calc.issues.map((i) => i.message).join("; ") };
+  }
 
   const v = calc.value;
 
@@ -1394,6 +1660,8 @@ export async function updatePayrollEntryAmounts(
       weekendHours: new Prisma.Decimal(lineInput.weekendHours),
       holidayHours: new Prisma.Decimal(lineInput.holidayHours),
       nightHours: new Prisma.Decimal(lineInput.nightHours),
+      overtimeStackHours: new Prisma.Decimal(lineInput.overtimeStackHours ?? "0"),
+      nightStackHours: new Prisma.Decimal(lineInput.nightStackHours ?? "0"),
       hourlyRate: new Prisma.Decimal(v.hourlyRate),
       regularPay: new Prisma.Decimal(v.regularPay),
       paidLeavePay: new Prisma.Decimal(v.paidLeavePay),
@@ -1561,6 +1829,24 @@ export async function validatePayrollSpreadsheet(
   });
 
   return { ok: true, warnings };
+}
+
+type PayrollDetailRaw = NonNullable<Awaited<ReturnType<typeof getPayrollDetailRaw>>>;
+
+/**
+ * The one public reader of a payroll period. The viewer is REQUIRED so no
+ * call site can fetch amounts without saying who is looking; the returned
+ * type carries `string | null` money fields, which is how the compiler
+ * enumerates every consumer that assumed amounts are always present.
+ */
+export async function getPayrollDetailDto(
+  companyId: string,
+  payrollId: string,
+  viewer: SalaryViewer,
+) {
+  const raw = await getPayrollDetailRaw(companyId, payrollId);
+  if (!raw) return null;
+  return redactPayrollDetail(raw, viewer) as RedactedPayrollDetail<PayrollDetailRaw>;
 }
 
 export type PayrollDetailDto = NonNullable<Awaited<ReturnType<typeof getPayrollDetailDto>>>;

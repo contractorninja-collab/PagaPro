@@ -7,7 +7,8 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCompanyAssetStorage } from "@/lib/company-asset-storage";
-import { companyContextErrorMessage, getCompanyContext } from "@/server/company-context";
+import { companyContextErrorMessage, getCompanyContext, requireCapability } from "@/server/company-context";
+import { redactPlaceholderValues } from "@/server/salary-redaction";
 import {
   templateVersionSourceKey,
 } from "@/modules/documents/engine";
@@ -133,9 +134,9 @@ export async function uploadDocumentTemplateVersionAction(
     needsMapping: boolean;
   }>
 > {
-  const auth = await getCompanyContext();
+  const auth = await requireCapability("documents.write");
   if (!auth.ok) {
-    return { ok: false, error: companyContextErrorMessage(auth.reason) };
+    return { ok: false, error: auth.error };
   }
   const { companyId } = auth.context;
 
@@ -284,9 +285,9 @@ export async function uploadDocumentTemplateVersionAction(
 export async function publishDocumentTemplateVersionAction(
   raw: unknown,
 ): Promise<DocumentModuleActionResult> {
-  const auth = await getCompanyContext();
+  const auth = await requireCapability("documents.write");
   if (!auth.ok) {
-    return { ok: false, error: companyContextErrorMessage(auth.reason) };
+    return { ok: false, error: auth.error };
   }
   const { companyId } = auth.context;
 
@@ -342,9 +343,9 @@ export async function publishDocumentTemplateVersionAction(
 export async function saveTemplateMappingAction(
   raw: unknown,
 ): Promise<DocumentModuleActionResult> {
-  const auth = await getCompanyContext();
+  const auth = await requireCapability("documents.write");
   if (!auth.ok) {
-    return { ok: false, error: companyContextErrorMessage(auth.reason) };
+    return { ok: false, error: auth.error };
   }
   const { companyId } = auth.context;
 
@@ -414,9 +415,11 @@ export async function previewPlaceholderValuesAction(
 ): Promise<
   DocumentModuleActionResult<{ values: Record<string, string>; errors: { key: string; message: string }[] }>
 > {
-  const auth = await getCompanyContext();
+  // This returns resolved salary and bank values — it was gated by nothing
+  // but membership. Document authoring rights at minimum.
+  const auth = await requireCapability("documents.write");
   if (!auth.ok) {
-    return { ok: false, error: companyContextErrorMessage(auth.reason) };
+    return { ok: false, error: auth.error };
   }
   const { companyId } = auth.context;
 
@@ -444,21 +447,107 @@ export async function previewPlaceholderValuesAction(
     },
   });
 
+  // Salary placeholders obey the viewer's tier for THIS employee.
+  const subjectEmployee = parsed.data.employeeId
+    ? await prisma.employee.findFirst({
+        where: { id: parsed.data.employeeId, companyId },
+        select: { salaryConfidential: true },
+      })
+    : null;
+  const values = redactPlaceholderValues(
+    result.values,
+    { salaryAccess: auth.context.salaryAccess },
+    subjectEmployee ?? { salaryConfidential: true },
+  );
+
   return {
     ok: true,
     data: {
-      values: result.values,
+      values,
       errors: result.errors.map((e) => ({ key: e.key, message: e.message })),
     },
+  };
+}
+
+const LIVE_PREVIEW_ERRORS: Record<string, string> = {
+  TEMPLATE_NOT_FOUND: "Shablloni nuk u gjet.",
+  SUBJECT_MISMATCH: "Shablloni nuk përputhet me llojin e dokumentit.",
+  CONTEXT_FAILED: "Të dhënat e punonjësit nuk u lexuan për parapamjen.",
+  RENDER_FAILED: "Parapamja nuk u krijua nga ky shabllon.",
+};
+
+/**
+ * The composer's live preview: the document rendered in memory, as it will be
+ * generated, plus the required fields still missing. Writes nothing.
+ */
+export async function renderDocumentLivePreviewAction(
+  raw: unknown,
+): Promise<DocumentModuleActionResult<{ html: string; missing: { key: string; label: string }[] }>> {
+  const auth = await requireCapability("documents.write");
+  if (!auth.ok) {
+    return { ok: false, error: auth.error };
+  }
+  const { companyId } = auth.context;
+
+  const parsed = previewPlaceholderValuesSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, error: "Payload i pavlefshëm." };
+  }
+  const dates = resolvedSubjectIdAndDate({
+    documentTemplateId: "_",
+    subjectKind: parsed.data.subjectKind,
+    subjectId: parsed.data.subjectId,
+    documentDateIso: parsed.data.documentDateIso,
+    contractStartDateIso: parsed.data.contractStartDateIso,
+    contractEndDateIso: parsed.data.contractEndDateIso,
+  });
+
+  const { renderLiveDocumentPreview } = await import(
+    "@/modules/documents/services/document-live-preview-service"
+  );
+  const result = await renderLiveDocumentPreview(prisma, getCompanyAssetStorage(), {
+    companyId,
+    templateVersionId: parsed.data.templateVersionId,
+    subjectKind: parsed.data.subjectKind,
+    subjectId: dates.subjectId,
+    employeeId: parsed.data.employeeId,
+    documentDate: dates.documentDate,
+    contractStartDate: dates.contractStartDate,
+    contractEndDate: dates.contractEndDate,
+    manualOverrides: parsed.data.manualOverrides ?? {},
+    // Salary placeholders obey the viewer's tier for this employee, as in
+    // previewPlaceholderValuesAction.
+    redact: async (values, employeeId) => {
+      const employee = employeeId
+        ? await prisma.employee.findFirst({
+            where: { id: employeeId, companyId },
+            select: { salaryConfidential: true },
+          })
+        : null;
+      return redactPlaceholderValues(
+        values,
+        { salaryAccess: auth.context.salaryAccess },
+        employee ?? { salaryConfidential: true },
+      );
+    },
+  });
+
+  if (!result.ok) {
+    if (result.message) console.error("[pagapro] live document preview failed", result.code, result.message);
+    return { ok: false, error: LIVE_PREVIEW_ERRORS[result.code] ?? "Parapamja dështoi." };
+  }
+  return {
+    ok: true,
+    data: { html: result.html, missing: result.missing.map((m) => ({ key: m.key, label: m.label })) },
   };
 }
 
 export async function setDocumentTemplateActiveAction(
   raw: unknown,
 ): Promise<DocumentModuleActionResult> {
-  const auth = await getCompanyContext();
+  const auth = await requireCapability("documents.write");
   if (!auth.ok) {
-    return { ok: false, error: companyContextErrorMessage(auth.reason) };
+    return { ok: false, error: auth.error };
   }
   const { companyId } = auth.context;
 
@@ -478,9 +567,9 @@ export async function setDocumentTemplateActiveAction(
 export async function updateDocumentTemplateTerminationKeyAction(
   raw: unknown,
 ): Promise<DocumentModuleActionResult> {
-  const auth = await getCompanyContext();
+  const auth = await requireCapability("documents.write");
   if (!auth.ok) {
-    return { ok: false, error: companyContextErrorMessage(auth.reason) };
+    return { ok: false, error: auth.error };
   }
   const { companyId } = auth.context;
 
@@ -688,9 +777,9 @@ async function runGeneration(params: {
 export async function previewDocumentGenerationAction(
   raw: unknown,
 ): Promise<DocumentModuleActionResult<{ artifactId: string }>> {
-  const auth = await getCompanyContext();
+  const auth = await requireCapability("documents.write");
   if (!auth.ok) {
-    return { ok: false, error: companyContextErrorMessage(auth.reason) };
+    return { ok: false, error: auth.error };
   }
   const { companyId, user } = auth.context;
 
@@ -710,9 +799,9 @@ export async function previewDocumentGenerationAction(
 export async function generateFinalDocumentAction(
   raw: unknown,
 ): Promise<DocumentModuleActionResult<{ artifactId: string }>> {
-  const auth = await getCompanyContext();
+  const auth = await requireCapability("documents.write");
   if (!auth.ok) {
-    return { ok: false, error: companyContextErrorMessage(auth.reason) };
+    return { ok: false, error: auth.error };
   }
   const { companyId, user } = auth.context;
 
@@ -789,9 +878,9 @@ export async function generateHrDocumentsBatchAction(
     artifactId?: string;
   }>
 > {
-  const auth = await getCompanyContext();
+  const auth = await requireCapability("documents.write");
   if (!auth.ok) {
-    return { ok: false, error: companyContextErrorMessage(auth.reason) };
+    return { ok: false, error: auth.error };
   }
   const { companyId, user } = auth.context;
 
@@ -834,6 +923,7 @@ export async function generateHrDocumentsBatchAction(
       contractStartDateIso: parsed.data.contractStartDateIso,
       contractEndDateIso: parsed.data.contractEndDateIso,
       title: parsed.data.title,
+      manualOverrides: parsed.data.manualOverrides,
     });
     if (!payload.success) {
       failed.push({ subjectLabel, error: "Payload i pavlefshëm." });
@@ -875,9 +965,9 @@ export async function generateBulkDocumentsAction(
 ): Promise<
   DocumentModuleActionResult<{ generated: number; failed: BulkGenerationFailure[]; artifactIds: string[] }>
 > {
-  const auth = await getCompanyContext();
+  const auth = await requireCapability("documents.write");
   if (!auth.ok) {
-    return { ok: false, error: companyContextErrorMessage(auth.reason) };
+    return { ok: false, error: auth.error };
   }
   const { companyId, user } = auth.context;
 
@@ -967,9 +1057,9 @@ export async function generateContractDocumentsAction(
     artifactId?: string;
   }>
 > {
-  const auth = await getCompanyContext();
+  const auth = await requireCapability("documents.write");
   if (!auth.ok) {
-    return { ok: false, error: companyContextErrorMessage(auth.reason) };
+    return { ok: false, error: auth.error };
   }
   const { companyId } = auth.context;
 
@@ -1029,9 +1119,9 @@ const regeneratePayloadSchema = z.object({
 export async function regenerateDocumentAction(
   raw: unknown,
 ): Promise<DocumentModuleActionResult<{ artifactId: string }>> {
-  const auth = await getCompanyContext();
+  const auth = await requireCapability("documents.write");
   if (!auth.ok) {
-    return { ok: false, error: companyContextErrorMessage(auth.reason) };
+    return { ok: false, error: auth.error };
   }
   const { companyId, user } = auth.context;
 
@@ -1070,9 +1160,9 @@ export async function regenerateDocumentAction(
 }
 
 export async function archiveArtifactAction(raw: unknown): Promise<DocumentModuleActionResult> {
-  const auth = await getCompanyContext();
+  const auth = await requireCapability("documents.write");
   if (!auth.ok) {
-    return { ok: false, error: companyContextErrorMessage(auth.reason) };
+    return { ok: false, error: auth.error };
   }
   const { companyId, user } = auth.context;
 

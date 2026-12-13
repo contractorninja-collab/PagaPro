@@ -1,9 +1,12 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { buttonVariants } from "@/components/ui/button";
+import { StatusPill } from "@/components/patterns/status-pill";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useCan } from "@/components/layout/capability-provider";
 import {
   AlertCircle,
   AlertTriangle,
@@ -25,7 +28,8 @@ import type {
   LeaveTodayCounts,
   OperationalAlert,
 } from "../types/dashboard-types";
-import { CONTRACT_KIND_LABELS_SQ, LEAVE_TYPE_LABELS_SQ } from "../helpers/dashboard-labels";
+import { CONTRACT_TERM_LABELS } from "@/modules/annex/types";
+import { LEAVE_TYPE_LABELS_SQ } from "../helpers/dashboard-labels";
 
 /** ATK monthly-declaration deadline row — computed server-side and passed in. */
 export interface AtkDeadlineItem {
@@ -55,8 +59,8 @@ const TONE_STYLES: Record<QueueTone, { rail: string; tile: string; chip: string 
   },
   neutral: {
     rail: "border-l-[#cbd5e1]",
-    tile: "bg-[#f1f5f9] text-[#475569]",
-    chip: "bg-[#f1f5f9] text-[#64748b]",
+    tile: "bg-fill text-ink-600",
+    chip: "bg-fill text-ink-500",
   },
 };
 
@@ -77,14 +81,11 @@ const ALERT_ICONS: Record<OperationalAlert["severity"], LucideIcon> = {
   info: Info,
 };
 
-const BTN_PRIMARY =
-  "inline-flex h-9 items-center justify-center whitespace-nowrap rounded-[9px] bg-brand-blue px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[#1d4ed8]";
-const BTN_SECONDARY =
-  "inline-flex h-9 items-center justify-center whitespace-nowrap rounded-[9px] border border-[#e2e8f0] bg-white px-4 text-[13px] font-semibold text-[#334155] transition-colors hover:bg-[#eef2f7]";
+const BTN_PRIMARY = buttonVariants({ size: "default" });
+const BTN_SECONDARY = buttonVariants({ variant: "secondary", size: "default" });
 const BTN_APPROVE =
-  "inline-flex h-9 items-center justify-center whitespace-nowrap rounded-[9px] border border-[#dcfce7] bg-[#f0fdf4] px-3.5 text-[13px] font-semibold text-[#16a34a] transition-colors hover:bg-[#dcfce7]";
-const BTN_REJECT =
-  "inline-flex h-9 items-center justify-center whitespace-nowrap rounded-[9px] border border-[#fee2e2] bg-white px-3.5 text-[13px] font-semibold text-[#dc2626] transition-colors hover:bg-[#fef2f2]";
+  "inline-flex h-9 items-center justify-center whitespace-nowrap rounded-btn border border-[#dcfce7] bg-[#f0fdf4] px-3.5 text-[13px] font-semibold text-tone-success-dot transition-colors hover:bg-[#dcfce7]";
+const BTN_REJECT = buttonVariants({ variant: "destructiveOutline", size: "default" });
 
 interface QueueItem {
   key: string;
@@ -105,7 +106,7 @@ function QueueRow({ item }: { item: QueueItem }) {
     <li
       id={item.anchorId}
       className={cn(
-        "flex flex-col gap-3 rounded-xl border border-[#e2e8f0] border-l-[3px] bg-white px-[18px] py-4 shadow-[0_1px_3px_rgba(15,23,42,0.05)] sm:flex-row sm:items-center sm:gap-[15px]",
+        "flex flex-col gap-3 rounded-xl border border-line border-l-[3px] bg-white px-[18px] py-4 shadow-card sm:flex-row sm:items-center sm:gap-[15px]",
         t.rail,
         item.anchorId ? "scroll-mt-24" : undefined,
       )}
@@ -121,20 +122,18 @@ function QueueRow({ item }: { item: QueueItem }) {
         </div>
         <div className="min-w-0 flex-1">
           <div className="mb-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span className="text-[14.5px] font-bold leading-snug text-[#0f172a]">{item.title}</span>
+            <span className="text-[14.5px] font-bold leading-snug text-ink-900">{item.title}</span>
             {item.chip ? (
-              <span
-                className={cn(
-                  "inline-flex h-[19px] items-center rounded-full px-2 text-[10.5px] font-bold uppercase tracking-[0.03em]",
-                  TONE_STYLES[item.chip.tone].chip,
-                )}
+              <StatusPill
+                tone={item.chip.tone === "critical" ? "destructive" : item.chip.tone}
+                size="sm"
               >
                 {item.chip.label}
-              </span>
+              </StatusPill>
             ) : null}
           </div>
           {item.detail ? (
-            <p className="text-[12.5px] leading-relaxed text-[#64748b]">{item.detail}</p>
+            <p className="text-[12.5px] leading-relaxed text-ink-500">{item.detail}</p>
           ) : null}
         </div>
       </div>
@@ -165,6 +164,7 @@ export function DashboardActionCenter(props: {
 }) {
   const router = useRouter();
 
+  const canWriteLeave = useCan("leave.write");
   const [rejectId, setRejectId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -217,7 +217,7 @@ export function DashboardActionCenter(props: {
   props.contractExpiries.forEach((c, idx) => {
     const tone: QueueTone = c.urgency === "7" ? "critical" : c.urgency === "14" ? "warning" : "neutral";
     items.push({
-      key: `contract-${c.contractId}`,
+      key: `contract-${c.employeeId}`,
       tone,
       icon: FileText,
       title: `Kontrata e ${c.employeeName} skadon ${c.daysRemaining === 0 ? "sot" : `për ${c.daysRemaining} ditë`}`,
@@ -225,7 +225,7 @@ export function DashboardActionCenter(props: {
         label: c.urgency === "7" ? "Kritike" : c.urgency === "14" ? "≤ 14 ditë" : "≤ 30 ditë",
         tone,
       },
-      detail: `${c.jobTitle ?? "Pa pozitë"} · ${CONTRACT_KIND_LABELS_SQ[c.contractKind]} · skadon ${formatSqDate(c.endDateIso)}`,
+      detail: `${c.jobTitle ?? "Pa pozitë"} · ${CONTRACT_TERM_LABELS[c.contractTerm]} · skadon ${formatSqDate(c.endDateIso)}`,
       anchorId: idx === 0 ? "contracts-expiry" : undefined,
       action: (
         <>
@@ -261,7 +261,10 @@ export function DashboardActionCenter(props: {
       chip: { label: LEAVE_STATUS_LABELS_SQ[row.status], tone: "warning" },
       detail: `${formatSqDate(row.startDateIso)} – ${formatSqDate(row.endDateIso)} · kërkesë pushimi`,
       anchorId: idx === 0 ? "leave-requests" : undefined,
-      action: (
+      // The row stays — it is the dashboard telling you a decision is waiting,
+      // which is worth knowing even if somebody else has to make it. Only the
+      // two buttons go.
+      action: canWriteLeave ? (
         <>
           <button
             type="button"
@@ -275,7 +278,7 @@ export function DashboardActionCenter(props: {
             Refuzo
           </button>
         </>
-      ),
+      ) : null,
     });
   });
 
@@ -312,12 +315,12 @@ export function DashboardActionCenter(props: {
         <h2 className="text-[17px] font-bold tracking-[-0.01em] text-brand-navy">
           Qendra e veprimeve
         </h2>
-        <p className="text-[12.5px] text-[#64748b]">
+        <p className="text-[12.5px] text-ink-500">
           Renditur sipas urgjencës ·{" "}
-          <span className="font-semibold text-[#0f172a]">{items.length} gjithsej</span>
+          <span className="font-semibold text-ink-900">{items.length} gjithsej</span>
           {props.today.approved + props.today.rejected > 0 ? (
             <>
-              <span className="mx-1.5 text-[#cbd5e1]" aria-hidden>
+              <span className="mx-1.5 text-ink-300" aria-hidden>
                 ·
               </span>
               Vendime sot: {props.today.approved} miratuar · {props.today.rejected} refuzuar
@@ -327,13 +330,13 @@ export function DashboardActionCenter(props: {
       </div>
 
       {items.length === 0 ? (
-        <div className="flex items-center gap-[15px] rounded-xl border border-[#e2e8f0] bg-white px-[18px] py-5 shadow-[0_1px_3px_rgba(15,23,42,0.05)]">
+        <div className="flex items-center gap-[15px] rounded-xl border border-line bg-white px-[18px] py-5 shadow-card">
           <div className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[10px] bg-[#ecfdf5] text-[#16a34a]">
             <CheckCircle2 className="h-[18px] w-[18px]" aria-hidden />
           </div>
           <div>
-            <p className="text-[14.5px] font-bold text-[#0f172a]">Gjithçka në rregull</p>
-            <p className="text-[12.5px] text-[#64748b]">
+            <p className="text-[14.5px] font-bold text-ink-900">Gjithçka në rregull</p>
+            <p className="text-[12.5px] text-ink-500">
               Nuk ka çështje që kërkojnë vëmendje për momentin.
             </p>
           </div>
@@ -346,7 +349,7 @@ export function DashboardActionCenter(props: {
             ))}
           </ul>
           {hidden > 0 ? (
-            <p className="mt-3 text-[12.5px] text-[#64748b]">
+            <p className="mt-3 text-[12.5px] text-ink-500">
               edhe {hidden} çështje të tjera me përparësi më të ulët —{" "}
               <Link href="/pushimet" className="font-semibold text-brand-blue hover:underline">
                 Pushimet

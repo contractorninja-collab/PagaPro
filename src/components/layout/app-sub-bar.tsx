@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { StatusPill } from "@/components/patterns/status-pill";
 
 /**
  * 1b sub-bar — the white breadcrumb/title/actions strip between the top-nav and the
@@ -34,20 +35,20 @@ export function AppSubBar({
   return (
     <div
       className={cn(
-        "-mx-4 -mt-4 mb-6 border-b border-[#e2e8f0] bg-white px-4 md:-mx-10 md:-mt-6 md:px-10",
+        "-mx-4 -mt-4 mb-6 border-b border-line bg-white px-4 md:-mx-10 md:-mt-6 md:px-10",
         dense ? "pb-[18px] pt-4" : "py-[22px]",
       )}
     >
       {backHref ? (
         <Link
           href={backHref}
-          className="mb-2.5 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#94a3b8] transition-colors hover:text-[#475569]"
+          className="mb-2.5 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink-400 transition-colors hover:text-ink-600"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
           {backLabel ?? "Kthehu"}
         </Link>
       ) : eyebrow ? (
-        <p className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-[#94a3b8]">
+        <p className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-400">
           {eyebrow}
         </p>
       ) : null}
@@ -66,7 +67,7 @@ export function AppSubBar({
             {status}
           </div>
           {description ? (
-            <p className="mt-1.5 max-w-3xl text-[13px] leading-relaxed text-[#64748b]">{description}</p>
+            <p className="mt-1.5 max-w-3xl text-[13px] leading-relaxed text-ink-500">{description}</p>
           ) : null}
         </div>
 
@@ -84,24 +85,5 @@ export function SubBarStatus({
   tone?: "info" | "success" | "warning" | "destructive" | "neutral" | "locked";
   children: ReactNode;
 }) {
-  const tones = {
-    info: { chip: "bg-[#eff6ff] text-brand-blue", dot: "bg-brand-blue" },
-    success: { chip: "bg-[#ecfdf5] text-[#15803d]", dot: "bg-[#16a34a]" },
-    warning: { chip: "bg-[#fffbeb] text-[#b45309]", dot: "bg-[#d97706]" },
-    destructive: { chip: "bg-[#fef2f2] text-destructive", dot: "bg-destructive" },
-    neutral: { chip: "bg-[#f1f5f9] text-[#64748b]", dot: "bg-[#94a3b8]" },
-    locked: { chip: "bg-brand-navy text-white", dot: "bg-white" },
-  } satisfies Record<string, { chip: string; dot: string }>;
-  const t = tones[tone];
-  return (
-    <span
-      className={cn(
-        "inline-flex h-6 items-center gap-1.5 rounded-full px-[11px] text-[12px] font-semibold",
-        t.chip,
-      )}
-    >
-      <span className={cn("h-1.5 w-1.5 rounded-full", t.dot)} aria-hidden />
-      {children}
-    </span>
-  );
+  return <StatusPill tone={tone}>{children}</StatusPill>;
 }

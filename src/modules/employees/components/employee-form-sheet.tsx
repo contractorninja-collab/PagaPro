@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { FormField, FormStack } from "@/components/patterns/form-stack";
+import { useCan } from "@/components/layout/capability-provider";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,6 +24,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
+import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   createEmployeeAction,
@@ -33,12 +35,42 @@ import {
 import { createDepartmentAction } from "@/modules/departments/actions/department-actions";
 import type { DepartmentOptionDto, EmployeeDetailDto, JobTitleOptionDto } from "@/modules/employees/types";
 import {
-  GENDER_LABELS,
+  GENDER_OPTIONS,
   WORK_ARRANGEMENT_LABELS,
   isoDateInput,
 } from "@/modules/employees/components/employees-labels";
+import { KOSOVO_BANKS, isKnownKosovoBank } from "@/modules/employees/constants/kosovo-banks";
+import { bankAccountNumberError } from "@/modules/employees/validations/employee-schemas";
+import { JobTitleField } from "@/modules/employees/components/job-title-field";
 
 const fieldGrid = "grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start";
+
+/**
+ * Fields folded under "Më shumë detaje". A save that fails on one of them opens
+ * the fold, so an error is never hidden behind a closed section.
+ */
+const FOLDED_FIELD_KEYS = new Set([
+  "dateOfBirth",
+  "gender",
+  "phone",
+  "email",
+  "addressLine",
+  "addressCity",
+  "probationMonths",
+  "status",
+  "workArrangement",
+  "workplace",
+  "qualification",
+  "priorWorkExperienceYears",
+  "badgeCode",
+  "bankName",
+  "bankAccountIban",
+  "residencePermitExpiryDate",
+  "emergencyContactName",
+  "emergencyContactPhone",
+  "emergencyContactRelationship",
+  "internalNotes",
+]);
 
 export type EmployeeFormMode = "create" | "edit";
 
@@ -63,6 +95,7 @@ export interface EmployeeFormValues {
   workArrangement: "ON_SITE" | "REMOTE" | "HYBRID";
   baseSalaryMonthly: string;
   salaryBasis: "MONTHLY" | "HOURLY";
+  salaryConfidential: boolean;
   hourlyRate: string;
   weeklyHours: string;
   bankName: string;
@@ -105,6 +138,7 @@ function defaults(): EmployeeFormValues {
     workArrangement: "ON_SITE",
     baseSalaryMonthly: "",
     salaryBasis: "MONTHLY",
+    salaryConfidential: false,
     hourlyRate: "",
     weeklyHours: "40",
     bankName: "",
@@ -150,8 +184,9 @@ function fromDetail(e: EmployeeDetailDto): EmployeeFormValues {
         : (e.status as "ACTIVE" | "INACTIVE" | "ON_LEAVE" | "SUSPENDED"),
     employmentType: e.employmentType,
     workArrangement: e.workArrangement,
-    baseSalaryMonthly: e.baseSalaryMonthly,
+    baseSalaryMonthly: e.baseSalaryMonthly ?? "",
     salaryBasis: e.compensationBasis === "HOURLY_GROSS" ? "HOURLY" : "MONTHLY",
+    salaryConfidential: e.salaryConfidential,
     hourlyRate: e.hourlyRate ?? "",
     weeklyHours: e.weeklyHours,
     bankName: e.bankName ?? "",
@@ -218,6 +253,7 @@ function payloadFromValues(v: EmployeeFormValues): Record<string, unknown> {
           : Number(v.baseSalaryMonthly.replace(",", ".")),
     // Kontraktorët zgjedhin vetë bazën: mujore fikse ose orë (të dyja neto).
     salaryBasis: v.salaryBasis,
+    salaryConfidential: v.salaryConfidential,
     hourlyRate: v.hourlyRate === "" ? null : Number(v.hourlyRate.replace(",", ".")),
     weeklyHours: v.weeklyHours === "" ? 40 : Number(v.weeklyHours.replace(",", ".")),
     bankName: v.bankName || null,
@@ -247,7 +283,8 @@ export function EmployeeFormSheet(props: {
   initialDetail?: EmployeeDetailDto | null;
   departments: DepartmentOptionDto[];
   jobTitles: JobTitleOptionDto[];
-  onSuccess?: () => void;
+  /** Called after a save that stays on the page; receives the employee's id. */
+  onSuccess?: (employeeId?: string) => void;
   /** Badge time-clock entitlement — hides the badge field for clients without it. */
   timeClockEnabled?: boolean;
 }) {
@@ -266,6 +303,12 @@ export function EmployeeFormSheet(props: {
   const [pending, setPending] = useState(false);
   const [values, setValues] = useState<EmployeeFormValues>(defaults);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const canSeeAmounts = useCan("salaries.view");
+  const canSetConfidential = useCan("salaries.full");
+  const canIssueDocuments = useCan("documents.write");
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [openContract, setOpenContract] = useState(true);
+  const [createdJobTitles, setCreatedJobTitles] = useState<JobTitleOptionDto[]>([]);
   // "≈ neto/orë" nën kutinë e pagës orare — llogaritet nga motori real në server.
   const [netHourlyHint, setNetHourlyHint] = useState<{
     netHourly: string;
@@ -273,7 +316,8 @@ export function EmployeeFormSheet(props: {
     monthlyHours: string;
   } | null>(null);
 
-  const hourlyEmployee = values.employmentType === "EMPLOYEE" && values.salaryBasis === "HOURLY";
+  const hourlyEmployee =
+    canSeeAmounts && values.employmentType === "EMPLOYEE" && values.salaryBasis === "HOURLY";
   useEffect(() => {
     if (!hourlyEmployee) {
       setNetHourlyHint(null);
@@ -316,6 +360,9 @@ export function EmployeeFormSheet(props: {
   useEffect(() => {
     if (!open) return;
     setFieldErrors({});
+    // Editing shows everything, as it always did; a new hire starts short.
+    setMoreOpen(mode === "edit");
+    setOpenContract(true);
     if (mode === "edit" && initialDetail) {
       setValues(fromDetail(initialDetail));
     } else {
@@ -339,17 +386,29 @@ export function EmployeeFormSheet(props: {
     });
   };
 
+  /** A new employee's contract is the next thing HR does — offer it right here. */
+  const offerContract = mode === "create" && canIssueDocuments && values.employmentType === "EMPLOYEE";
+
   const handleResult = (result: EmployeeActionResult<{ id: string } | undefined>) => {
     if (!result.ok) {
       const flat = flattenErrors(result.fieldErrors);
       setFieldErrors(flat);
+      // `moreOpen` follows the fold through onToggle, so this always opens it,
+      // even after the person closed it by hand.
+      if (Object.keys(flat).some((k) => FOLDED_FIELD_KEYS.has(k))) setMoreOpen(true);
       const first = Object.values(flat)[0];
       toast.error(first ?? result.error);
       return false;
     }
+    const savedId = result.data?.id ?? employeeId;
     toast.success(mode === "create" ? "Punonjësi u krijua." : "Ndryshimet u ruajtën.");
     onOpenChange(false);
-    onSuccess?.();
+    if (offerContract && openContract && savedId) {
+      // The Dokumentet composer, with this employee and a contract preselected.
+      router.push(`/dokumentet?category=CONTRACT&employeeId=${encodeURIComponent(savedId)}#dokument-i-ri`);
+      return true;
+    }
+    onSuccess?.(savedId);
     return true;
   };
 
@@ -390,13 +449,16 @@ export function EmployeeFormSheet(props: {
     [departmentOptions],
   );
 
-  const selectedJobTitle = useMemo(
-    () => jobTitles.find((jobTitle) => jobTitle.id === values.jobTitleId) ?? null,
-    [jobTitles, values.jobTitleId],
-  );
-
-  const jobTitleSelectOptions = useMemo(() => {
+  /**
+   * The company's positions, plus any created in this form, plus — when editing —
+   * the employee's own position if it has since been archived, so opening the
+   * form does not silently drop it.
+   */
+  const jobTitleOptions = useMemo(() => {
     const options = [...jobTitles];
+    for (const created of createdJobTitles) {
+      if (!options.some((o) => o.id === created.id)) options.push(created);
+    }
     if (
       mode === "edit" &&
       initialDetail?.jobTitleId &&
@@ -413,15 +475,8 @@ export function EmployeeFormSheet(props: {
         status: initialDetail.jobTitleStatus ?? "ARCHIVED",
       });
     }
-    return options.map((jobTitle) => (
-      <option key={jobTitle.id} value={jobTitle.id} disabled={jobTitle.status !== "ACTIVE"}>
-        {jobTitle.title}
-        {jobTitle.department ? ` - ${jobTitle.department}` : ""}
-        {jobTitle.level ? ` (${jobTitle.level})` : ""}
-        {jobTitle.status !== "ACTIVE" ? " - arkivuar" : ""}
-      </option>
-    ));
-  }, [initialDetail, jobTitles, mode]);
+    return options;
+  }, [createdJobTitles, initialDetail, jobTitles, mode]);
 
   const handleQuickCreateDepartment = async () => {
     const name = newDepartmentName.trim();
@@ -456,6 +511,11 @@ export function EmployeeFormSheet(props: {
   const errClass = (key: string) =>
     cn(fieldErrors[key] && "border-destructive ring-1 ring-destructive/35");
 
+  // Told as they type rather than only on submit — a wrong account number is
+  // cheap to fix in the moment and expensive to find later in a payment file.
+  const bankAccountLiveError = bankAccountNumberError(values.bankAccountIban);
+
+
   return (
     <>
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -465,8 +525,9 @@ export function EmployeeFormSheet(props: {
         </SheetHeader>
 
         <div className="flex flex-col gap-8 px-6 pb-24 pt-4">
-          <section className="space-y-4">
-            <h3 className="text-sm font-semibold text-foreground">Të dhënat personale</h3>
+          {/* What it takes to hire someone. Everything else has a sensible
+              default or can wait for the profile, so it sits folded below. */}
+          <section className="space-y-4" aria-label="Të dhënat kryesore">
             <div className={fieldGrid}>
               <FormField label="Emri" required error={fieldErrors.firstName}>
                 <Input
@@ -504,120 +565,39 @@ export function EmployeeFormSheet(props: {
                   disabled={pending}
                 />
               </FormField>
-              <FormField label="Data e lindjes" error={fieldErrors.dateOfBirth}>
-                <Input
-                  type="date"
-                  className={errClass("dateOfBirth")}
-                  value={values.dateOfBirth}
-                  onChange={(e) => {
-                    clearKey("dateOfBirth");
-                    setValues((s) => ({ ...s, dateOfBirth: e.target.value }));
-                  }}
-                  disabled={pending}
-                />
-              </FormField>
-              <FormField label="Gjinia" error={fieldErrors.gender}>
+              <FormField label="Lloji i punonjësit" error={fieldErrors.employmentType}>
                 <select
                   className={cn(
-                    "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    errClass("gender"),
+                    "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm",
+                    errClass("employmentType"),
                   )}
-                  value={values.gender}
+                  value={values.employmentType}
                   onChange={(e) => {
-                    clearKey("gender");
-                    setValues((s) => ({ ...s, gender: e.target.value }));
-                  }}
-                  disabled={pending}
-                >
-                  <option value="">—</option>
-                  {Object.entries(GENDER_LABELS).map(([k, label]) => (
-                    <option key={k} value={k}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </FormField>
-              <FormField label="Telefoni" error={fieldErrors.phone}>
-                <Input
-                  className={errClass("phone")}
-                  value={values.phone}
-                  onChange={(e) => {
-                    clearKey("phone");
-                    setValues((s) => ({ ...s, phone: e.target.value }));
-                  }}
-                  disabled={pending}
-                />
-              </FormField>
-              <FormField label="Email" error={fieldErrors.email}>
-                <Input
-                  type="email"
-                  className={errClass("email")}
-                  value={values.email}
-                  onChange={(e) => {
-                    clearKey("email");
-                    setValues((s) => ({ ...s, email: e.target.value }));
-                  }}
-                  disabled={pending}
-                />
-              </FormField>
-              <FormField label="Adresa" className="md:col-span-2" error={fieldErrors.addressLine}>
-                <Input
-                  className={errClass("addressLine")}
-                  value={values.addressLine}
-                  onChange={(e) => {
-                    clearKey("addressLine");
-                    setValues((s) => ({ ...s, addressLine: e.target.value }));
-                  }}
-                  disabled={pending}
-                />
-              </FormField>
-              <FormField label="Qyteti" error={fieldErrors.addressCity}>
-                <Input
-                  className={errClass("addressCity")}
-                  value={values.addressCity}
-                  onChange={(e) => {
-                    clearKey("addressCity");
-                    setValues((s) => ({ ...s, addressCity: e.target.value }));
-                  }}
-                  disabled={pending}
-                />
-              </FormField>
-            </div>
-          </section>
-
-          <section className="space-y-4">
-            <h3 className="text-sm font-semibold text-foreground">Punësimi</h3>
-            <div className={fieldGrid}>
-              <FormField label="Pozita" required error={fieldErrors.jobTitleId}>
-                <select
-                  className={cn(
-                    "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    errClass("jobTitleId"),
-                  )}
-                  value={values.jobTitleId}
-                  onChange={(e) => {
-                    clearKey("jobTitleId");
-                    const jobTitle = jobTitles.find((item) => item.id === e.target.value);
+                    clearKey("employmentType");
                     setValues((s) => ({
                       ...s,
-                      jobTitleId: e.target.value,
-                      jobTitle: jobTitle?.title ?? s.jobTitle,
+                      employmentType: e.target.value as EmployeeFormValues["employmentType"],
                     }));
                   }}
-                  disabled={pending || jobTitles.length === 0}
+                  disabled={pending}
                 >
-                  <option value="">Zgjidh pozitën</option>
-                  {jobTitleSelectOptions}
+                  <option value="EMPLOYEE">Punonjës</option>
+                  <option value="CONTRACTOR">Kontraktor</option>
                 </select>
-                {jobTitles.length === 0 ? (
-                  <p className="mt-2 text-xs text-destructive">
-                    Së pari krijoni pozita te Konfigurimet &gt; Pozitat.
-                  </p>
-                ) : selectedJobTitle ? (
-                  <p className="mt-2 line-clamp-3 text-xs text-muted-foreground">
-                    {selectedJobTitle.description}
-                  </p>
-                ) : null}
+              </FormField>
+              <FormField label="Pozita" required error={fieldErrors.jobTitleId} className="md:col-span-2">
+                <JobTitleField
+                  options={jobTitleOptions}
+                  value={values.jobTitleId}
+                  invalid={Boolean(fieldErrors.jobTitleId)}
+                  departmentName={departmentOptions.find((d) => d.id === values.departmentId)?.name ?? null}
+                  disabled={pending}
+                  onChange={(id, title) => {
+                    clearKey("jobTitleId");
+                    setValues((s) => ({ ...s, jobTitleId: id, jobTitle: title || s.jobTitle }));
+                  }}
+                  onCreated={(created) => setCreatedJobTitles((prev) => [...prev, created])}
+                />
               </FormField>
               <FormField label="Departamenti" error={fieldErrors.departmentId}>
                 <select
@@ -668,147 +648,11 @@ export function EmployeeFormSheet(props: {
                   disabled={pending}
                 />
               </FormField>
-              <FormField label="Muaj pune praktike" error={fieldErrors.probationMonths}>
-                <Input
-                  type="number"
-                  min={0}
-                  step={1}
-                  inputMode="numeric"
-                  className={cn("tabular-nums", errClass("probationMonths"))}
-                  value={values.probationMonths}
-                  onChange={(e) => {
-                    clearKey("probationMonths");
-                    setValues((s) => ({ ...s, probationMonths: e.target.value }));
-                  }}
-                  disabled={pending}
-                  placeholder="p.sh. 3"
-                />
-              </FormField>
-              <FormField label="Statusi" error={fieldErrors.status}>
-                <select
-                  className={cn(
-                    "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm",
-                    errClass("status"),
-                  )}
-                  value={values.status}
-                  onChange={(e) => {
-                    clearKey("status");
-                    setValues((s) => ({
-                      ...s,
-                      status: e.target.value as EmployeeFormValues["status"],
-                    }));
-                  }}
-                  disabled={pending}
-                >
-                  <option value="ACTIVE">Aktiv</option>
-                  <option value="INACTIVE">Jo aktiv</option>
-                  <option value="ON_LEAVE">Në pushim</option>
-                  <option value="SUSPENDED">Pezulluar</option>
-                </select>
-              </FormField>
-              <FormField label="Lloji i punonjësit" error={fieldErrors.employmentType}>
-                <select
-                  className={cn(
-                    "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm",
-                    errClass("employmentType"),
-                  )}
-                  value={values.employmentType}
-                  onChange={(e) => {
-                    clearKey("employmentType");
-                    setValues((s) => ({
-                      ...s,
-                      employmentType: e.target.value as EmployeeFormValues["employmentType"],
-                    }));
-                  }}
-                  disabled={pending}
-                >
-                  <option value="EMPLOYEE">Punonjës</option>
-                  <option value="CONTRACTOR">Kontraktor</option>
-                </select>
-              </FormField>
-              <FormField label="Lloji i punës" error={fieldErrors.workArrangement}>
-                <select
-                  className={cn(
-                    "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm",
-                    errClass("workArrangement"),
-                  )}
-                  value={values.workArrangement}
-                  onChange={(e) => {
-                    clearKey("workArrangement");
-                    setValues((s) => ({
-                      ...s,
-                      workArrangement: e.target.value as EmployeeFormValues["workArrangement"],
-                    }));
-                  }}
-                  disabled={pending}
-                >
-                  {Object.entries(WORK_ARRANGEMENT_LABELS).map(([k, label]) => (
-                    <option key={k} value={k}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </FormField>
-              <FormField label="Vendi i punës" error={fieldErrors.workplace}>
-                <Input
-                  className={errClass("workplace")}
-                  value={values.workplace}
-                  placeholder="Bosh = selia e kompanisë"
-                  onChange={(e) => {
-                    clearKey("workplace");
-                    setValues((s) => ({ ...s, workplace: e.target.value }));
-                  }}
-                  disabled={pending}
-                />
-              </FormField>
-              <FormField label="Kualifikimi" error={fieldErrors.qualification}>
-                <Input
-                  className={errClass("qualification")}
-                  value={values.qualification}
-                  placeholder="p.sh. Bachelor Ekonomik"
-                  onChange={(e) => {
-                    clearKey("qualification");
-                    setValues((s) => ({ ...s, qualification: e.target.value }));
-                  }}
-                  disabled={pending}
-                />
-              </FormField>
-              <FormField
-                label="Përvoja para kësaj kompanie (vite)"
-                hint="Neni 37.2: +1 ditë pushimi vjetor për çdo 5 vjet përvojë totale pune. Vërtetohet me vërtetim përvoje ose Trust."
-                error={fieldErrors.priorWorkExperienceYears}
-              >
-                <Input
-                  className={cn("tabular-nums", errClass("priorWorkExperienceYears"))}
-                  inputMode="numeric"
-                  value={values.priorWorkExperienceYears}
-                  onChange={(e) => {
-                    clearKey("priorWorkExperienceYears");
-                    setValues((s) => ({ ...s, priorWorkExperienceYears: e.target.value }));
-                  }}
-                  disabled={pending}
-                />
-              </FormField>
-              {timeClockEnabled ? (
-                <FormField label="Kodi i kartelës" error={fieldErrors.badgeCode}>
-                  <Input
-                    className={errClass("badgeCode")}
-                    value={values.badgeCode}
-                    placeholder="Skanoni kartelën ose shkruani numrin"
-                    onChange={(e) => {
-                      clearKey("badgeCode");
-                      setValues((s) => ({ ...s, badgeCode: e.target.value }));
-                    }}
-                    disabled={pending}
-                  />
-                </FormField>
-              ) : null}
-            </div>
-          </section>
-
-          <section className="space-y-4">
-            <h3 className="text-sm font-semibold text-foreground">Pagat & banka</h3>
-            <div className={fieldGrid}>
+              {/* Compensation is FULL/STANDARD territory. A blind viewer's form
+                  sends placeholder values and the server merge discards them —
+                  these fields are hidden for honesty, not as the gate. */}
+              {canSeeAmounts ? (
+              <>
               {values.employmentType === "CONTRACTOR" ? (
                 <FormField
                   label={
@@ -957,6 +801,24 @@ export function EmployeeFormSheet(props: {
                   )}
                 </FormField>
               )}
+              {canSetConfidential && values.employmentType === "EMPLOYEE" ? (
+                <FormField label="Pagë konfidenciale">
+                  <label className="flex h-10 cursor-pointer items-center gap-2 text-[13px] text-ink-700">
+                    <input
+                      type="checkbox"
+                      checked={values.salaryConfidential}
+                      onChange={(e) =>
+                        setValues((s) => ({ ...s, salaryConfidential: e.target.checked }))
+                      }
+                      disabled={pending}
+                      className="h-4 w-4 rounded border-line"
+                    />
+                    Personel i lartë — paga e dukshme vetëm me qasje të plotë
+                  </label>
+                </FormField>
+              ) : null}
+              </>
+              ) : null}
               <FormField label="Orët javore" required error={fieldErrors.weeklyHours}>
                 <Input
                   className={cn("tabular-nums", errClass("weeklyHours"))}
@@ -969,206 +831,493 @@ export function EmployeeFormSheet(props: {
                   disabled={pending}
                 />
               </FormField>
-              <FormField label="Banka" error={fieldErrors.bankName}>
-                <Input
-                  className={errClass("bankName")}
-                  value={values.bankName}
-                  onChange={(e) => {
-                    clearKey("bankName");
-                    setValues((s) => ({ ...s, bankName: e.target.value }));
-                  }}
-                  disabled={pending}
-                />
-              </FormField>
-              <FormField label="Numri i llogarisë" error={fieldErrors.bankAccountIban}>
-                <Input
-                  className={cn("font-mono text-xs", errClass("bankAccountIban"))}
-                  value={values.bankAccountIban}
-                  placeholder="p.sh. 1234567890123456"
-                  onChange={(e) => {
-                    clearKey("bankAccountIban");
-                    setValues((s) => ({ ...s, bankAccountIban: e.target.value }));
-                  }}
-                  disabled={pending}
-                />
-              </FormField>
-              <div className="flex flex-col gap-4 rounded-md border border-border bg-muted/30 p-4 md:col-span-2">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <Label>Shtetas i huaj</Label>
-                    <p className="text-xs text-muted-foreground">
-                      Me leje qëndrimi të përkohshëm — i përjashtuar nga Trusti; tatimi aplikohet
-                      (Ligji 04/L-101).
-                    </p>
-                  </div>
-                  <Switch
-                    checked={values.isForeignNational}
-                    disabled={pending}
-                    onCheckedChange={(v) =>
-                      // One-shot: enabling the flag switches Trust off, but HR may
-                      // re-enable it afterwards (voluntary contributions are legal).
-                      setValues((s) => ({
-                        ...s,
-                        isForeignNational: v,
-                        applyTrust: v ? false : s.applyTrust,
-                      }))
-                    }
-                  />
-                </div>
-                {values.isForeignNational ? (
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="space-y-1">
-                      <Label htmlFor="residence-permit-expiry">Skadimi i lejes së qëndrimit</Label>
-                      <p className="text-xs text-muted-foreground">
-                        Paneli ju njofton para skadimit.
-                      </p>
-                    </div>
+            </div>
+          </section>
+
+          <details
+            className="group rounded-lg border border-line"
+            open={moreOpen}
+            onToggle={(e) => setMoreOpen(e.currentTarget.open)}
+          >
+            <summary className="flex cursor-pointer select-none list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+              <span className="flex flex-col gap-0.5">
+                <span className="text-sm font-semibold text-foreground">
+                  {mode === "create" ? "Më shumë detaje" : "Të dhëna të tjera"}
+                </span>
+                {mode === "create" ? (
+                  <span className="text-xs text-muted-foreground">
+                    Adresa, kontakti, banka, tatimi. Mund të plotësohen edhe më vonë te profili.
+                  </span>
+                ) : null}
+              </span>
+              <ChevronDown className="h-4 w-4 shrink-0 text-ink-400 transition-transform group-open:rotate-180" aria-hidden />
+            </summary>
+            <div className="flex flex-col gap-8 border-t border-line px-4 pb-5 pt-5">
+              <section className="space-y-4">
+                <h3 className="text-sm font-semibold text-foreground">Të dhënat personale</h3>
+                <div className={fieldGrid}>
+                  <FormField label="Data e lindjes" error={fieldErrors.dateOfBirth}>
                     <Input
-                      id="residence-permit-expiry"
                       type="date"
-                      className="w-44"
-                      value={values.residencePermitExpiryDate}
-                      onChange={(e) =>
-                        setValues((s) => ({ ...s, residencePermitExpiryDate: e.target.value }))
-                      }
+                      className={errClass("dateOfBirth")}
+                      value={values.dateOfBirth}
+                      onChange={(e) => {
+                        clearKey("dateOfBirth");
+                        setValues((s) => ({ ...s, dateOfBirth: e.target.value }));
+                      }}
                       disabled={pending}
                     />
-                  </div>
-                ) : null}
-                <div className="flex items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <Label>Apliko Trustin</Label>
-                    <p className="text-xs text-muted-foreground">
-                      Kontraktorët: gjithmonë jo. Shtetasit e huaj: jo, përveç kontributit vullnetar.
-                    </p>
-                  </div>
-                  <Switch
-                    checked={values.applyTrust}
-                    disabled={pending || contractorLocks}
-                    onCheckedChange={(v) => setValues((s) => ({ ...s, applyTrust: v }))}
-                  />
+                  </FormField>
+                  <FormField label="Gjinia" error={fieldErrors.gender}>
+                    <select
+                      className={cn(
+                        "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        errClass("gender"),
+                      )}
+                      value={values.gender}
+                      onChange={(e) => {
+                        clearKey("gender");
+                        setValues((s) => ({ ...s, gender: e.target.value }));
+                      }}
+                      disabled={pending}
+                    >
+                      <option value="">—</option>
+                      {GENDER_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
+                  <FormField label="Telefoni" error={fieldErrors.phone}>
+                    <Input
+                      className={errClass("phone")}
+                      value={values.phone}
+                      onChange={(e) => {
+                        clearKey("phone");
+                        setValues((s) => ({ ...s, phone: e.target.value }));
+                      }}
+                      disabled={pending}
+                    />
+                  </FormField>
+                  <FormField label="Email" error={fieldErrors.email}>
+                    <Input
+                      type="email"
+                      className={errClass("email")}
+                      value={values.email}
+                      onChange={(e) => {
+                        clearKey("email");
+                        setValues((s) => ({ ...s, email: e.target.value }));
+                      }}
+                      disabled={pending}
+                    />
+                  </FormField>
+                  <FormField label="Adresa" className="md:col-span-2" error={fieldErrors.addressLine}>
+                    <Input
+                      className={errClass("addressLine")}
+                      value={values.addressLine}
+                      onChange={(e) => {
+                        clearKey("addressLine");
+                        setValues((s) => ({ ...s, addressLine: e.target.value }));
+                      }}
+                      disabled={pending}
+                    />
+                  </FormField>
+                  <FormField label="Qyteti" error={fieldErrors.addressCity}>
+                    <Input
+                      className={errClass("addressCity")}
+                      value={values.addressCity}
+                      onChange={(e) => {
+                        clearKey("addressCity");
+                        setValues((s) => ({ ...s, addressCity: e.target.value }));
+                      }}
+                      disabled={pending}
+                    />
+                  </FormField>
                 </div>
-                <div className="flex items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <Label>Apliko tatimin</Label>
-                    <p className="text-xs text-muted-foreground">Kontraktorët: gjithmonë jo.</p>
-                  </div>
-                  <Switch
-                    checked={values.applyTax}
-                    disabled={pending || contractorLocks}
-                    onCheckedChange={(v) => setValues((s) => ({ ...s, applyTax: v }))}
-                  />
-                </div>
-                <div
-                  className={cn(
-                    "flex items-center justify-between gap-4",
-                    // Primacy only ever picks a PIT rate, and a contractor never
-                    // reaches the tax step — leaving it live would invite a choice
-                    // that changes nothing.
-                    contractorLocks && "opacity-55",
-                  )}
-                >
-                  <div className="space-y-1">
-                    <Label htmlFor="employer-primacy">Punësim</Label>
-                    <p className="text-xs text-muted-foreground">
-                      {contractorLocks
-                        ? "Nuk aplikohet për kontraktorët — pa tatim, pa normë primare a sekondare."
-                        : "Sekondar = tatim me normë fikse te ky punëdhënës (Ligji mbi TAP). Vetë punonjësi mban përgjegjësinë ta deklarojë saktë."}
-                    </p>
-                  </div>
-                  <select
-                    id="employer-primacy"
-                    className="flex h-9 w-40 shrink-0 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-70"
-                    value={values.employerPrimacy}
-                    disabled={pending || contractorLocks}
-                    onChange={(e) =>
-                      setValues((s) => ({
-                        ...s,
-                        employerPrimacy: e.target.value as EmployeeFormValues["employerPrimacy"],
-                      }))
-                    }
+              </section>
+
+              <section className="space-y-4">
+                <h3 className="text-sm font-semibold text-foreground">Punësimi</h3>
+                <div className={fieldGrid}>
+                  <FormField label="Muaj pune praktike" error={fieldErrors.probationMonths}>
+                    <Input
+                      type="number"
+                      min={0}
+                      step={1}
+                      inputMode="numeric"
+                      className={cn("tabular-nums", errClass("probationMonths"))}
+                      value={values.probationMonths}
+                      onChange={(e) => {
+                        clearKey("probationMonths");
+                        setValues((s) => ({ ...s, probationMonths: e.target.value }));
+                      }}
+                      disabled={pending}
+                      placeholder="p.sh. 3"
+                    />
+                  </FormField>
+                  <FormField label="Statusi" error={fieldErrors.status}>
+                    {initialDetail?.status === "TERMINATED" ? (
+                      <>
+                        {/* The service pins a terminated status regardless of what the
+                            form sends; showing an editable select would be a lie. */}
+                        <div className="flex h-10 w-full items-center rounded-md border border-input bg-fill-faint px-3 text-sm text-ink-500">
+                          I larguar
+                        </div>
+                        <p className="mt-1 text-[11.5px] text-ink-400">
+                          Statusi ndryshohet vetëm me &quot;Rikthe në punë&quot; te profili.
+                        </p>
+                      </>
+                    ) : (
+                      <select
+                        className={cn(
+                          "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm",
+                          errClass("status"),
+                        )}
+                        value={values.status}
+                        onChange={(e) => {
+                          clearKey("status");
+                          setValues((s) => ({
+                            ...s,
+                            status: e.target.value as EmployeeFormValues["status"],
+                          }));
+                        }}
+                        disabled={pending}
+                      >
+                        <option value="ACTIVE">Aktiv</option>
+                        <option value="INACTIVE">Jo aktiv</option>
+                        <option value="ON_LEAVE">Në pushim</option>
+                        <option value="SUSPENDED">Pezulluar</option>
+                      </select>
+                    )}
+                  </FormField>
+                  <FormField label="Lloji i punës" error={fieldErrors.workArrangement}>
+                    <select
+                      className={cn(
+                        "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm",
+                        errClass("workArrangement"),
+                      )}
+                      value={values.workArrangement}
+                      onChange={(e) => {
+                        clearKey("workArrangement");
+                        setValues((s) => ({
+                          ...s,
+                          workArrangement: e.target.value as EmployeeFormValues["workArrangement"],
+                        }));
+                      }}
+                      disabled={pending}
+                    >
+                      {Object.entries(WORK_ARRANGEMENT_LABELS).map(([k, label]) => (
+                        <option key={k} value={k}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
+                  <FormField label="Vendi i punës" error={fieldErrors.workplace}>
+                    <Input
+                      className={errClass("workplace")}
+                      value={values.workplace}
+                      placeholder="Bosh = selia e kompanisë"
+                      onChange={(e) => {
+                        clearKey("workplace");
+                        setValues((s) => ({ ...s, workplace: e.target.value }));
+                      }}
+                      disabled={pending}
+                    />
+                  </FormField>
+                  <FormField label="Kualifikimi" error={fieldErrors.qualification}>
+                    <Input
+                      className={errClass("qualification")}
+                      value={values.qualification}
+                      placeholder="p.sh. Bachelor Ekonomik"
+                      onChange={(e) => {
+                        clearKey("qualification");
+                        setValues((s) => ({ ...s, qualification: e.target.value }));
+                      }}
+                      disabled={pending}
+                    />
+                  </FormField>
+                  <FormField
+                    label="Përvoja para kësaj kompanie (vite)"
+                    hint="Neni 37.2: +1 ditë pushimi vjetor për çdo 5 vjet përvojë totale pune. Vërtetohet me vërtetim përvoje ose Trust."
+                    error={fieldErrors.priorWorkExperienceYears}
                   >
-                    <option value="PRIMARY">Primar</option>
-                    <option value="SECONDARY">Sekondar</option>
-                  </select>
+                    <Input
+                      className={cn("tabular-nums", errClass("priorWorkExperienceYears"))}
+                      inputMode="numeric"
+                      value={values.priorWorkExperienceYears}
+                      onChange={(e) => {
+                        clearKey("priorWorkExperienceYears");
+                        setValues((s) => ({ ...s, priorWorkExperienceYears: e.target.value }));
+                      }}
+                      disabled={pending}
+                    />
+                  </FormField>
+                  {timeClockEnabled ? (
+                    <FormField label="Kodi i kartelës" error={fieldErrors.badgeCode}>
+                      <Input
+                        className={errClass("badgeCode")}
+                        value={values.badgeCode}
+                        placeholder="Skanoni kartelën ose shkruani numrin"
+                        onChange={(e) => {
+                          clearKey("badgeCode");
+                          setValues((s) => ({ ...s, badgeCode: e.target.value }));
+                        }}
+                        disabled={pending}
+                      />
+                    </FormField>
+                  ) : null}
                 </div>
-              </div>
-            </div>
-          </section>
+              </section>
 
-          <section className="space-y-4">
-            <h3 className="text-sm font-semibold text-foreground">Kontakti emergjent</h3>
-            <div className={fieldGrid}>
-              <FormField label="Emri" error={fieldErrors.emergencyContactName}>
-                <Input
-                  className={errClass("emergencyContactName")}
-                  value={values.emergencyContactName}
-                  onChange={(e) => {
-                    clearKey("emergencyContactName");
-                    setValues((s) => ({ ...s, emergencyContactName: e.target.value }));
-                  }}
-                  disabled={pending}
-                />
-              </FormField>
-              <FormField label="Telefoni" error={fieldErrors.emergencyContactPhone}>
-                <Input
-                  className={errClass("emergencyContactPhone")}
-                  value={values.emergencyContactPhone}
-                  onChange={(e) => {
-                    clearKey("emergencyContactPhone");
-                    setValues((s) => ({ ...s, emergencyContactPhone: e.target.value }));
-                  }}
-                  disabled={pending}
-                />
-              </FormField>
-              <FormField
-                label="Raporti familjar"
-                error={fieldErrors.emergencyContactRelationship}
-                className="md:col-span-2"
-              >
-                <Input
-                  className={errClass("emergencyContactRelationship")}
-                  value={values.emergencyContactRelationship}
-                  onChange={(e) => {
-                    clearKey("emergencyContactRelationship");
-                    setValues((s) => ({ ...s, emergencyContactRelationship: e.target.value }));
-                  }}
-                  disabled={pending}
-                />
-              </FormField>
-            </div>
-          </section>
-
-          <section className="space-y-4">
-            <h3 className="text-sm font-semibold text-foreground">Shtesë</h3>
-            <FormStack className="max-w-none gap-4">
-              <FormField label="Shënime të brendshme" error={fieldErrors.internalNotes}>
-                <textarea
-                  className={cn(
-                    "min-h-[88px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm",
-                    errClass("internalNotes"),
-                  )}
-                  value={values.internalNotes}
-                  onChange={(e) => {
-                    clearKey("internalNotes");
-                    setValues((s) => ({ ...s, internalNotes: e.target.value }));
-                  }}
-                  disabled={pending}
-                />
-              </FormField>
-              <div id="documents-missing-flag" className="flex items-center justify-between rounded-md border border-border bg-muted/30 px-4 py-3">
-                <div className="space-y-1">
-                  <Label>Dokumente mungojnë</Label>
-                  <p className="text-xs text-muted-foreground">Për gjurmueshmëri HR — jo payroll.</p>
+              <section className="space-y-4">
+                <h3 className="text-sm font-semibold text-foreground">Banka dhe tatimi</h3>
+                <div className={fieldGrid}>
+                  <FormField label="Banka" error={fieldErrors.bankName}>
+                    <select
+                      className={cn(
+                        "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        errClass("bankName"),
+                      )}
+                      value={values.bankName}
+                      onChange={(e) => {
+                        clearKey("bankName");
+                        setValues((s) => ({ ...s, bankName: e.target.value }));
+                      }}
+                      disabled={pending}
+                    >
+                      <option value="">—</option>
+                      {/*
+                        Whatever this employee already had, when it predates the list
+                        — free text produced "RBKO", "PCB" and "Raiffeisen Bank" for
+                        two banks. Kept selectable so opening the form does not
+                        quietly rewrite it; picking a real bank replaces it.
+                      */}
+                      {values.bankName && !isKnownKosovoBank(values.bankName) ? (
+                        <option value={values.bankName}>{values.bankName} (e vjetër)</option>
+                      ) : null}
+                      {KOSOVO_BANKS.map((b) => (
+                        <option key={b.code} value={b.code} title={b.officialName}>
+                          {b.code}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
+                  <FormField
+                    label="Numri i llogarisë"
+                    hint="16 shifra."
+                    error={fieldErrors.bankAccountIban ?? bankAccountLiveError}
+                  >
+                    <Input
+                      className={cn(
+                        "font-mono text-xs",
+                        errClass("bankAccountIban"),
+                        bankAccountLiveError ? "border-destructive" : "",
+                      )}
+                      value={values.bankAccountIban}
+                      placeholder="p.sh. 1234567890123456"
+                      inputMode="numeric"
+                      aria-invalid={Boolean(fieldErrors.bankAccountIban ?? bankAccountLiveError)}
+                      onChange={(e) => {
+                        clearKey("bankAccountIban");
+                        setValues((s) => ({ ...s, bankAccountIban: e.target.value }));
+                      }}
+                      disabled={pending}
+                    />
+                  </FormField>
+                  <div className="flex flex-col gap-4 rounded-md border border-border bg-muted/30 p-4 md:col-span-2">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <Label>Shtetas i huaj</Label>
+                        <p className="text-xs text-muted-foreground">
+                          Me leje qëndrimi të përkohshëm — i përjashtuar nga Trusti; tatimi aplikohet
+                          (Ligji 04/L-101).
+                        </p>
+                      </div>
+                      <Switch
+                        checked={values.isForeignNational}
+                        disabled={pending}
+                        onCheckedChange={(v) =>
+                          // One-shot: enabling the flag switches Trust off, but HR may
+                          // re-enable it afterwards (voluntary contributions are legal).
+                          setValues((s) => ({
+                            ...s,
+                            isForeignNational: v,
+                            applyTrust: v ? false : s.applyTrust,
+                          }))
+                        }
+                      />
+                    </div>
+                    {values.isForeignNational ? (
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="space-y-1">
+                          <Label htmlFor="residence-permit-expiry">Skadimi i lejes së qëndrimit</Label>
+                          <p className="text-xs text-muted-foreground">
+                            Paneli ju njofton para skadimit.
+                          </p>
+                        </div>
+                        <Input
+                          id="residence-permit-expiry"
+                          type="date"
+                          className="w-44"
+                          value={values.residencePermitExpiryDate}
+                          onChange={(e) =>
+                            setValues((s) => ({ ...s, residencePermitExpiryDate: e.target.value }))
+                          }
+                          disabled={pending}
+                        />
+                      </div>
+                    ) : null}
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <Label>Apliko Trustin</Label>
+                        <p className="text-xs text-muted-foreground">
+                          Kontraktorët: gjithmonë jo. Shtetasit e huaj: jo, përveç kontributit vullnetar.
+                        </p>
+                      </div>
+                      <Switch
+                        checked={values.applyTrust}
+                        disabled={pending || contractorLocks}
+                        onCheckedChange={(v) => setValues((s) => ({ ...s, applyTrust: v }))}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <Label>Apliko tatimin</Label>
+                        <p className="text-xs text-muted-foreground">Kontraktorët: gjithmonë jo.</p>
+                      </div>
+                      <Switch
+                        checked={values.applyTax}
+                        disabled={pending || contractorLocks}
+                        onCheckedChange={(v) => setValues((s) => ({ ...s, applyTax: v }))}
+                      />
+                    </div>
+                    <div
+                      className={cn(
+                        "flex items-center justify-between gap-4",
+                        // Primacy only ever picks a PIT rate, and a contractor never
+                        // reaches the tax step — leaving it live would invite a choice
+                        // that changes nothing.
+                        contractorLocks && "opacity-55",
+                      )}
+                    >
+                      <div className="space-y-1">
+                        <Label htmlFor="employer-primacy">Punësim</Label>
+                        <p className="text-xs text-muted-foreground">
+                          {contractorLocks
+                            ? "Nuk aplikohet për kontraktorët — pa tatim, pa normë primare a sekondare."
+                            : "Sekondar = tatim me normë fikse te ky punëdhënës (Ligji mbi TAP). Vetë punonjësi mban përgjegjësinë ta deklarojë saktë."}
+                        </p>
+                      </div>
+                      <select
+                        id="employer-primacy"
+                        className="flex h-9 w-40 shrink-0 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-70"
+                        value={values.employerPrimacy}
+                        disabled={pending || contractorLocks}
+                        onChange={(e) =>
+                          setValues((s) => ({
+                            ...s,
+                            employerPrimacy: e.target.value as EmployeeFormValues["employerPrimacy"],
+                          }))
+                        }
+                      >
+                        <option value="PRIMARY">Primar</option>
+                        <option value="SECONDARY">Sekondar</option>
+                      </select>
+                    </div>
+                  </div>
                 </div>
-                <Switch
-                  checked={values.documentsMissing}
-                  disabled={pending}
-                  onCheckedChange={(v) => setValues((s) => ({ ...s, documentsMissing: v }))}
-                />
-              </div>
-            </FormStack>
-          </section>
+              </section>
+
+              <section className="space-y-4">
+                <h3 className="text-sm font-semibold text-foreground">Kontakti emergjent</h3>
+                <div className={fieldGrid}>
+                  <FormField label="Emri" error={fieldErrors.emergencyContactName}>
+                    <Input
+                      className={errClass("emergencyContactName")}
+                      value={values.emergencyContactName}
+                      onChange={(e) => {
+                        clearKey("emergencyContactName");
+                        setValues((s) => ({ ...s, emergencyContactName: e.target.value }));
+                      }}
+                      disabled={pending}
+                    />
+                  </FormField>
+                  <FormField label="Telefoni" error={fieldErrors.emergencyContactPhone}>
+                    <Input
+                      className={errClass("emergencyContactPhone")}
+                      value={values.emergencyContactPhone}
+                      onChange={(e) => {
+                        clearKey("emergencyContactPhone");
+                        setValues((s) => ({ ...s, emergencyContactPhone: e.target.value }));
+                      }}
+                      disabled={pending}
+                    />
+                  </FormField>
+                  <FormField
+                    label="Raporti familjar"
+                    error={fieldErrors.emergencyContactRelationship}
+                    className="md:col-span-2"
+                  >
+                    <Input
+                      className={errClass("emergencyContactRelationship")}
+                      value={values.emergencyContactRelationship}
+                      onChange={(e) => {
+                        clearKey("emergencyContactRelationship");
+                        setValues((s) => ({ ...s, emergencyContactRelationship: e.target.value }));
+                      }}
+                      disabled={pending}
+                    />
+                  </FormField>
+                </div>
+              </section>
+
+              <section className="space-y-4">
+                <h3 className="text-sm font-semibold text-foreground">Shtesë</h3>
+                <FormStack className="max-w-none gap-4">
+                  <FormField label="Shënime të brendshme" error={fieldErrors.internalNotes}>
+                    <textarea
+                      className={cn(
+                        "min-h-[88px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm",
+                        errClass("internalNotes"),
+                      )}
+                      value={values.internalNotes}
+                      onChange={(e) => {
+                        clearKey("internalNotes");
+                        setValues((s) => ({ ...s, internalNotes: e.target.value }));
+                      }}
+                      disabled={pending}
+                    />
+                  </FormField>
+                  <div id="documents-missing-flag" className="flex items-center justify-between rounded-md border border-border bg-muted/30 px-4 py-3">
+                    <div className="space-y-1">
+                      <Label>Dokumente mungojnë</Label>
+                      <p className="text-xs text-muted-foreground">Për gjurmueshmëri HR — jo payroll.</p>
+                    </div>
+                    <Switch
+                      checked={values.documentsMissing}
+                      disabled={pending}
+                      onCheckedChange={(v) => setValues((s) => ({ ...s, documentsMissing: v }))}
+                    />
+                  </div>
+                </FormStack>
+              </section>
+            </div>
+          </details>
+
+          {offerContract ? (
+            <label className="flex cursor-pointer items-center gap-2.5 rounded-md bg-fill-faint px-3.5 py-3 text-[13px] text-ink-700">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border-line"
+                checked={openContract}
+                onChange={(e) => setOpenContract(e.target.checked)}
+                disabled={pending}
+              />
+              Pas ruajtjes, lësho kontratën e punës
+            </label>
+          ) : null}
 
           <div className="sticky bottom-0 flex justify-end gap-2 border-t border-border bg-background pt-4">
             <Button type="button" variant="secondary" disabled={pending} onClick={() => onOpenChange(false)}>
