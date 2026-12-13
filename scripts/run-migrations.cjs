@@ -34,6 +34,16 @@ const DESTRUCTIVE_PATTERNS = [
   { label: "ALTER TABLE ... DROP", re: /\bALTER\s+TABLE\b[^;]*?\bDROP\b/i },
 ];
 
+// These migrations provision cluster-wide roles and functions tied explicitly
+// to pagapro. Prisma's datasource schema does not rewrite their literal SQL.
+// Record them as not applicable in isolated schemas; never execute production
+// security administration from a preview build.
+const PRODUCTION_SECURITY_MIGRATIONS = new Set([
+  "20261213184612_company_isolation",
+  "20261213190844_tenant_host_resolution",
+  "20261213191936_retire_unscoped_runtime",
+]);
+
 /** SQL comments must not trigger the scan — our own migrations use `-- DropTable` headers. */
 function stripSqlComments(sql) {
   return sql.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n\r]*/g, " ");
@@ -92,15 +102,15 @@ async function pendingMigrations(schema) {
   }
 }
 
-function runPrismaMigrateDeploy(schema) {
+function runPrisma(schema, args) {
   const prismaCli = require.resolve("prisma/build/index.js");
-  const result = spawnSync(process.execPath, [prismaCli, "migrate", "deploy"], {
+  const result = spawnSync(process.execPath, [prismaCli, ...args], {
     env: { ...process.env, PAGAPRO_DATABASE_SCHEMA: schema },
     stdio: "inherit",
   });
   if (result.error) throw result.error;
   if (result.status !== 0) {
-    throw new Error(`prisma migrate deploy failed with exit code ${result.status}`);
+    throw new Error(`prisma ${args.join(" ")} failed with exit code ${result.status}`);
   }
 }
 
@@ -136,7 +146,12 @@ async function main() {
     `[pagapro] ${pending.length} pending migration(s): ${pending.join(", ") || "(unknown)"}`,
   );
 
-  const destructive = scanDestructive(pending);
+  const notApplicable = target.targetSchema === "pagapro" ? [] : pending.filter((name) => PRODUCTION_SECURITY_MIGRATIONS.has(name));
+  const applicable = pending.filter((name) => !notApplicable.includes(name));
+  if (notApplicable.length > 0) {
+    console.log(`[pagapro] production-only security migrations are not applicable to ${target.targetSchema}: ${notApplicable.join(", ")}`);
+  }
+  const destructive = scanDestructive(applicable);
   const verdict = evaluateSchemaChange({ destructiveMigrations: destructive });
   if (!verdict.allowed) {
     console.error(verdict.reason);
@@ -157,7 +172,12 @@ async function main() {
     return;
   }
 
-  runPrismaMigrateDeploy(target.targetSchema);
+  for (const name of notApplicable) {
+    runPrisma(target.targetSchema, ["migrate", "resolve", "--applied", name]);
+  }
+  if (applicable.length > 0 || !known) {
+    runPrisma(target.targetSchema, ["migrate", "deploy"]);
+  }
 }
 
 main().catch((error) => {
