@@ -375,7 +375,7 @@ export function EmployeesTable(props: {
       {contractors ? (
         <>
           <span className="text-ink-400">·</span>
-          <span>tarifat janë neto, pa Trust dhe pa tatim në burim</span>
+          <span>paguhen të plota — pa tatim, pa Trust, jashtë deklarimit në ATK</span>
         </>
       ) : null}
       {footerNote ? <span className="text-ink-400">·</span> : null}
@@ -396,7 +396,7 @@ export function EmployeesTable(props: {
                 {contractors ? (
                   <>
                     <th className={TH}>Baza</th>
-                    <th className={cn(TH, "text-right")}>Tarifa neto</th>
+                    <th className={cn(TH, "text-right")}>Tarifa</th>
                     {showHours ? <th className={cn(TH, "text-right")}>Orë këtë muaj</th> : null}
                     <th className={TH}>Kontrata deri</th>
                     <th className={TH}>Statusi</th>

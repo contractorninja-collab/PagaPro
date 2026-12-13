@@ -209,7 +209,7 @@ export const employeeUpsertSchema = z
         path: ["hourlyRate"],
         message:
           data.employmentType === "CONTRACTOR"
-            ? "Vendosni tarifën neto orare (€/orë)."
+            ? "Vendosni tarifën orare (€/orë)."
             : "Vendosni tarifën orare bruto (€/orë).",
       });
     }
@@ -223,7 +223,7 @@ export const employeeUpsertSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["baseSalaryMonthly"],
-        message: "Vendosni pagën neto mujore të kontraktorit.",
+        message: "Vendosni pagesën mujore të kontraktorit.",
       });
     }
   })

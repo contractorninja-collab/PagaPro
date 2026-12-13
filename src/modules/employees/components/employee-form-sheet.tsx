@@ -264,7 +264,7 @@ export function payloadFromValues(v: EmployeeFormValues): Record<string, unknown
         : v.baseSalaryMonthly === ""
           ? 0
           : Number(v.baseSalaryMonthly.replace(",", ".")),
-    // Kontraktorët zgjedhin vetë bazën: mujore fikse ose orë (të dyja neto).
+    // Kontraktorët zgjedhin vetë bazën: mujore fikse ose orë — paguhen të plota, pa ndalesa.
     salaryBasis: v.salaryBasis,
     salaryConfidential: v.salaryConfidential,
     hourlyRate: v.hourlyRate === "" ? null : Number(v.hourlyRate.replace(",", ".")),
@@ -718,8 +718,8 @@ export function EmployeeFormSheet(props: {
                     inline
                   label={
                     values.salaryBasis === "HOURLY"
-                      ? "Tarifa neto (€/orë)"
-                      : "Paga neto mujore (€)"
+                      ? "Tarifa (€/orë)"
+                      : "Pagesa mujore (€)"
                   }
                   required
                   error={
@@ -727,7 +727,7 @@ export function EmployeeFormSheet(props: {
                       ? fieldErrors.hourlyRate
                       : fieldErrors.baseSalaryMonthly
                   }
-                  hint="Kontraktorët nuk kanë tatim as Trust — shuma e vendosur është ajo që paguhet."
+                  hint="Kontraktorët nuk deklarohen në ATK: pa tatim, pa Trust. Shuma e vendosur paguhet e plotë."
                 >
                   <div className="mb-1.5 inline-flex h-7 items-stretch overflow-hidden rounded-btn border border-line-strong">
                     {(
