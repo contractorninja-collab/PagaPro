@@ -40,6 +40,7 @@ import {
   EMPLOYMENT_TYPE_LABELS,
   formatEur,
   formatSqDate,
+  formatSqDateTime,
   GENDER_LABELS,
   GENDER_OPTIONS,
   WORK_ARRANGEMENT_LABELS,
@@ -1091,7 +1092,7 @@ function DocumentsCenterTab(bundle: EmployeeProfileDocumentsBundle) {
               </p>
               <p className="mt-1 text-xs text-ink-500">{item.a.templateName}</p>
               <p className="mt-2 text-[11px] tabular-nums text-ink-400">
-                {new Date(item.a.createdAtIso).toLocaleString("sq-AL")}
+                {formatSqDateTime(item.a.createdAtIso)}
               </p>
             </Link>
           ) : (
@@ -1104,7 +1105,7 @@ function DocumentsCenterTab(bundle: EmployeeProfileDocumentsBundle) {
               <p className="mt-1 text-xs text-ink-500">{item.p.periodLabel}</p>
               <p className="mt-1 font-mono text-xs text-ink-700">{item.p.filename}</p>
               <p className="mt-2 text-[11px] tabular-nums text-ink-400">
-                {new Date(item.p.generatedAtIso).toLocaleString("sq-AL")}
+                {formatSqDateTime(item.p.generatedAtIso)}
               </p>
             </a>
           ),
@@ -1144,7 +1145,7 @@ function DocumentsCenterTab(bundle: EmployeeProfileDocumentsBundle) {
                       </div>
                     </td>
                     <td className={cn(TD, "whitespace-nowrap text-xs tabular-nums text-ink-500")}>
-                      {new Date(item.a.createdAtIso).toLocaleString("sq-AL")}
+                      {formatSqDateTime(item.a.createdAtIso)}
                     </td>
                     <td className={cn(TD, "text-right")}>
                       <Button variant="secondary" size="sm" asChild>
@@ -1165,7 +1166,7 @@ function DocumentsCenterTab(bundle: EmployeeProfileDocumentsBundle) {
                       </div>
                     </td>
                     <td className={cn(TD, "whitespace-nowrap text-xs tabular-nums text-ink-500")}>
-                      {new Date(item.p.generatedAtIso).toLocaleString("sq-AL")}
+                      {formatSqDateTime(item.p.generatedAtIso)}
                     </td>
                     <td className={cn(TD, "space-x-2 text-right")}>
                       <Button

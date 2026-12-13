@@ -40,11 +40,8 @@ const ACCRUAL_LABELS: Record<LeaveRulesSummary["accrualMode"], string> = {
   STATUTORY_FIRST_YEAR: "Sipas ligjit në vitin e parë, pastaj të gjitha më 1 janar",
 };
 
-const fmt = (n: number) =>
-  n.toLocaleString("sq-AL", {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  });
+// Not toLocaleString: browser and server disagree on the decimal separator.
+const fmt = (n: number) => String(Number(n.toFixed(2))).replace(".", ",");
 
 function Section({
   id,

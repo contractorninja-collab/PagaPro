@@ -38,7 +38,7 @@ import {
   TERMINATION_NEXT_STEP_LABELS,
   type TerminationProgress,
 } from "@/modules/terminations/helpers/termination-progress";
-import { formatEur, formatSqDate } from "@/modules/employees/components/employees-labels";
+import { formatEur, formatSqDate, formatSqDateTime } from "@/modules/employees/components/employees-labels";
 import {
   EditTerminationButton,
   NewTerminationButton,
@@ -160,15 +160,12 @@ function monthLabel(month: number, year: number) {
 function fmtDays(raw: string) {
   const n = Number(raw);
   if (!Number.isFinite(n)) return raw;
-  return n.toLocaleString("sq-AL", { maximumFractionDigits: 2 });
+  // Not toLocaleString: the browser and the server disagree on the separator.
+  return String(Number(n.toFixed(2))).replace(".", ",");
 }
 
 function fmtDateTime(iso: string) {
-  try {
-    return new Date(iso).toLocaleString("sq-AL", { timeZone: "UTC" });
-  } catch {
-    return iso;
-  }
+  return formatSqDateTime(iso);
 }
 
 function Avatar({ initials, size = "md" }: { initials: string; size?: "md" | "lg" }) {

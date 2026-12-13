@@ -5,6 +5,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { toast } from "sonner";
 import { AlertTriangle, Download, Plus, Printer, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { formatSqDate } from "@/modules/employees/components/employees-labels";
 import {
   createWarningAction,
   deleteWarningAction,
@@ -24,11 +25,7 @@ const FIELD =
 
 function fmt(iso: string | null): string {
   if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleDateString("sq-AL", { timeZone: "UTC" });
-  } catch {
-    return iso;
-  }
+  return formatSqDate(iso);
 }
 
 function measureLabel(measure: WarningMeasure | null): string {

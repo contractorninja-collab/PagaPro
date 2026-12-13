@@ -28,17 +28,16 @@ const MovementChart = dynamic(
   { ssr: false, loading: () => <ChartSkeleton height={260} /> },
 );
 
-const EMPTY_CARD =
-  "rounded-xl border border-line bg-white px-4 py-10 text-center shadow-card";
+const EMPTY_CARD = "rounded-lg border border-line bg-white px-4 py-8 text-center";
 
 function MiniList({ title, rows }: { title: string; rows: Array<{ label: string; count: number }> }) {
   if (rows.length === 0) return null;
   return (
     <div>
-      <h4 className="text-[11px] font-bold uppercase tracking-[0.04em] text-ink-400">{title}</h4>
-      <dl className="mt-2 space-y-1.5">
+      <h4 className="text-[11.5px] font-medium text-ink-500">{title}</h4>
+      <dl className="mt-1.5 divide-y divide-line-soft">
         {rows.map((r) => (
-          <div key={r.label} className="flex items-baseline justify-between gap-3">
+          <div key={r.label} className="flex h-7 items-center justify-between gap-3">
             <dt className="truncate text-[12.5px] text-ink-700">{r.label}</dt>
             <dd className="text-[13px] font-semibold tabular-nums text-ink-900">{r.count}</dd>
           </div>
@@ -77,10 +76,10 @@ export function DashboardEmployeeDistribution({
   const net = joiners - leavers;
 
   return (
-    <section className="space-y-4">
-      <h3 className="text-[15px] font-bold text-ink-900">Fuqia punëtore</h3>
+    <section className="space-y-2">
+      <h3 className="text-[13px] font-semibold text-ink-900">Fuqia punëtore</h3>
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid items-start gap-3 xl:grid-cols-2">
         {departmentData.length > 0 ? (
           <ChartFrame
             summary={`Punonjësit sipas departamentit, gjithsej ${total}.`}
@@ -110,7 +109,7 @@ export function DashboardEmployeeDistribution({
         )}
       </div>
 
-      <div className="grid gap-x-8 gap-y-4 rounded-xl border border-line bg-white px-[18px] py-4 shadow-card sm:grid-cols-2">
+      <div className="!mt-3 grid gap-x-8 gap-y-3 rounded-lg border border-line bg-white px-4 py-3 sm:grid-cols-2">
         <MiniList title="Sipas statusit" rows={statusRows} />
         <MiniList title="Sipas llojit të punësimit" rows={typeRows} />
       </div>

@@ -9,7 +9,7 @@ import type { DepartmentOptionDto } from "@/modules/employees/types";
 import type { DashboardFilters } from "../types/dashboard-types";
 
 const selectClass =
-  "h-8 rounded-md border border-input bg-background px-2 py-0 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "h-7 rounded-btn border border-line-strong bg-white px-2 py-0 text-[12.5px] text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30";
 
 export function DashboardFiltersBar(props: {
   departments: DepartmentOptionDto[];
@@ -45,7 +45,7 @@ export function DashboardFiltersBar(props: {
         type="button"
         onClick={() => setEditing(true)}
         aria-label={`Ndrysho filtrat e panelit — periudha ${periodLabel}, departamenti ${departmentLabel}`}
-        className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-line bg-white px-[15px] text-[13.5px] font-semibold text-ink-700 transition-colors hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="inline-flex h-7 items-center gap-1.5 rounded-btn border border-line-strong bg-white px-2.5 text-[12.5px] font-medium text-ink-700 transition-colors hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30"
       >
         <span className="whitespace-nowrap">{periodLabel}</span>
         <span className="text-ink-300" aria-hidden>
@@ -61,9 +61,9 @@ export function DashboardFiltersBar(props: {
     <form
       onSubmit={onSubmit}
       aria-label="Ndrysho filtrat e panelit"
-      className="flex flex-wrap items-center gap-2 rounded-md border border-border/60 bg-muted/20 px-3 py-2"
+      className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-fill-faint px-2 py-1"
     >
-      <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
+      <label className="flex items-center gap-1.5 text-[12px] text-ink-500">
         Viti
         <select
           id="dash-year"
@@ -79,7 +79,7 @@ export function DashboardFiltersBar(props: {
         </select>
       </label>
 
-      <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
+      <label className="flex items-center gap-1.5 text-[12px] text-ink-500">
         Muaji
         <select
           id="dash-month"
@@ -95,7 +95,7 @@ export function DashboardFiltersBar(props: {
         </select>
       </label>
 
-      <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
+      <label className="flex items-center gap-1.5 text-[12px] text-ink-500">
         Departamenti
         <select
           id="dash-dept"
@@ -113,14 +113,13 @@ export function DashboardFiltersBar(props: {
       </label>
 
       <div className="flex items-center gap-1.5">
-        <Button type="submit" size="sm" className="h-8">
+        <Button type="submit" size="sm">
           Apliko
         </Button>
         <Button
           type="button"
           size="sm"
           variant="ghost"
-          className="h-8"
           onClick={() => setEditing(false)}
         >
           Anulo
@@ -133,7 +132,7 @@ export function DashboardFiltersBar(props: {
 export function DashboardFiltersBarSkeleton() {
   return (
     <div className="flex flex-wrap items-center gap-2.5">
-      <div className="h-10 w-48 rounded-[10px] border border-line bg-muted" />
+      <div className="h-7 w-44 rounded-btn border border-line bg-fill" />
     </div>
   );
 }

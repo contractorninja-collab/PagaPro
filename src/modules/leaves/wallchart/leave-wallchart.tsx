@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { payrollMonthNameSq } from "@/modules/payroll/helpers/month-label";
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { LEAVE_TYPE_TONES } from "@/modules/leaves/components/leave-ui";
@@ -78,7 +79,7 @@ function isoToDay(iso: string): string {
 function rangeSq(startIso: string, endIso: string): string {
   const s = new Date(startIso);
   const e = new Date(endIso);
-  const month = e.toLocaleDateString("sq-AL", { month: "long", timeZone: "UTC" });
+  const month = payrollMonthNameSq(e.getUTCMonth() + 1).toLowerCase();
   if (s.getTime() === e.getTime()) return `${e.getUTCDate()} ${month}`;
   return `${s.getUTCDate()}–${e.getUTCDate()} ${month}`;
 }
@@ -211,11 +212,9 @@ export function LeaveWallchart(props: {
 
   const filtered = visibleEmployees.length !== props.employees.length;
 
-  const monthLabel = new Date(Date.UTC(props.year, props.month - 1, 1)).toLocaleDateString("sq-AL", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  // Fixed Albanian names, not toLocaleDateString: browsers without sq locale
+  // data print "December 2026" and the server-rendered month fails hydration.
+  const monthLabel = `${payrollMonthNameSq(props.month).toLowerCase()} ${props.year}`;
 
   const cols = `${NAME_COL} repeat(${days.length}, minmax(26px, 1fr))`;
 
@@ -226,9 +225,7 @@ export function LeaveWallchart(props: {
   };
 
   const peakLabel = peak
-    ? `${peak.count} · ${new Date(`${peak.iso}T00:00:00.000Z`).getUTCDate()} ${new Date(
-        `${peak.iso}T00:00:00.000Z`,
-      ).toLocaleDateString("sq-AL", { month: "long", timeZone: "UTC" })}`
+    ? `${peak.count} · ${new Date(`${peak.iso}T00:00:00.000Z`).getUTCDate()} ${payrollMonthNameSq(Number(peak.iso.slice(5, 7))).toLowerCase()}`
     : "—";
 
   let lastDept: string | null | undefined;

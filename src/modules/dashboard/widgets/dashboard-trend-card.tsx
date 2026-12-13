@@ -36,10 +36,10 @@ const MIN_POINTS_FOR_TREND = 2;
  */
 function HiddenChart() {
   return (
-    <div className="flex h-[280px] flex-col items-center justify-center gap-2 rounded-lg bg-[#f8fafc] text-center">
-      <EyeOff className="h-5 w-5 text-[#94a3b8]" aria-hidden />
-      <p className="text-[13px] font-semibold text-[#475569]">Shumat janë të fshehura</p>
-      <p className="max-w-[280px] text-[12px] text-[#94a3b8]">
+    <div className="flex h-[280px] flex-col items-center justify-center gap-2 rounded-lg bg-fill-faint text-center">
+      <EyeOff className="h-5 w-5 text-ink-400" aria-hidden />
+      <p className="text-[13px] font-medium text-ink-600">Shumat janë të fshehura</p>
+      <p className="max-w-[280px] text-[12px] text-ink-400">
         Zgjidh «Shfaq pagat» lart për të parë trendin e kostos.
       </p>
     </div>
@@ -62,24 +62,24 @@ export function DashboardBrutoTrendCard({
   if (series.length < MIN_POINTS_FOR_TREND) {
     const current = metrics.current;
     return (
-      <section className="rounded-xl border border-[#e2e8f0] bg-white px-[22px] py-5 shadow-[0_1px_3px_rgba(15,23,42,0.05)]">
-        <h3 className="text-[15px] font-bold text-[#0f172a]">Trendi i kostos së pagave</h3>
-        <p className="mt-1 text-[13px] leading-relaxed text-[#64748b]">
+      <section className="rounded-lg border border-line bg-white px-4 py-3">
+        <h3 className="text-[13px] font-semibold text-ink-900">Trendi i kostos së pagave</h3>
+        <p className="mt-0.5 text-[12.5px] text-ink-500">
           {current
             ? `Vetëm një periudhë e llogaritur për ${year} — trendi shfaqet pas periudhës së dytë.`
             : `Ende asnjë pagë e llogaritur për ${year}.`}
         </p>
         {current ? (
-          <p className="mt-3 text-[22px] font-extrabold tabular-nums text-brand-navy">
+          <p className="mt-2 font-display text-[18px] font-bold tabular-nums text-ink-900">
             <MaskedAmount value={formatEur(current.employerCost)} />
-            <span className="ml-2 text-[12px] font-semibold text-[#64748b]">
+            <span className="ml-2 text-[12px] font-normal text-ink-500">
               kosto punëdhënësi · {payrollMonthLabel(current.year, current.month)}
             </span>
           </p>
         ) : (
           <Link
             href="/pagat"
-            className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand-blue hover:underline"
+            className="mt-2 inline-flex items-center gap-1 text-[12px] font-medium text-brand-blue hover:underline"
           >
             Krijo payroll-in e parë
             <ArrowRight className="h-3.5 w-3.5" aria-hidden />
@@ -117,11 +117,11 @@ export function DashboardBrutoTrendCard({
 
   return (
     <section>
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 className="text-[15px] font-bold text-[#0f172a]">Trendi i kostos së pagave · {year}</h3>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h3 className="text-[13px] font-semibold text-ink-900">Trendi i kostos së pagave · {year}</h3>
         <Link
           href="/raportet"
-          className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-brand-blue hover:underline"
+          className="inline-flex items-center gap-1 text-[12px] font-medium text-brand-blue hover:underline"
         >
           Analizë e plotë
           <ArrowRight className="h-3.5 w-3.5" aria-hidden />
