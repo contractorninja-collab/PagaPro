@@ -23,11 +23,11 @@ import {
 import { TERMINATION_TYPE_LABELS } from "@/modules/terminations/types";
 import { formatSqDate } from "@/modules/employees/components/employees-labels";
 
-const FIELD_LABEL = "text-[11px] font-bold uppercase tracking-[0.04em] text-ink-400";
+const FIELD_LABEL = "text-[12px] font-medium text-ink-700";
 const FIELD =
-  "h-10 w-full rounded-[8px] border border-line bg-white px-2.5 text-[13px] text-ink-700 outline-none transition-colors focus:border-brand-blue disabled:bg-fill-faint";
+  "h-8 w-full rounded-btn border border-line-strong bg-white px-2.5 text-[13px] text-ink-900 outline-none transition-colors focus-visible:border-brand-blue focus-visible:ring-2 focus-visible:ring-brand-blue/30 disabled:bg-fill-faint";
 const TEXTAREA =
-  "min-h-[72px] w-full rounded-[8px] border border-line bg-white px-3 py-2 text-[13px] text-ink-700 outline-none transition-colors focus:border-brand-blue disabled:bg-fill-faint";
+  "min-h-[64px] w-full rounded-btn border border-line-strong bg-white px-2.5 py-2 text-[13px] text-ink-900 outline-none transition-colors focus-visible:border-brand-blue focus-visible:ring-2 focus-visible:ring-brand-blue/30 disabled:bg-fill-faint";
 
 const REASON_REQUIRED: ReadonlySet<TerminationType> = new Set(["PA_PARALAJMERIM", "NGA_PUNEDHENESI"]);
 
@@ -70,7 +70,7 @@ function TerminationFields(props: {
   const reasonRequired = REASON_REQUIRED.has(v.type);
   return (
     <>
-      <div className="space-y-1.5">
+      <div className="space-y-1">
         <label htmlFor={`${idPrefix}-type`} className={FIELD_LABEL}>
           Lloji i largimit
         </label>
@@ -89,7 +89,7 @@ function TerminationFields(props: {
         </select>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <label htmlFor={`${idPrefix}-last`} className={FIELD_LABEL}>
             Dita e fundit e punës
           </label>
@@ -102,7 +102,7 @@ function TerminationFields(props: {
             disabled={disabled}
           />
         </div>
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <label htmlFor={`${idPrefix}-date`} className={FIELD_LABEL}>
             Data e ndërprerjes
           </label>
@@ -115,7 +115,7 @@ function TerminationFields(props: {
             disabled={disabled}
           />
         </div>
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <label htmlFor={`${idPrefix}-notice`} className={FIELD_LABEL}>
             Data e njoftimit
           </label>
@@ -128,7 +128,7 @@ function TerminationFields(props: {
             disabled={disabled}
           />
         </div>
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <label htmlFor={`${idPrefix}-notice-days`} className={FIELD_LABEL}>
             Afati i njoftimit (ditë)
           </label>
@@ -144,7 +144,7 @@ function TerminationFields(props: {
           />
         </div>
       </div>
-      <div className="space-y-1.5">
+      <div className="space-y-1">
         <label htmlFor={`${idPrefix}-reason`} className={FIELD_LABEL}>
           Arsyeja{reasonRequired ? " *" : ""}
         </label>
@@ -161,7 +161,7 @@ function TerminationFields(props: {
           }
         />
       </div>
-      <div className="space-y-1.5">
+      <div className="space-y-1">
         <label htmlFor={`${idPrefix}-details`} className={FIELD_LABEL}>
           Detaje{v.type === "MANUAL" ? " *" : ""}
         </label>
@@ -176,7 +176,7 @@ function TerminationFields(props: {
       <label className="flex items-start gap-2 text-[13px] text-ink-700">
         <input
           type="checkbox"
-          className="mt-0.5 h-4 w-4 accent-[theme(colors.brand.blue.DEFAULT)]"
+          className="mt-0.5 h-3.5 w-3.5 accent-brand-blue"
           checked={v.finalPayrollRequired}
           onChange={(e) => onChange({ finalPayrollRequired: e.target.checked })}
           disabled={disabled}
@@ -273,7 +273,7 @@ export function NewTerminationButton(props: {
           className={buttonVariants({ size: props.size ?? "default" })}
           disabled={props.disabled}
         >
-          <Plus className="h-4 w-4" aria-hidden />
+          <Plus aria-hidden />
           Fillo një largim
         </button>
       </DialogTrigger>
@@ -285,7 +285,7 @@ export function NewTerminationButton(props: {
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 py-2">
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             <label htmlFor="new-term-employee" className={FIELD_LABEL}>
               Punonjësi *
             </label>
