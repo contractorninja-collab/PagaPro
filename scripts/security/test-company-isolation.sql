@@ -1,6 +1,6 @@
 -- Run inside an administrator-owned transaction, ALWAYS rolled back by the
 -- caller. test.* settings are supplied by the test harness, not production.
--- The only app records inserted are a temporary test session and department.
+-- Temporary test sessions, departments and kiosk devices are all rolled back.
 INSERT INTO pagapro.sessions (id,"tokenHash","userId","expiresAt","createdAt")
 VALUES ('rls-integration-session',encode(extensions.digest(current_setting('test.token'),'sha256'),'hex'),current_setting('test.user_a'),now()+interval '10 minutes',now());
 SELECT set_config('test.employee_b',(SELECT id FROM pagapro.employees WHERE "companyId"=current_setting('test.company_b') LIMIT 1),true);
