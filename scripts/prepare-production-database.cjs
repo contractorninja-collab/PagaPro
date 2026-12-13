@@ -49,7 +49,6 @@ function runPrisma(args) {
 
 async function main() {
   await client.connect();
-  await client.query(`CREATE SCHEMA IF NOT EXISTS "${databaseSchema}"`);
 
   const history = await client.query(
     `SELECT to_regclass($1) IS NOT NULL AS exists`,
@@ -60,6 +59,11 @@ async function main() {
     console.log(`Prisma migration history already exists in schema ${databaseSchema}.`);
     return;
   }
+
+  if (connectionUrl.username.startsWith("pagapro_runtime")) {
+    throw new Error("Database bootstrap requires a separate administrator connection; the runtime role cannot change schemas.");
+  }
+  await client.query(`CREATE SCHEMA IF NOT EXISTS "${databaseSchema}"`);
 
   // Bootstrapping runs `db push` and `db seed`. If this ever reaches the
   // production schema from a non-production deployment it would rewrite live

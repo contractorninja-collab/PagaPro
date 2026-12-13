@@ -128,6 +128,10 @@ async function main() {
     console.log("[pagapro] no pending migrations.");
     return;
   }
+
+  if (new URL(resolveConnectionString()).username.startsWith("pagapro_runtime")) {
+    throw new Error("Pending database migrations must be applied with a separate administrator connection before deploying. The production runtime role cannot change schemas.");
+  }
   console.log(
     `[pagapro] ${pending.length} pending migration(s): ${pending.join(", ") || "(unknown)"}`,
   );
