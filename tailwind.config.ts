@@ -73,8 +73,8 @@ const config: Config = {
         /** The one semantic palette (TonePill's) — chips, banners, dots. */
         tone: {
           info: { bg: "#EFF6FF", fg: "#2563EB" },
-          success: { bg: "#ECFDF5", fg: "#15803D", dot: "#16A34A" },
-          warning: { bg: "#FFFBEB", fg: "#B45309", dot: "#D97706" },
+          success: { bg: "#ECFDF5", fg: "#15803D", dot: "#16A34A", border: "#A7F3D0" },
+          warning: { bg: "#FFFBEB", fg: "#B45309", dot: "#D97706", border: "#FDE68A" },
           danger: { bg: "#FEF2F2", fg: "#DC2626", border: "#FEE2E2" },
         },
       },
