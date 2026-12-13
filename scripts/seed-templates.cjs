@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
+const { maintenanceAdapter } = require("../src/lib/scoped-pg.cjs");
+
 /**
  * Runs the DOCX template seeders against whichever database and blob store the
  * environment points at.
@@ -94,7 +96,7 @@ try {
 }
 
 const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: seedConnectionString }, { schema: databaseSchema }),
+  adapter: maintenanceAdapter(new PrismaPg({ connectionString: seedConnectionString }, { schema: databaseSchema })),
 });
 
 async function main() {

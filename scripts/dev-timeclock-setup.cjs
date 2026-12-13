@@ -1,3 +1,4 @@
+const { maintenanceAdapter } = require("../src/lib/scoped-pg.cjs");
 /* eslint-disable */
 /**
  * Dev-only: turn the badge time clock on for a company, create a door device,
@@ -22,7 +23,7 @@ function pairingCode() {
 
 async function main() {
   const prisma = new PrismaClient({
-    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+    adapter: maintenanceAdapter(new PrismaPg({ connectionString: process.env.DATABASE_URL })),
   });
   try {
     const wantId = process.env.DEV_DEFAULT_COMPANY_ID?.trim();

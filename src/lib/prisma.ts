@@ -5,6 +5,8 @@ loadEnv();
 
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
+import { getSignedDatabaseContext } from "./database-context";
+import { scopedAdapter } from "./scoped-pg.cjs";
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
@@ -29,10 +31,17 @@ const runtimeConnectionString = (() => {
   return url.toString();
 })();
 
-const adapter = new PrismaPg(
+const baseAdapter = new PrismaPg(
   { connectionString: runtimeConnectionString },
   { schema: databaseSchema },
 );
+
+if (new URL(runtimeConnectionString).username.startsWith("pagapro_tenant_runtime") && !process.env.PAGAPRO_RLS_CONTEXT_KEY) {
+  throw new Error("Tenant database access requires PAGAPRO_RLS_CONTEXT_KEY");
+}
+const adapter = process.env.PAGAPRO_RLS_CONTEXT_KEY
+  ? scopedAdapter(baseAdapter, getSignedDatabaseContext)
+  : baseAdapter;
 
 export const prisma =
   globalForPrisma.prisma ??

@@ -1,3 +1,4 @@
+const { maintenanceAdapter } = require("../src/lib/scoped-pg.cjs");
 /**
  * Ensures at least one company + baseline payroll parameter set for local dev.
  * Run: `npx prisma db seed` (or `npm run db:seed`)
@@ -34,10 +35,10 @@ const seedConnectionString = (() => {
 })();
 
 const prisma = new PrismaClient({
-  adapter: new PrismaPg(
+  adapter: maintenanceAdapter(new PrismaPg(
     { connectionString: seedConnectionString },
     { schema: databaseSchema },
-  ),
+  )),
 });
 
 /** Keep in sync with `KOSOVO_OFFICIAL_FIXED_HOLIDAY_DEFINITIONS` in `src/modules/payroll/calendar/kosovo-public-holidays.ts`. */
