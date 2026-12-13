@@ -20,6 +20,7 @@ import {
   listDocumentRegisterPage,
   listDocumentTemplatesWithVersions,
   listEmployeesForDocumentFilters,
+  listEmployeesForRegisterFilter,
   countArtifactsInCategory,
   listPayslipEmployees,
   listPayslipsPage,
@@ -109,6 +110,7 @@ export default async function DokumentetPage({
   let payslips;
   let payslipFilterOptions;
   let otherCount;
+  let registerEmployees;
 
   try {
     [
@@ -121,6 +123,7 @@ export default async function DokumentetPage({
       payslips,
       payslipFilterOptions,
       otherCount,
+      registerEmployees,
     ] = await Promise.all([
       showPayslips
         ? Promise.resolve({
@@ -149,6 +152,7 @@ export default async function DokumentetPage({
         ? listPayslipEmployees(companyId)
         : Promise.resolve(null),
       countArtifactsInCategory(companyId, "OTHER"),
+      listEmployeesForRegisterFilter(companyId),
     ]);
   } catch (err) {
     console.error("[pagapro] DokumentetPage load failed", err);
@@ -351,7 +355,7 @@ export default async function DokumentetPage({
                 archived: archivedRaw || "all",
                 authorId,
               }}
-              employees={employees}
+              employees={registerEmployees}
               authors={authorOptions}
             />
           }

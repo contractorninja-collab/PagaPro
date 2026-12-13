@@ -377,6 +377,26 @@ export async function listEmployeesForDocumentFilters(companyId: string) {
   });
 }
 
+/**
+ * The register's employee filter: everyone, former employees included —
+ * their contracts, terminations and warnings stay in the register after they
+ * leave. Pickers that create something keep using the active-only list.
+ */
+export async function listEmployeesForRegisterFilter(companyId: string) {
+  const rows = await prisma.employee.findMany({
+    where: { companyId },
+    select: { id: true, firstName: true, lastName: true, status: true },
+    orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+    take: 2000,
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    firstName: r.firstName,
+    lastName: r.lastName,
+    isFormer: r.status === "TERMINATED",
+  }));
+}
+
 export async function listPayrollsForDocumentFilters(companyId: string) {
   return prisma.payroll.findMany({
     where: { companyId },
