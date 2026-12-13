@@ -40,10 +40,23 @@ describe("field-crypto", () => {
     expect(decryptField(tampered)).toBe("***");
   });
 
-  it("stores plaintext when no key is configured (with decrypt passthrough)", () => {
+  it("blocks sensitive writes when no key is configured", () => {
     delete process.env.FIELD_ENCRYPTION_KEY;
+    expect(() => encryptField("XK05")).toThrow("encryption is unavailable");
+  });
+
+  it("blocks sensitive writes with an invalid key without breaking existing reads", () => {
     const stored = encryptField("XK05");
-    expect(stored).toBe("XK05");
-    expect(decryptField(stored)).toBe("XK05");
+    process.env.FIELD_ENCRYPTION_KEY = "invalid-key";
+    expect(() => encryptField("XK06")).toThrow("encryption is unavailable");
+    expect(decryptField(stored)).toBe("***");
+    expect(decryptField("legacy account")).toBe("legacy account");
+  });
+
+  it("does not require a key to clear a value or retain existing ciphertext", () => {
+    const stored = encryptField("XK05");
+    delete process.env.FIELD_ENCRYPTION_KEY;
+    expect(encryptField("")).toBe("");
+    expect(encryptField(stored)).toBe(stored);
   });
 });

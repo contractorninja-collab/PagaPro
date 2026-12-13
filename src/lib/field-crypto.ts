@@ -9,7 +9,8 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
  * AES-256-GCM, key from FIELD_ENCRYPTION_KEY (base64, 32 bytes). Stored form:
  * `enc1:<iv>:<tag>:<ciphertext>` in base64. Decrypt passes unknown formats
  * through unchanged, so pre-existing plaintext rows keep working during the
- * backfill window and a missing key never turns payroll into an outage.
+ * backfill window. New sensitive writes require a valid key; read failures
+ * remain visible placeholders so historical documents can still be opened.
  */
 
 const PREFIX = "enc1:";
@@ -22,7 +23,7 @@ function loadKey(): Buffer | null {
     if (!warned && process.env.NODE_ENV === "production") {
       warned = true;
       console.error(
-        "[pagapro] FIELD_ENCRYPTION_KEY is not set — sensitive fields are being stored in plaintext.",
+        "[pagapro] FIELD_ENCRYPTION_KEY is not set — sensitive writes are blocked.",
       );
     }
     return null;
@@ -42,11 +43,13 @@ export function isEncryptedField(value: string): boolean {
   return value.startsWith(PREFIX);
 }
 
-/** Encrypts when a key is configured; otherwise returns the value unchanged. */
+/** Never persist a new sensitive value without authenticated encryption. */
 export function encryptField(plain: string): string {
   if (plain === "" || isEncryptedField(plain)) return plain;
   const key = loadKey();
-  if (!key) return plain;
+  if (!key) {
+    throw new Error("Sensitive data cannot be saved because encryption is unavailable.");
+  }
 
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);

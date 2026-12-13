@@ -63,9 +63,9 @@ function encryptField(plain, key) {
 async function main() {
   const rawKey = process.env.FIELD_ENCRYPTION_KEY;
   if (!rawKey) {
-    // In the build pipeline a missing key must not fail the deploy — the app
-    // itself degrades to plaintext writes with a loud log, and the next deploy
-    // after the key is set sweeps everything.
+    if (process.env.VERCEL || process.env.NODE_ENV === "production") {
+      throw new Error("FIELD_ENCRYPTION_KEY is required for production bank-field encryption");
+    }
     console.warn("[encrypt-bank-fields] FIELD_ENCRYPTION_KEY not set — skipping backfill.");
     return;
   }
