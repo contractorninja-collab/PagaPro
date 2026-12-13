@@ -13,6 +13,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SubNavTabs, type SubNavTab } from "@/components/layout/sub-nav-tabs";
 import { getEmployeeDetailAction } from "@/modules/employees/actions/employee-actions";
 import type {
+  ContractorHoursMap,
+  LeaverCaseMap,
   DepartmentOptionDto,
   EmployeeCountsDto,
   EmployeeDetailDto,
@@ -21,7 +23,7 @@ import type {
 } from "@/modules/employees/types";
 import { EmployeeFormSheet } from "@/modules/employees/components/employee-form-sheet";
 import { EmployeeImportDialog } from "@/modules/employees/components/employee-import-dialog";
-import { EmployeesTable } from "@/modules/employees/components/employees-table";
+import { EmployeesTable, type EmployeesListView } from "@/modules/employees/components/employees-table";
 import {
   SalaryVisibilityProvider,
   SalaryVisibilityToggle,
@@ -46,6 +48,10 @@ export function EmployeesPageClient(props: {
   showAllHref?: string;
 
   timeClockEnabled?: boolean;
+  view?: EmployeesListView;
+  todayIso?: string;
+  hoursById?: ContractorHoursMap;
+  leaverCases?: LeaverCaseMap;
 }) {
   const {
     employees,
@@ -87,9 +93,21 @@ export function EmployeesPageClient(props: {
   const canWriteEmployees = useCan("employees.write");
 
   const searchParams = useSearchParams();
-  const filtered = ["q", "status", "employmentType", "departmentId", "documentsMissing"].some((k) =>
-    Boolean(searchParams.get(k)),
-  );
+  const filtered = [
+    "q",
+    "status",
+    "employmentType",
+    "departmentId",
+    "documentsMissing",
+    "basis",
+    "kontrata",
+    "largimi",
+    "viti",
+  ]
+    // A tab's own parameter picks the view; it is not a filter.
+    .filter((k) => !(props.view === "contractors" && k === "employmentType"))
+    .filter((k) => !(props.view === "leavers" && k === "status"))
+    .some((k) => Boolean(searchParams.get(k)));
   const autoOpened = useRef(false);
   useEffect(() => {
     if (autoOpened.current) return;
@@ -178,6 +196,10 @@ export function EmployeesPageClient(props: {
           highlightId={highlightId}
           onAdd={canWriteEmployees ? openCreate : undefined}
           filtered={filtered}
+          view={props.view}
+          todayIso={props.todayIso}
+          hoursById={props.hoursById}
+          leaverCases={props.leaverCases}
           footerNote={
             hiddenTerminated > 0 ? (
               <>

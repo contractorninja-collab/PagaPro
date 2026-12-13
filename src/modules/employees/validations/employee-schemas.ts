@@ -186,10 +186,23 @@ export const employeeUpsertSchema = z
     /** Settable only by FULL-tier viewers; the action drops it otherwise. */
     salaryConfidential: z.boolean().optional(),
     documentsMissing: z.boolean(),
+    /**
+     * Create only: a fixed-term contract's last day. Later changes go through
+     * the contract terms / annex on the profile, which keep their history, so
+     * the update path ignores this field.
+     */
+    contractEndDate: z.preprocess(parseOptionalDate, z.date().nullable().optional()),
     terminationDate: z.preprocess(parseOptionalDate, z.date().nullable().optional()),
     terminationReason: z.preprocess(emptyToNull, z.string().max(5000).nullable().optional()),
   })
   .superRefine((data, ctx) => {
+    if (data.contractEndDate && data.contractEndDate.getTime() <= data.hireDate.getTime()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["contractEndDate"],
+        message: "Kontrata duhet të mbarojë pas datës së fillimit.",
+      });
+    }
     if (data.salaryBasis === "HOURLY" && (data.hourlyRate == null || data.hourlyRate <= 0)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

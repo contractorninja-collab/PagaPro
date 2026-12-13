@@ -7,6 +7,11 @@ import { isTimeClockEnabled } from "@/modules/timeclock/services/timeclock-entit
 import { requireCompanyContextPage } from "@/server/company-context";
 import type { SubNavTab } from "@/components/layout/sub-nav-tabs";
 import { countOpenTerminations } from "@/modules/terminations/services/termination-queries";
+import { getHoursThisMonth, getLeaverCases } from "@/modules/employees/services/employee-list-extras";
+import { contractEndState } from "@/modules/employees/helpers/employee-list-views";
+import type { EmployeesListView } from "@/modules/employees/components/employees-table";
+import type { ContractorHoursMap, LeaverCaseMap } from "@/modules/employees/types";
+import { TERMINATION_TYPE_LABELS } from "@/modules/terminations/types";
 
 export const metadata: Metadata = {
   title: "Punonjësit",
@@ -59,12 +64,82 @@ export default async function PunonjesitPage({
     );
   }
 
+  /**
+   * Kontraktorët and Ish-punonjësit get their own columns and filters. The
+   * extra filters narrow the already-scoped rows here rather than in the
+   * shared query: they depend on data (departure cases, expiry windows) only
+   * these two views load.
+   */
+  const view: EmployeesListView =
+    filters.status === "TERMINATED"
+      ? "leavers"
+      : filters.employmentType === "CONTRACTOR"
+        ? "contractors"
+        : "default";
+  const basis = ["MONTHLY", "HOURLY"].includes(first(sp.basis)) ? first(sp.basis) : "";
+  const contract = ["skadon", "paafat"].includes(first(sp.kontrata)) ? first(sp.kontrata) : "";
+  const leaveType = Object.hasOwn(TERMINATION_TYPE_LABELS, first(sp.largimi)) ? first(sp.largimi) : "";
+  const leaveYear = /^\d{4}$/.test(first(sp.viti)) ? first(sp.viti) : "";
+  const todayIso = new Date().toISOString();
+  const timeClockEnabled = await isTimeClockEnabled(companyId);
+
+  let employees = data.employees;
+  let hoursById: ContractorHoursMap | undefined;
+  let leaverCases: LeaverCaseMap | undefined;
+  let leaveYears: number[] = [];
+
+  if (view === "contractors") {
+    if (basis) {
+      employees = employees.filter((e) => (e.compensationBasis === "HOURLY_GROSS") === (basis === "HOURLY"));
+    }
+    if (contract === "paafat") employees = employees.filter((e) => !e.contractEndDate);
+    if (contract === "skadon") {
+      employees = employees.filter((e) => {
+        const k = contractEndState(e.contractEndDate, todayIso).kind;
+        return k === "soon" || k === "expired";
+      });
+    }
+    if (timeClockEnabled) {
+      hoursById = await getHoursThisMonth(
+        companyId,
+        employees.filter((e) => e.compensationBasis === "HOURLY_GROSS").map((e) => e.id),
+      ).catch(() => ({}));
+    }
+  } else if (view === "leavers") {
+    leaverCases = await getLeaverCases(companyId, employees.map((e) => e.id)).catch(() => ({}));
+    const cases = leaverCases;
+    const leftOn = (id: string, fallback: string | null) => cases[id]?.terminationDate ?? fallback;
+    leaveYears = [
+      ...new Set(
+        employees
+          .map((e) => leftOn(e.id, e.terminationDate))
+          .filter((d): d is string => Boolean(d))
+          .map((d) => new Date(d).getUTCFullYear()),
+      ),
+    ].sort((a, b) => b - a);
+    if (leaveType) employees = employees.filter((e) => cases[e.id]?.type === leaveType);
+    if (leaveYear) {
+      employees = employees.filter((e) => {
+        const d = leftOn(e.id, e.terminationDate);
+        return d ? String(new Date(d).getUTCFullYear()) === leaveYear : false;
+      });
+    }
+    // Most recent departures first — the order HR looks for them in.
+    employees = [...employees].sort((a, b) =>
+      (leftOn(b.id, b.terminationDate) ?? "").localeCompare(leftOn(a.id, a.terminationDate) ?? ""),
+    );
+  }
+
   const defaults: EmployeesFilterValues = {
     q,
     status: filters.status ?? "",
     employmentType: filters.employmentType ?? "",
     departmentId: filters.departmentId ?? "",
     documentsMissing,
+    basis,
+    contract,
+    leaveType,
+    leaveYear,
   };
 
   /**
@@ -157,7 +232,11 @@ export default async function PunonjesitPage({
 
   return (
     <EmployeesPageClient
-      employees={data.employees}
+      employees={employees}
+      view={view}
+      todayIso={todayIso}
+      hoursById={hoursById}
+      leaverCases={leaverCases}
       counts={data.counts}
       departments={data.departments}
       jobTitles={data.jobTitles}
@@ -166,8 +245,15 @@ export default async function PunonjesitPage({
         activeStatus === "" && data.counts.terminated > 0 ? data.counts.terminated : 0
       }
       showAllHref={cardHref({ status: "ALL" })}
-      filters={<EmployeesFilters departments={data.departments} defaults={defaults} />}
-      timeClockEnabled={await isTimeClockEnabled(companyId)}
+      filters={
+        <EmployeesFilters
+          departments={data.departments}
+          defaults={defaults}
+          view={view}
+          leaveYears={leaveYears}
+        />
+      }
+      timeClockEnabled={timeClockEnabled}
     />
   );
 }

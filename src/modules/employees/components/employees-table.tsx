@@ -27,7 +27,13 @@ import {
   archiveEmployeeAction,
   deleteEmployeeAction,
 } from "@/modules/employees/actions/employee-actions";
-import type { EmployeeListRowDto } from "@/modules/employees/types";
+import type {
+  ContractorHoursMap,
+  EmployeeListRowDto,
+  LeaverCaseDto,
+  LeaverCaseMap,
+} from "@/modules/employees/types";
+import { contractEndState, formatTenure } from "@/modules/employees/helpers/employee-list-views";
 import {
   formatEur,
   formatSqDate,
@@ -39,6 +45,72 @@ import { TerminateEmployeeDialog } from "@/modules/employees/components/terminat
 const TH =
   "sticky top-[89px] z-[5] h-8 whitespace-nowrap border-b border-line bg-fill-faint px-3 text-left align-middle text-[11.5px] font-medium text-ink-500 first:pl-4 last:pr-4 md:first:pl-6 md:last:pr-6";
 const TD = "h-[34px] whitespace-nowrap px-3 align-middle text-[13px] first:pl-4 last:pr-4 md:first:pl-6 md:last:pr-6";
+
+
+/** Which column set the list shows — the tab decides. */
+export type EmployeesListView = "default" | "contractors" | "leavers";
+
+function isHourly(row: EmployeeListRowDto): boolean {
+  return row.compensationBasis === "HOURLY_GROSS";
+}
+
+/** A contractor's fee as agreed: net per hour or net per month. */
+function ContractorRate({ row }: { row: EmployeeListRowDto }) {
+  if (row.salaryPending) {
+    return <span className="text-[12px] font-medium text-tone-warning-fg">Tarifa mungon</span>;
+  }
+  if (isHourly(row)) {
+    return <MaskedAmount value={row.hourlyRate ? `${formatEur(row.hourlyRate)}/orë` : "—"} />;
+  }
+  return <MaskedAmount value={row.baseSalaryMonthly ? `${formatEur(row.baseSalaryMonthly)}/muaj` : "—"} />;
+}
+
+function ContractEnd({ endIso, todayIso }: { endIso: string | null; todayIso: string }) {
+  const state = contractEndState(endIso, todayIso);
+  if (state.kind === "none") return <span className="text-ink-400">Pa afat</span>;
+  return (
+    <span className="tabular-nums text-ink-700">
+      {formatSqDate(endIso)}
+      {state.kind === "soon" ? (
+        <span className="text-tone-warning-fg">
+          {" "}
+          · {state.daysLeft === 0 ? "sot" : state.daysLeft === 1 ? "1 ditë" : `${state.daysLeft} ditë`}
+        </span>
+      ) : state.kind === "expired" ? (
+        <span className="font-medium text-tone-danger-fg"> · skadoi</span>
+      ) : null}
+    </span>
+  );
+}
+
+function leaveDateOf(row: EmployeeListRowDto, c: LeaverCaseDto | undefined): string | null {
+  return c?.terminationDate ?? row.terminationDate;
+}
+
+function LeaverFile({ c }: { c: LeaverCaseDto | undefined }) {
+  if (!c) return <span className="text-ink-400">Regjistruar pa dosje</span>;
+  if (c.documentId) {
+    return (
+      <Link
+        href={`/dokumentet/${c.documentId}`}
+        onClick={(e) => e.stopPropagation()}
+        className="block max-w-[220px] truncate font-medium text-brand-blue hover:underline"
+        title={c.documentTitle ?? undefined}
+      >
+        {c.documentTitle ?? "Dokumenti"}
+      </Link>
+    );
+  }
+  return (
+    <Link
+      href={`/largimet?rasti=${c.terminationId}`}
+      onClick={(e) => e.stopPropagation()}
+      className="font-medium text-brand-blue hover:underline"
+    >
+      Shiko rastin
+    </Link>
+  );
+}
 
 function EmployeeAvatar({ row }: { row: EmployeeListRowDto }) {
   const initials = `${row.firstName.charAt(0)}${row.lastName.charAt(0)}`.toUpperCase();
@@ -211,8 +283,35 @@ export function EmployeesTable(props: {
   filtered?: boolean;
   /** A line under the table, beside the count (e.g. hidden leavers). */
   footerNote?: React.ReactNode;
+  view?: EmployeesListView;
+  /** Server "today", so expiry warnings do not depend on the viewer's clock. */
+  todayIso?: string;
+  /** Contractors tab: hours this month; undefined hides the column (no time clock). */
+  hoursById?: ContractorHoursMap;
+  /** Ish-punonjësit tab: the departure case behind each row. */
+  leaverCases?: LeaverCaseMap;
 }) {
-  const { rows, onEdit, highlightId, onAdd, filtered = false, footerNote } = props;
+  const {
+    rows,
+    onEdit,
+    highlightId,
+    onAdd,
+    filtered = false,
+    footerNote,
+    view = "default",
+    todayIso = new Date().toISOString(),
+    hoursById,
+    leaverCases = {},
+  } = props;
+  const contractors = view === "contractors";
+  const leavers = view === "leavers";
+  const showHours = contractors && hoursById !== undefined;
+  const noun = (n: number) =>
+    contractors
+      ? n === 1 ? "1 kontraktor" : `${n} kontraktorë`
+      : leavers
+        ? `${n} ish-punonjës`
+        : n === 1 ? "1 punonjës" : `${n} punonjës`;
   const router = useRouter();
 
   useEffect(() => {
@@ -228,20 +327,42 @@ export function EmployeesTable(props: {
     return (
       <div className="px-6 py-16 text-center">
         <p className="text-[13.5px] font-semibold text-ink-900">
-          {filtered ? "Asnjë punonjës nuk përputhet me filtrat." : "Ende asnjë punonjës."}
+          {filtered
+            ? contractors
+              ? "Asnjë kontraktor nuk përputhet me filtrat."
+              : leavers
+                ? "Asnjë ish-punonjës nuk përputhet me filtrat."
+                : "Asnjë punonjës nuk përputhet me filtrat."
+            : contractors
+              ? "Ende asnjë kontraktor."
+              : leavers
+                ? "Askush nuk është larguar ende."
+                : "Ende asnjë punonjës."}
         </p>
         <p className="mt-1.5 text-[13px] text-ink-500">
           {filtered
             ? "Ndryshoni kërkimin ose hiqni filtrat."
-            : "Shtoni të parin. Mjaftojnë emri, numri personal, pozita dhe paga."}
+            : leavers
+              ? "Largimet e përfunduara te Largimet shfaqen këtu."
+              : "Shtoni të parin. Mjaftojnë emri, numri personal, pozita dhe paga."}
         </p>
-        {onAdd && !filtered ? (
+        {onAdd && !filtered && !leavers ? (
           <Button type="button" className="mt-4" onClick={onAdd}>
             Shto punonjës
           </Button>
         ) : filtered ? (
           <Button asChild variant="secondary" className="mt-4">
-            <Link href="/punonjesit">Hiq filtrat</Link>
+            <Link
+              href={
+                contractors
+                  ? "/punonjesit?employmentType=CONTRACTOR"
+                  : leavers
+                    ? "/punonjesit?status=TERMINATED"
+                    : "/punonjesit"
+              }
+            >
+              Hiq filtrat
+            </Link>
           </Button>
         ) : null}
       </div>
@@ -250,9 +371,13 @@ export function EmployeesTable(props: {
 
   const footer = (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-[12px] text-ink-500 md:px-6">
-      <span>
-        {rows.length === 1 ? "1 punonjës" : `${rows.length} punonjës`}
-      </span>
+      <span>{noun(rows.length)}</span>
+      {contractors ? (
+        <>
+          <span className="text-ink-400">·</span>
+          <span>tarifat janë neto, pa Trust dhe pa tatim në burim</span>
+        </>
+      ) : null}
       {footerNote ? <span className="text-ink-400">·</span> : null}
       {footerNote ? <span>{footerNote}</span> : null}
     </div>
@@ -268,13 +393,35 @@ export function EmployeesTable(props: {
                 <th className={TH}>Emri</th>
                 <th className={TH}>Pozita</th>
                 <th className={TH}>Departamenti</th>
-                <th className={TH}>Lloji</th>
-                <th className={cn(TH, "text-right")}>Paga bruto</th>
-                <th className={TH}>Punësuar</th>
-                <th className={TH}>Statusi</th>
-                <th className={cn(TH, "w-10")}>
-                  <span className="sr-only">Veprime</span>
-                </th>
+                {contractors ? (
+                  <>
+                    <th className={TH}>Baza</th>
+                    <th className={cn(TH, "text-right")}>Tarifa neto</th>
+                    {showHours ? <th className={cn(TH, "text-right")}>Orë këtë muaj</th> : null}
+                    <th className={TH}>Kontrata deri</th>
+                    <th className={TH}>Statusi</th>
+                  </>
+                ) : leavers ? (
+                  <>
+                    <th className={TH}>Punësuar</th>
+                    <th className={TH}>Larguar</th>
+                    <th className={cn(TH, "text-right")}>Kohëzgjatja</th>
+                    <th className={TH}>Lloji i largimit</th>
+                    <th className={TH}>Dosja e largimit</th>
+                  </>
+                ) : (
+                  <>
+                    <th className={TH}>Lloji</th>
+                    <th className={cn(TH, "text-right")}>Paga bruto</th>
+                    <th className={TH}>Punësuar</th>
+                    <th className={TH}>Statusi</th>
+                  </>
+                )}
+                {leavers ? null : (
+                  <th className={cn(TH, "w-10")}>
+                    <span className="sr-only">Veprime</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -301,6 +448,48 @@ export function EmployeesTable(props: {
                   </td>
                   <td className={cn(TD, "max-w-[220px] truncate text-ink-700")}>{row.jobTitle ?? "—"}</td>
                   <td className={cn(TD, "text-ink-500")}>{row.departmentName ?? "—"}</td>
+                  {contractors ? (
+                    <>
+                      <td className={cn(TD, "text-ink-700")}>{isHourly(row) ? "Orare" : "Mujore"}</td>
+                      <td className={cn(TD, "text-right tabular-nums text-ink-900")}>
+                        <ContractorRate row={row} />
+                      </td>
+                      {showHours ? (
+                        <td className={cn(TD, "text-right tabular-nums text-ink-700")}>
+                          {isHourly(row) ? (
+                            String(hoursById?.[row.id] ?? 0).replace(".", ",")
+                          ) : (
+                            <span className="text-ink-400">—</span>
+                          )}
+                        </td>
+                      ) : null}
+                      <td className={TD}>
+                        <ContractEnd endIso={row.contractEndDate} todayIso={todayIso} />
+                      </td>
+                      <td className={TD}>
+                        <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} />
+                      </td>
+                    </>
+                  ) : leavers ? (
+                    (() => {
+                      const c = leaverCases[row.id];
+                      const left = leaveDateOf(row, c);
+                      return (
+                        <>
+                          <td className={cn(TD, "tabular-nums text-ink-500")}>{formatSqDate(row.hireDate)}</td>
+                          <td className={cn(TD, "tabular-nums text-ink-900")}>{left ? formatSqDate(left) : "—"}</td>
+                          <td className={cn(TD, "text-right tabular-nums text-ink-700")}>
+                            {left ? formatTenure(row.hireDate, left) : "—"}
+                          </td>
+                          <td className={cn(TD, "text-ink-700")}>{c?.typeLabel ?? "—"}</td>
+                          <td className={TD}>
+                            <LeaverFile c={c} />
+                          </td>
+                        </>
+                      );
+                    })()
+                  ) : (
+                    <>
                   <td className={cn(TD, "text-ink-500")}>
                     {row.employmentType === "CONTRACTOR" ? "Kontraktor" : "Punonjës"}
                   </td>
@@ -320,11 +509,15 @@ export function EmployeesTable(props: {
                   <td className={TD}>
                     <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} />
                   </td>
-                  <td className={cn(TD, "w-10 text-right")} onClick={(e) => e.stopPropagation()}>
-                    <span className="inline-flex opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-                      <RowActions row={row} onEdit={onEdit} onRefresh={() => router.refresh()} />
-                    </span>
-                  </td>
+                    </>
+                  )}
+                  {leavers ? null : (
+                    <td className={cn(TD, "w-10 text-right")} onClick={(e) => e.stopPropagation()}>
+                      <span className="inline-flex opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                        <RowActions row={row} onEdit={onEdit} onRefresh={() => router.refresh()} />
+                      </span>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -349,17 +542,37 @@ export function EmployeesTable(props: {
                 {[row.jobTitle, row.departmentName].filter(Boolean).join(" · ") || "—"}
               </span>
             </Link>
-            <div className="flex shrink-0 flex-col items-end gap-0.5">
-              <span className="text-[12.5px] tabular-nums text-ink-900">
-                {row.salaryPending ? (
-                  <span className="text-tone-warning-fg">Paga mungon</span>
+            {leavers ? (
+              <div className="flex shrink-0 flex-col items-end gap-0.5 text-[12px] tabular-nums">
+                <span className="text-ink-900">
+                  {(() => {
+                    const left = leaveDateOf(row, leaverCases[row.id]);
+                    return left ? formatSqDate(left) : "—";
+                  })()}
+                </span>
+                <span className="text-ink-500">{leaverCases[row.id]?.typeLabel ?? "Pa dosje"}</span>
+              </div>
+            ) : (
+              <div className="flex shrink-0 flex-col items-end gap-0.5">
+                <span className="text-[12.5px] tabular-nums text-ink-900">
+                  {contractors ? (
+                    <ContractorRate row={row} />
+                  ) : row.salaryPending ? (
+                    <span className="text-tone-warning-fg">Paga mungon</span>
+                  ) : (
+                    <MaskedAmount value={formatEur(row.baseSalaryMonthly)} />
+                  )}
+                </span>
+                {contractors && row.contractEndDate ? (
+                  <span className="text-[11.5px]">
+                    <ContractEnd endIso={row.contractEndDate} todayIso={todayIso} />
+                  </span>
                 ) : (
-                  <MaskedAmount value={formatEur(row.baseSalaryMonthly)} />
+                  <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} />
                 )}
-              </span>
-              <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} />
-            </div>
-            <RowActions row={row} onEdit={onEdit} onRefresh={() => router.refresh()} />
+              </div>
+            )}
+            {leavers ? null : <RowActions row={row} onEdit={onEdit} onRefresh={() => router.refresh()} />}
           </li>
         ))}
         <li className="list-none">{footer}</li>

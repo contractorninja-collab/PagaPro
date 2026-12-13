@@ -52,9 +52,13 @@ function mapListRow(e: {
   status: EmploymentStatus;
   employmentType: import("@prisma/client").EmploymentType;
   baseSalaryMonthly: Prisma.Decimal;
+  hourlyRate: Prisma.Decimal | null;
+  compensationBasis: string;
   salaryConfidential: boolean;
   salaryPending: boolean;
   hireDate: Date;
+  contractEndDate: Date | null;
+  terminationDate: Date | null;
   department: { name: string } | null;
   jobTitleProfile: { description: string; status: "ACTIVE" | "ARCHIVED" } | null;
 }): EmployeeListRowDto {
@@ -72,9 +76,13 @@ function mapListRow(e: {
     status: e.status,
     employmentType: e.employmentType,
     baseSalaryMonthly: moneyToString(e.baseSalaryMonthly) as string | null,
+    hourlyRate: e.hourlyRate ? (moneyToString(e.hourlyRate) as string | null) : null,
+    compensationBasis: e.compensationBasis,
     salaryConfidential: e.salaryConfidential,
     salaryPending: e.salaryPending,
     hireDate: toIso(e.hireDate),
+    contractEndDate: e.contractEndDate ? toIso(e.contractEndDate) : null,
+    terminationDate: e.terminationDate ? toIso(e.terminationDate) : null,
   };
 }
 
@@ -219,6 +227,7 @@ export async function getEmployeeById(
     jobTitleStatus: e.jobTitleProfile?.status ?? null,
     probationMonths: e.probationMonths,
     hireDate: toIso(e.hireDate),
+    contractEndDate: e.contractEndDate ? toIso(e.contractEndDate) : null,
     status: e.status,
     employmentType: e.employmentType,
     workArrangement: e.workArrangement,
@@ -444,6 +453,10 @@ export async function createEmployee(
           phone: input.phone ?? undefined,
           email: input.email ?? undefined,
           hireDate: input.hireDate,
+          // A dated contract is fixed-term; without a date it stays indefinite.
+          ...(input.contractEndDate
+            ? { contractType: "FIXED_TERM" as const, contractEndDate: input.contractEndDate }
+            : {}),
           jobTitle: selectedJobTitle.title,
           probationMonths: input.probationMonths ?? undefined,
           weeklyHours: new Prisma.Decimal(String(input.weeklyHours)),

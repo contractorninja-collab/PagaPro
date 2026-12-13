@@ -634,6 +634,11 @@ function SummaryTab({
             <Field label="Mënyra e punës" value={WORK_ARRANGEMENT_LABELS[e.workArrangement]} />
             <Field label="Data e punësimit" value={formatSqDate(e.hireDate)} className="tabular-nums" />
             <Field
+              label="Kontrata deri"
+              value={e.contractEndDate ? formatSqDate(e.contractEndDate) : "Pa afat"}
+              className={cn("tabular-nums", !e.contractEndDate && "text-ink-500")}
+            />
+            <Field
               label="Puna praktike"
               value={e.probationMonths && e.probationMonths > 0 ? `${e.probationMonths} muaj` : "—"}
             />

@@ -219,10 +219,10 @@ export type RedactedPayrollDetail<
 /* ------------------------------------------------------------------ */
 
 export function redactEmployeeListRow<
-  T extends { baseSalaryMonthly: string | null; salaryConfidential: boolean },
+  T extends { baseSalaryMonthly: string | null; hourlyRate?: string | null; salaryConfidential: boolean },
 >(row: T, viewer: SalaryViewer): T {
   if (canSeeEmployeeSalary(viewer, row)) return row;
-  return { ...row, baseSalaryMonthly: null };
+  return { ...row, baseSalaryMonthly: null, ...("hourlyRate" in row ? { hourlyRate: null } : {}) };
 }
 
 /**
