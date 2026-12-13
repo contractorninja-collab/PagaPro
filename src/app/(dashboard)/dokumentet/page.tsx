@@ -11,6 +11,7 @@ import {
 import { DOCUMENT_CATEGORY_LABELS } from "@/modules/documents/components/document-labels";
 import { DocumentsDashboardClient } from "@/modules/documents/components/documents-dashboard-client";
 import { DocumentsListFilters } from "@/modules/documents/components/documents-list-filters";
+import { PayslipsRegister } from "@/modules/documents/components/payslips-register";
 import { WarningIssueTrigger } from "@/modules/documents/components/warning-issue-trigger";
 import { loadDocumentComposerOptions } from "@/modules/documents/services/document-composer-options";
 import {
@@ -19,9 +20,17 @@ import {
   listDocumentRegisterPage,
   listDocumentTemplatesWithVersions,
   listEmployeesForDocumentFilters,
+  countArtifactsInCategory,
+  listPayslipEmployees,
+  listPayslipsPage,
 } from "@/modules/documents/services/document-queries";
+import { formatSqDateTime } from "@/modules/employees/components/employees-labels";
+import { payrollMonthLabel } from "@/modules/payroll/helpers/month-label";
 import { WarningIssuePanel } from "@/modules/warnings/components/warning-issue-panel";
-import { permissionSubjectOf, requireCompanyContextPage } from "@/server/company-context";
+import {
+  permissionSubjectOf,
+  requireCompanyContextPage,
+} from "@/server/company-context";
 import { can } from "@/server/permissions";
 
 export const metadata: Metadata = {
@@ -37,7 +46,10 @@ const CATEGORIES = new Set<DocumentCategory>([
   "OTHER",
 ]);
 
-function first(sp: Record<string, string | string[] | undefined>, key: string): string {
+function first(
+  sp: Record<string, string | string[] | undefined>,
+  key: string,
+): string {
   const v = sp[key];
   if (Array.isArray(v)) return v[0] ?? "";
   return v ?? "";
@@ -51,7 +63,12 @@ export default async function DokumentetPage({
   const context = await requireCompanyContextPage();
   const { companyId } = context;
   // A server component cannot use the client hook, so it asks the same matrix.
-  const canWriteDocuments = can(permissionSubjectOf(context), "documents.write");
+  const subject = permissionSubjectOf(context);
+  const canWriteDocuments = can(subject, "documents.write");
+  // Same pair the payslip download route asks for: a slip prints the salary
+  // and the decrypted bank account.
+  const canSeePayslips =
+    can(subject, "payroll.prepare") && can(subject, "salaries.full");
 
   const sp = await searchParams;
   const q = first(sp, "q");
@@ -62,9 +79,13 @@ export default async function DokumentetPage({
     : undefined;
   const month = first(sp, "month");
   const archivedRaw = first(sp, "archived");
-  const archived = archivedRaw === "yes" || archivedRaw === "no" ? archivedRaw : "all";
+  const archived =
+    archivedRaw === "yes" || archivedRaw === "no" ? archivedRaw : "all";
   const authorId = first(sp, "authorId");
   const pageNumber = Number(first(sp, "page")) || 1;
+  const showPayslips = documentCategory === "PAYROLL";
+  const yearRaw = first(sp, "year");
+  const payslipYear = /^\d{4}$/.test(yearRaw) ? Number(yearRaw) : undefined;
   // Deep links from other modules (an employee's profile, the dashboard) open
   // the composer with the kind and the person already chosen.
   const composeCategory = first(sp, "category");
@@ -85,15 +106,49 @@ export default async function DokumentetPage({
   let employees;
   let authors;
   let composerOptions;
+  let payslips;
+  let payslipFilterOptions;
+  let otherCount;
 
   try {
-    [registerPage, counts, templates, employees, authors, composerOptions] = await Promise.all([
-      listDocumentRegisterPage(companyId, filters, pageNumber),
+    [
+      registerPage,
+      counts,
+      templates,
+      employees,
+      authors,
+      composerOptions,
+      payslips,
+      payslipFilterOptions,
+      otherCount,
+    ] = await Promise.all([
+      showPayslips
+        ? Promise.resolve({
+            rows: [],
+            total: 0,
+            page: 1,
+            pageSize: 1,
+            pageCount: 1,
+          })
+        : listDocumentRegisterPage(companyId, filters, pageNumber),
       getDocumentRegisterCounts(companyId),
       listDocumentTemplatesWithVersions(companyId),
       listEmployeesForDocumentFilters(companyId),
       listArtifactAuthorsForFilter(companyId),
-      canWriteDocuments ? loadDocumentComposerOptions(companyId) : Promise.resolve(null),
+      canWriteDocuments
+        ? loadDocumentComposerOptions(companyId)
+        : Promise.resolve(null),
+      showPayslips && canSeePayslips
+        ? listPayslipsPage(
+            companyId,
+            { employeeId: employeeId || undefined, year: payslipYear },
+            pageNumber,
+          )
+        : Promise.resolve(null),
+      showPayslips && canSeePayslips
+        ? listPayslipEmployees(companyId)
+        : Promise.resolve(null),
+      countArtifactsInCategory(companyId, "OTHER"),
     ]);
   } catch (err) {
     console.error("[pagapro] DokumentetPage load failed", err);
@@ -127,7 +182,9 @@ export default async function DokumentetPage({
         title: MEASURE_TITLES[w.measure ?? ""] ?? "Vërejtje disiplinore",
         summary: w.summary,
         createdAt: w.issuedAt.toISOString(),
-        createdAtLabel: w.issuedAt.toLocaleDateString("sq-AL", { dateStyle: "short" }),
+        createdAtLabel: w.issuedAt.toLocaleDateString("sq-AL", {
+          dateStyle: "short",
+        }),
         employeeLabel: w.employeeLabel,
       };
     }
@@ -141,34 +198,49 @@ export default async function DokumentetPage({
       kind: a.kind,
       generationStatus: a.generationStatus,
       createdAt: a.createdAt.toISOString(),
-      createdAtLabel: a.createdAt.toLocaleString("sq-AL", { dateStyle: "short", timeStyle: "short" }),
+      createdAtLabel: a.createdAt.toLocaleString("sq-AL", {
+        dateStyle: "short",
+        timeStyle: "short",
+      }),
       isArchived: a.isArchived,
-      employeeLabel: a.employee ? `${a.employee.firstName} ${a.employee.lastName}`.trim() : null,
+      employeeLabel: a.employee
+        ? `${a.employee.firstName} ${a.employee.lastName}`.trim()
+        : null,
       templateName: a.templateVersion.template.name,
-      authorLabel: a.createdBy ? a.createdBy.displayName?.trim() || a.createdBy.email || null : null,
+      authorLabel: a.createdBy
+        ? a.createdBy.displayName?.trim() || a.createdBy.email || null
+        : null,
       hasPdf: Boolean(a.generatedPdfStorageKey),
     };
   });
 
   const templateSummary = {
     total: templates.length,
-    ready: templates.filter((t) => t.versions.some((v) => v.isPublished && v.isMapped)).length,
-    needsMapping: templates.filter((t) => t.versions.some((v) => !v.isMapped)).length,
-    missingPublished: templates.filter((t) => !t.versions.some((v) => v.isPublished)).length,
+    ready: templates.filter((t) =>
+      t.versions.some((v) => v.isPublished && v.isMapped),
+    ).length,
+    needsMapping: templates.filter((t) => t.versions.some((v) => !v.isMapped))
+      .length,
+    missingPublished: templates.filter(
+      (t) => !t.versions.some((v) => v.isPublished),
+    ).length,
   };
 
   const authorOptions = authors.filter(
     (a): a is NonNullable<typeof a> & { id: string } => Boolean(a?.id),
   );
 
-  const filtersActive = Boolean(q || employeeId || catRaw || month || archivedRaw || authorId);
+  const filtersActive = Boolean(
+    q || employeeId || catRaw || month || archivedRaw || authorId,
+  );
 
   /** Category tabs keep the other filters; the active tab is a link back to all. */
   const tabHref = (category: DocumentCategory | "") => {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(sp)) {
       const v = Array.isArray(value) ? value[0] : value;
-      if (!v || key === "documentCategory" || key === "page" || key === "shiko") continue;
+      if (!v || key === "documentCategory" || key === "page" || key === "shiko")
+        continue;
       if (key === "category") continue;
       params.set(key, v);
     }
@@ -177,13 +249,23 @@ export default async function DokumentetPage({
     return qs ? `/dokumentet?${qs}` : "/dokumentet";
   };
   const categoryTabs = [
-    { key: "all", label: "Të gjitha", href: tabHref(""), active: !documentCategory },
-    ...[...CATEGORIES].map((c) => ({
-      key: c,
-      label: DOCUMENT_CATEGORY_LABELS[c],
-      href: tabHref(c),
-      active: documentCategory === c,
-    })),
+    {
+      key: "all",
+      label: "Të gjitha",
+      href: tabHref(""),
+      active: !documentCategory,
+    },
+    ...[...CATEGORIES]
+      // "Tjetër" only earns a tab when something is filed under it.
+      .filter(
+        (c) => c !== "OTHER" || otherCount > 0 || documentCategory === "OTHER",
+      )
+      .map((c) => ({
+        key: c,
+        label: DOCUMENT_CATEGORY_LABELS[c],
+        href: tabHref(c),
+        active: documentCategory === c,
+      })),
   ];
 
   return (
@@ -206,7 +288,9 @@ export default async function DokumentetPage({
                 }))}
               />
             </WarningIssueTrigger>
-            {composerOptions ? <OpenComposerButton key="open-composer" /> : null}
+            {composerOptions ? (
+              <OpenComposerButton key="open-composer" />
+            ) : null}
           </>
         }
       />
@@ -218,36 +302,61 @@ export default async function DokumentetPage({
           defaultOpen={Boolean(composeCategory)}
         />
       ) : null}
-      <DocumentsDashboardClient
-        canCompose={Boolean(composerOptions)}
-        rows={registerRows}
-        counts={counts}
-        page={{
-          page: registerPage.page,
-          pageCount: registerPage.pageCount,
-          total: registerPage.total,
-          pageSize: registerPage.pageSize,
-        }}
-        filtersActive={filtersActive}
-        templateSummary={templateSummary}
-        filtersSlot={
-          <DocumentsListFilters
-            key="document-filters"
-            total={registerPage.total}
-            summary={`${counts.final} finale · ${counts.preview} parapamje · ${counts.archived} në arkiv`}
-            defaults={{
-              q,
-              employeeId,
-              documentCategory: catRaw,
-              month,
-              archived: archivedRaw || "all",
-              authorId,
-            }}
-            employees={employees}
-            authors={authorOptions}
-          />
-        }
-      />
+      {showPayslips ? (
+        <PayslipsRegister
+          allowed={canSeePayslips}
+          rows={(payslips?.rows ?? []).map((r) => ({
+            id: r.id,
+            employeeId: r.employeeId,
+            employeeLabel: r.employeeLabel,
+            periodLabel: payrollMonthLabel(r.year, r.month),
+            filename: r.filename,
+            generatedAtLabel: formatSqDateTime(r.generatedAt.toISOString()),
+          }))}
+          employees={payslipFilterOptions?.employees ?? []}
+          years={payslipFilterOptions?.years ?? []}
+          defaults={{
+            employeeId,
+            year: payslipYear ? String(payslipYear) : "",
+          }}
+          page={{
+            page: payslips?.page ?? 1,
+            pageCount: payslips?.pageCount ?? 1,
+            total: payslips?.total ?? 0,
+          }}
+        />
+      ) : (
+        <DocumentsDashboardClient
+          canCompose={Boolean(composerOptions)}
+          rows={registerRows}
+          counts={counts}
+          page={{
+            page: registerPage.page,
+            pageCount: registerPage.pageCount,
+            total: registerPage.total,
+            pageSize: registerPage.pageSize,
+          }}
+          filtersActive={filtersActive}
+          templateSummary={templateSummary}
+          filtersSlot={
+            <DocumentsListFilters
+              key="document-filters"
+              total={registerPage.total}
+              summary={`${counts.final} finale · ${counts.preview} parapamje · ${counts.archived} në arkiv`}
+              defaults={{
+                q,
+                employeeId,
+                documentCategory: catRaw,
+                month,
+                archived: archivedRaw || "all",
+                authorId,
+              }}
+              employees={employees}
+              authors={authorOptions}
+            />
+          }
+        />
+      )}
     </>
   );
 }
