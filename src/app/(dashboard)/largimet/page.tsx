@@ -1,6 +1,14 @@
 import type { Metadata } from "next";
-import { LargimetDashboardClient } from "@/modules/terminations/components/largimet-dashboard-client";
+import { LargimetWorkspaceClient } from "@/modules/terminations/components/largimet-workspace-client";
+import type {
+  TerminationCaseDetail,
+  TerminationCaseListItem,
+} from "@/modules/terminations/components/largimet-workspace-client";
+import type { TerminationEmployeeOption } from "@/modules/terminations/components/termination-dialogs";
+import { computeTerminationProgress } from "@/modules/terminations/helpers/termination-progress";
 import {
+  getTerminationDetailBundle,
+  getUnusedAnnualLeaveForTermination,
   listEmployeesForTerminationPicker,
   listTerminationsForCompany,
 } from "@/modules/terminations/services/termination-queries";
@@ -21,30 +29,68 @@ export default async function LargimetPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { companyId } = await requireCompanyContextPage();
-
+  const context = await requireCompanyContextPage();
+  const { companyId } = context;
   const sp = await searchParams;
-  const yearParam = first(sp, "year");
-  const monthParam = first(sp, "month");
-  const yearRaw = Number(yearParam);
-  const monthRaw = Number(monthParam);
+  const requested = first(sp, "rasti") || null;
 
-  const filters = {
-    status: first(sp, "status") || undefined,
-    type: first(sp, "type") || undefined,
-    employeeId: first(sp, "employeeId") || undefined,
-    year: yearParam && Number.isFinite(yearRaw) ? yearRaw : undefined,
-    month:
-      monthParam && Number.isFinite(monthRaw) && monthRaw >= 1 && monthRaw <= 12
-        ? monthRaw
-        : undefined,
-  };
-
-  let rows;
-  let employees;
+  let cases: TerminationCaseListItem[];
+  let employees: TerminationEmployeeOption[];
+  let detail: TerminationCaseDetail | null = null;
+  let selectedId: string | null;
   try {
-    rows = await listTerminationsForCompany(companyId, filters);
-    employees = await listEmployeesForTerminationPicker(companyId);
+    const [rows, pickerRows] = await Promise.all([
+      listTerminationsForCompany(companyId, {}),
+      listEmployeesForTerminationPicker(companyId),
+    ]);
+
+    const items = rows.map((r) => {
+      const progress = computeTerminationProgress(r);
+      return {
+        id: r.id,
+        employeeName: `${r.employee.firstName} ${r.employee.lastName}`,
+        initials: `${r.employee.firstName?.[0] ?? ""}${r.employee.lastName?.[0] ?? ""}`.toUpperCase(),
+        type: r.type,
+        status: r.status,
+        lastWorkingDay: r.lastWorkingDay.toISOString(),
+        progress: {
+          done: progress.done,
+          total: progress.total,
+          next: progress.next,
+          closed: progress.closed,
+        },
+      };
+    });
+    // Open cases first (soonest last day on top), then closed ones, newest first.
+    const open = items
+      .filter((c) => !c.progress.closed)
+      .sort((a, b) => a.lastWorkingDay.localeCompare(b.lastWorkingDay));
+    const closed = items.filter((c) => c.progress.closed);
+    cases = [...open, ...closed];
+
+    employees = pickerRows.map((e) => ({
+      id: e.id,
+      firstName: e.firstName,
+      lastName: e.lastName,
+      personalId: e.personalId,
+      jobTitle: e.jobTitle,
+      hireDate: e.hireDate.toISOString(),
+    }));
+
+    selectedId = requested ?? cases[0]?.id ?? null;
+    if (selectedId) {
+      const bundle = await getTerminationDetailBundle(companyId, selectedId, {
+        salaryAccess: context.salaryAccess,
+      });
+      if (bundle) {
+        const unusedLeave = await getUnusedAnnualLeaveForTermination(
+          companyId,
+          bundle.termination.employeeId,
+          bundle.termination.lastWorkingDay,
+        );
+        detail = JSON.parse(JSON.stringify({ ...bundle, unusedLeave })) as TerminationCaseDetail;
+      }
+    }
   } catch (err) {
     console.error("[pagapro] LargimetPage load failed", err);
     return (
@@ -54,14 +100,13 @@ export default async function LargimetPage({
     );
   }
 
-  const serializedRows = JSON.parse(JSON.stringify(rows)) as unknown;
-  const serializedEmployees = JSON.parse(JSON.stringify(employees)) as unknown;
-
   return (
-    <LargimetDashboardClient
-      rows={serializedRows as never}
-      employees={serializedEmployees as never}
-      filters={filters}
+    <LargimetWorkspaceClient
+      cases={cases}
+      selectedId={selectedId}
+      explicitSelection={requested != null}
+      detail={detail}
+      employees={employees}
     />
   );
 }

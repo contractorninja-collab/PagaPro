@@ -201,3 +201,40 @@ export async function listEmployeesForTerminationPicker(companyId: string) {
     take: 2000,
   });
 }
+
+/**
+ * Annual leave the leaver has accrued but not taken, read from the stored
+ * balance for the year of the last working day. Read-only: it informs the
+ * Largimet checklist and adds nothing to payroll.
+ */
+export async function getUnusedAnnualLeaveForTermination(
+  companyId: string,
+  employeeId: string,
+  lastWorkingDay: Date,
+) {
+  const year = lastWorkingDay.getUTCFullYear();
+  const balance = await prisma.leaveBalance.findFirst({
+    where: { companyId, employeeId, leaveType: "PUSHIM_VJETOR", year },
+    select: {
+      year: true,
+      remainingDays: true,
+      usedDays: true,
+      pendingDays: true,
+      accruedYtd: true,
+      entitlementFullYear: true,
+      updatedAt: true,
+    },
+  });
+  if (!balance) return { year, balance: null };
+  return {
+    year,
+    balance: {
+      remainingDays: balance.remainingDays.toString(),
+      usedDays: balance.usedDays.toString(),
+      pendingDays: balance.pendingDays.toString(),
+      accruedYtd: balance.accruedYtd.toString(),
+      entitlementFullYear: balance.entitlementFullYear?.toString() ?? null,
+      updatedAt: balance.updatedAt.toISOString(),
+    },
+  };
+}
