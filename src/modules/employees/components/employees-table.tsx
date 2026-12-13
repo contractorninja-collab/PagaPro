@@ -467,7 +467,10 @@ export function EmployeesTable(props: {
                         <ContractEnd endIso={row.contractEndDate} todayIso={todayIso} />
                       </td>
                       <td className={TD}>
-                        <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} />
+                        {/* Exceptions only: on this tab every row is a contractor, and active is the norm. */}
+                        {row.status === "ACTIVE" ? null : (
+                          <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} />
+                        )}
                       </td>
                     </>
                   ) : leavers ? (
@@ -563,10 +566,14 @@ export function EmployeesTable(props: {
                     <MaskedAmount value={formatEur(row.baseSalaryMonthly)} />
                   )}
                 </span>
-                {contractors && row.contractEndDate ? (
-                  <span className="text-[11.5px]">
-                    <ContractEnd endIso={row.contractEndDate} todayIso={todayIso} />
-                  </span>
+                {contractors ? (
+                  row.status !== "ACTIVE" ? (
+                    <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} />
+                  ) : row.contractEndDate ? (
+                    <span className="text-[11.5px]">
+                      <ContractEnd endIso={row.contractEndDate} todayIso={todayIso} />
+                    </span>
+                  ) : null
                 ) : (
                   <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} />
                 )}
