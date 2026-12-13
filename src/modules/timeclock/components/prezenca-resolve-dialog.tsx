@@ -103,7 +103,7 @@ export function PrezencaResolveDialog(props: {
         </DialogHeader>
 
         {target.reviewReason ? (
-          <p className="rounded-lg border border-[#fde68a] bg-[#fffbeb] px-3 py-2 text-[12.5px] text-[#92400e]">
+          <p className="rounded-btn border border-tone-warning-border bg-tone-warning-bg px-3 py-1.5 text-[12.5px] text-tone-warning-fg">
             {target.reviewReason}
           </p>
         ) : null}
@@ -129,8 +129,8 @@ export function PrezencaResolveDialog(props: {
                   <span
                     className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
                       p.direction === "IN"
-                        ? "bg-[#ecfdf5] text-[#15803d]"
-                        : "bg-[#eff6ff] text-brand-blue"
+                        ? "bg-tone-success-bg text-tone-success-fg"
+                        : "bg-tone-info-bg text-tone-info-fg"
                     }`}
                   >
                     {p.direction === "IN" ? "HYRJE" : "DALJE"}
@@ -144,7 +144,7 @@ export function PrezencaResolveDialog(props: {
                   ) : (
                     <button
                       type="button"
-                      className="ml-auto text-[11px] font-semibold text-[#dc2626] hover:underline"
+                      className="ml-auto text-[11.5px] font-medium text-tone-danger-fg hover:underline"
                       onClick={() => {
                         setVoidTargetId(voidTargetId === p.id ? null : p.id);
                         setVoidReason("");
@@ -160,8 +160,8 @@ export function PrezencaResolveDialog(props: {
         </div>
 
         {voidTargetId ? (
-          <div className="space-y-2 rounded-lg border border-[#fecaca] bg-[#fef2f2] p-3">
-            <label htmlFor="void-reason" className="text-[11.5px] font-semibold text-[#7f1d1d]">
+          <div className="space-y-2 rounded-lg border border-tone-danger-border bg-tone-danger-bg p-3">
+            <label htmlFor="void-reason" className="text-[11.5px] font-semibold text-tone-danger-fg">
               Arsyeja e anulimit të skanimit
             </label>
             <input
@@ -169,7 +169,7 @@ export function PrezencaResolveDialog(props: {
               value={voidReason}
               onChange={(e) => setVoidReason(e.target.value)}
               placeholder="p.sh. skanim i dyfishtë gabimisht"
-              className="h-9 w-full rounded-lg border border-[#fca5a5] bg-white px-2.5 text-[13px]"
+              className="h-8 w-full rounded-btn border border-tone-danger-border bg-white px-2.5 text-[13px]"
             />
             <Button
               type="button"

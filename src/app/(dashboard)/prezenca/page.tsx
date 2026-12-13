@@ -62,18 +62,13 @@ export default async function PrezencaPage({
     }),
   ]);
 
+  // The client renders the sub-bar itself: its month stepper and sync button
+  // live in the bar's actions.
   return (
-    <>
-      <AppSubBar
-        eyebrow="Ora e punës"
-        title="Prezenca"
-        description="Ditët e punës të derivuara nga skanimet — rishikoni përjashtimet dhe sinkronizoni orët në payroll."
-      />
-      <PrezencaDashboardClient
-        presence={presence}
-        payrollStatus={payroll?.status ?? null}
-        todayIso={now.toISOString().slice(0, 10)}
-      />
-    </>
+    <PrezencaDashboardClient
+      presence={presence}
+      payrollStatus={payroll?.status ?? null}
+      todayIso={now.toISOString().slice(0, 10)}
+    />
   );
 }

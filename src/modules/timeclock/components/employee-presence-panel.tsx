@@ -1,5 +1,6 @@
 "use client";
 
+import { payrollMonthLabel } from "@/modules/payroll/helpers/month-label";
 import { useCallback, useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { getEmployeePresenceMonthAction } from "@/modules/timeclock/actions/timeclock-actions";
@@ -49,24 +50,21 @@ export function EmployeePresencePanel({ employeeId }: { employeeId: string }) {
     setMonth(d.getUTCMonth() + 1);
   };
 
-  const monthLabel = new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("sq-AL", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  // Fixed Albanian names: browsers without sq locale data print English.
+  const monthLabel = payrollMonthLabel(year, month);
 
   return (
-    <div className="rounded-xl border border-line bg-white shadow-card">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-soft px-4 py-3">
+    <div className="rounded-lg border border-line bg-white">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-1.5">
         <div className="flex items-center gap-2">
           <button type="button" aria-label="Muaji paraprak" className={NAV_BTN} onClick={() => step(-1)}>
-            <ChevronLeft className="h-4 w-4" aria-hidden />
+            <ChevronLeft className="h-3.5 w-3.5" aria-hidden />
           </button>
-          <h3 className="min-w-[120px] text-center text-[13px] font-bold capitalize text-ink-900">
+          <h3 className="min-w-[112px] text-center text-[13px] font-semibold text-ink-900">
             {monthLabel}
           </h3>
           <button type="button" aria-label="Muaji tjetër" className={NAV_BTN} onClick={() => step(1)}>
-            <ChevronRight className="h-4 w-4" aria-hidden />
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden />
           </button>
         </div>
         {data ? (
@@ -79,13 +77,13 @@ export function EmployeePresencePanel({ employeeId }: { employeeId: string }) {
       </div>
 
       {data && data.flags.length > 0 ? (
-        <div className="flex flex-wrap gap-1.5 border-b border-line-soft px-4 py-2.5">
+        <div className="flex flex-wrap gap-1.5 border-b border-line-soft px-4 py-1.5.5">
           {data.flags.map((f, i) => (
             <span
               key={i}
               title={f.detail}
-              className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${
-                f.severity === "warn" ? "bg-[#fef2f2] text-[#dc2626]" : "bg-[#eff6ff] text-brand-blue"
+              className={`rounded px-1.5 py-0.5 text-[10.5px] font-medium ${
+                f.severity === "warn" ? "bg-tone-danger-bg text-tone-danger-fg" : "bg-tone-info-bg text-tone-info-fg"
               }`}
             >
               {f.article} · {f.label}
@@ -97,7 +95,7 @@ export function EmployeePresencePanel({ employeeId }: { employeeId: string }) {
       {loading ? (
         <p className="px-4 py-8 text-center text-[13px] text-ink-500">Duke ngarkuar…</p>
       ) : error ? (
-        <p className="px-4 py-8 text-center text-[13px] text-[#dc2626]">{error}</p>
+        <p className="px-4 py-8 text-center text-[13px] text-tone-danger-fg">{error}</p>
       ) : !data || data.days.length === 0 ? (
         <p className="px-4 py-8 text-center text-[13px] text-ink-500">
           Asnjë skanim për këtë muaj.
@@ -106,43 +104,43 @@ export function EmployeePresencePanel({ employeeId }: { employeeId: string }) {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] border-collapse text-[12.5px]">
             <thead>
-              <tr className="border-b border-line-soft bg-fill-faint text-left text-[10.5px] font-bold uppercase tracking-[0.04em] text-ink-400">
-                <th className="px-4 py-2">Data</th>
-                <th className="px-2 py-2">Hyrja</th>
-                <th className="px-2 py-2">Dalja</th>
-                <th className="px-2 py-2 text-right">Orë</th>
-                <th className="px-2 py-2 text-right">Shtesë</th>
-                <th className="px-2 py-2 text-right">Natë</th>
-                <th className="px-4 py-2">Statusi</th>
+              <tr className="border-b border-line-soft bg-fill-faint text-left text-[11.5px] font-medium text-ink-500">
+                <th className="px-4 py-1.5">Data</th>
+                <th className="px-2 py-1.5">Hyrja</th>
+                <th className="px-2 py-1.5">Dalja</th>
+                <th className="px-2 py-1.5 text-right">Orë</th>
+                <th className="px-2 py-1.5 text-right">Shtesë</th>
+                <th className="px-2 py-1.5 text-right">Natë</th>
+                <th className="px-4 py-1.5">Statusi</th>
               </tr>
             </thead>
             <tbody>
               {data.days.map((d) => (
-                <tr key={d.workDateIso} className="border-b border-[#f6f8fb] last:border-0">
-                  <td className="px-4 py-2 tabular-nums font-medium text-ink-900">
+                <tr key={d.workDateIso} className="border-b border-line-soft last:border-0">
+                  <td className="px-4 py-1.5 tabular-nums font-medium text-ink-900">
                     {d.workDateIso.split("-").reverse().join(".")}
                   </td>
-                  <td className="px-2 py-2 tabular-nums">{hhmm(d.firstInAtIso)}</td>
-                  <td className="px-2 py-2 tabular-nums">{hhmm(d.lastOutAtIso)}</td>
-                  <td className="px-2 py-2 text-right tabular-nums">{h(d.workedMinutes)}</td>
-                  <td className="px-2 py-2 text-right tabular-nums text-[#b45309]">
+                  <td className="px-2 py-1.5 tabular-nums">{hhmm(d.firstInAtIso)}</td>
+                  <td className="px-2 py-1.5 tabular-nums">{hhmm(d.lastOutAtIso)}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">{h(d.workedMinutes)}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums text-tone-warning-fg">
                     {d.overtimeMinutes > 0 ? h(d.overtimeMinutes) : ""}
                   </td>
-                  <td className="px-2 py-2 text-right tabular-nums text-[#7c3aed]">
+                  <td className="px-2 py-1.5 text-right tabular-nums text-ink-700">
                     {d.nightMinutes + d.nightStackMinutes > 0
                       ? h(d.nightMinutes + d.nightStackMinutes)
                       : ""}
                   </td>
-                  <td className="px-4 py-2">
+                  <td className="px-4 py-1.5">
                     {d.status === "NEEDS_REVIEW" ? (
                       <span
                         title={d.reviewReason ?? undefined}
-                        className="rounded-full bg-[#fffbeb] px-2 py-0.5 text-[10.5px] font-bold text-[#b45309]"
+                        className="rounded bg-tone-warning-bg px-1.5 py-0.5 text-[10.5px] font-medium text-tone-warning-fg"
                       >
                         Për rishikim
                       </span>
                     ) : (
-                      <span className="rounded-full bg-[#ecfdf5] px-2 py-0.5 text-[10.5px] font-bold text-[#15803d]">
+                      <span className="rounded bg-tone-success-bg px-1.5 py-0.5 text-[10.5px] font-medium text-tone-success-fg">
                         Në rregull
                       </span>
                     )}
