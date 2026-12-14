@@ -417,7 +417,7 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
           </TabsList>
         }
       />
-      <div className="pb-24 lg:pb-8">
+      <div className="pb-20 lg:pb-8">
         <PayrollTotalsStrip data={data} />
 
         {payroll.validationWarnings.length > 0 ? (
@@ -573,14 +573,15 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
             list gave an HR_MANAGER on a phone clickable Mirato/Kyç buttons that
             only failed server-side. */}
         {visibleWorkflowActions.length > 0 ? (
-          <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 p-3 backdrop-blur lg:hidden">
+          // Below md the app's bottom nav owns bottom-0, so this bar rides just above it.
+          <div className="fixed inset-x-0 bottom-[calc(3.375rem+max(0.25rem,env(safe-area-inset-bottom)))] z-40 border-t border-line bg-white/95 px-3 py-2 backdrop-blur md:bottom-0 md:p-3 lg:hidden">
             <div className="mx-auto flex max-w-lg flex-wrap gap-2">
               {visibleWorkflowActions.map((a) => (
                 <Button
                   key={a.id}
                   size="sm"
                   variant={a.variant}
-                  className="flex-1"
+                  className="h-11 flex-1 text-[14px] md:h-6 md:text-[12px]"
                   type="button"
                   onClick={a.run}
                   disabled={a.disabled}

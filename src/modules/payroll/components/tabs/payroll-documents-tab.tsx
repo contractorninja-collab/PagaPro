@@ -27,6 +27,9 @@ function timeLabel(iso: string): string {
   });
 }
 
+/** Small buttons stay compact from sm up; on phones they become touch-sized. */
+const PHONE_SM = "h-9 px-3 text-[13px] sm:h-6 sm:px-2 sm:text-[12px]";
+
 /** Above this many payslips, finding one person by eye stops being realistic. */
 const FILTER_THRESHOLD = 12;
 
@@ -49,9 +52,9 @@ function PayslipAction(props: {
       rel="noreferrer"
       title={props.short}
       aria-label={props.label}
-      className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-400 transition-colors hover:bg-white hover:text-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40"
+      className="inline-flex h-10 w-10 items-center sm:h-7 sm:w-7 justify-center rounded-md text-ink-400 transition-colors hover:bg-white hover:text-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40"
     >
-      <Icon className="h-3.5 w-3.5" aria-hidden />
+      <Icon className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden />
     </a>
   );
 }
@@ -91,7 +94,7 @@ export function PayrollDocumentsTab(props: {
   const generateButton = (
     <Button
       type="button"
-      size="sm"
+      size="sm" className={PHONE_SM}
       disabled={!props.canGenerate || props.pending}
       onClick={props.onGenerate}
       title={
@@ -160,13 +163,13 @@ export function PayrollDocumentsTab(props: {
                   {bundle.filename} — {payslips.length} fletëpagesa në një PDF (një faqe për punonjës) ·
                   gjeneruar {timeLabel(bundle.generatedAt)}
                 </p>
-                <Button asChild size="sm">
+                <Button asChild size="sm" className={PHONE_SM}>
                   <a href={`/api/payroll-documents/${bundle.id}?inline=1`} target="_blank" rel="noreferrer">
                     <Printer className="h-3.5 w-3.5" aria-hidden />
                     Printo të gjitha
                   </a>
                 </Button>
-                <Button asChild size="sm" variant="secondary">
+                <Button asChild size="sm" className={PHONE_SM} variant="secondary">
                   <a href={`/api/payroll-documents/${bundle.id}`} target="_blank" rel="noreferrer">
                     <Download className="h-3.5 w-3.5" aria-hidden />
                     Shkarko paketën
@@ -267,13 +270,13 @@ export function PayrollDocumentsTab(props: {
                     {/* Printo added for parity with payslips — a register is printed
                         far more often than it is filed away. */}
                     <div className="flex shrink-0 gap-1.5">
-                      <Button asChild size="sm" variant="outlinePrimary">
+                      <Button asChild size="sm" className={PHONE_SM} variant="outlinePrimary">
                         <a href={`/api/payroll-documents/${d.id}?inline=1`} target="_blank" rel="noreferrer">
                           <Printer className="h-3.5 w-3.5" aria-hidden />
                           Printo
                         </a>
                       </Button>
-                      <Button asChild size="sm" variant="secondary">
+                      <Button asChild size="sm" className={PHONE_SM} variant="secondary">
                         <a href={`/api/payroll-documents/${d.id}`} target="_blank" rel="noreferrer">
                           <Download className="h-3.5 w-3.5" aria-hidden />
                           Shkarko
@@ -302,7 +305,7 @@ export function PayrollDocumentsTab(props: {
             </p>
             {bankListReady ? (
               <div className="flex flex-wrap gap-2">
-                <Button asChild size="sm" variant="outlinePrimary">
+                <Button asChild size="sm" className={PHONE_SM} variant="outlinePrimary">
                   <a href={`/api/payroll/${props.payrollId}/export-bank-list`} download>
                     <Download className="h-3.5 w-3.5" aria-hidden />
                     Shkarko Excel
@@ -328,19 +331,19 @@ export function PayrollDocumentsTab(props: {
             dhe avanset — në një skedar të stiluar me markën PagaPRO.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button asChild size="sm" variant="outlinePrimary">
+            <Button asChild size="sm" className={PHONE_SM} variant="outlinePrimary">
               <a href={`/api/payroll/${props.payrollId}/export-financial?format=xlsx`} download>
                 <Download className="h-3.5 w-3.5" aria-hidden />
                 Excel (i markuar)
               </a>
             </Button>
-            <Button asChild size="sm" variant="secondary">
+            <Button asChild size="sm" className={PHONE_SM} variant="secondary">
               <a href={`/api/payroll/${props.payrollId}/export-financial?format=pdf`} download>
                 <Download className="h-3.5 w-3.5" aria-hidden />
                 PDF
               </a>
             </Button>
-            <Button asChild size="sm" variant="secondary">
+            <Button asChild size="sm" className={PHONE_SM} variant="secondary">
               <a href={`/api/payroll/${props.payrollId}/export-financial?format=csv`} download>
                 <Download className="h-3.5 w-3.5" aria-hidden />
                 CSV

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { PayrollPeriodStatus } from "@prisma/client";
 import { useCan } from "@/components/layout/capability-provider";
 import { useRouter } from "next/navigation";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import type { PayrollDetailDto } from "@/modules/payroll/services/payroll-period-service";
 import { updatePayrollEntryAction } from "@/modules/payroll/actions/payroll-actions";
@@ -535,11 +535,27 @@ export function PayrollSpreadsheet(props: {
 
       <div className="space-y-2 md:hidden">
         {props.entries.map((e) => (
-          <div key={e.id} className="rounded-lg border border-line bg-white p-3">
-            <div>
-              <p className="text-sm font-semibold leading-tight text-ink-900">{e.employeeName}</p>
-              <p className="text-[11px] text-ink-400">{e.jobTitle}</p>
-            </div>
+          // One compact row per person; tapping it opens the full breakdown and,
+          // on a Draft, the inputs — so a phone can still finish the job without
+          // fifteen long cards in the way.
+          <details key={e.id} className="group rounded-lg border border-line bg-white">
+            <summary className="flex cursor-pointer list-none items-center gap-3 px-3 py-2.5 [&::-webkit-details-marker]:hidden">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[14px] font-semibold leading-tight text-ink-900">
+                  {e.employeeName}
+                </span>
+                <span className="block truncate text-[12px] text-ink-400">{e.jobTitle}</span>
+              </span>
+              <span className="shrink-0 text-right [font-variant-numeric:tabular-nums]">
+                <span className="block text-[15px] font-bold text-brand-blue-strong">{eur(e.netPay)}</span>
+                <span className="block text-[11.5px] text-ink-500">bruto {eur(e.grossSalary)}</span>
+              </span>
+              <ChevronDown
+                className="h-4 w-4 shrink-0 text-ink-400 transition-transform group-open:rotate-180"
+                aria-hidden
+              />
+            </summary>
+            <div className="border-t border-line-soft px-3 pb-3">
             <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1 text-xs [font-variant-numeric:tabular-nums]">
               <dt className="text-ink-500">Bruto</dt>
               <dd className="text-right font-semibold text-ink-900">€{e.grossSalary}</dd>
@@ -590,7 +606,8 @@ export function PayrollSpreadsheet(props: {
                 ))}
               </div>
             ) : null}
-          </div>
+            </div>
+          </details>
         ))}
       </div>
     </div>

@@ -32,6 +32,8 @@ const STATUS_ORDER: Record<PayrollPeriodStatus, number> = {
 
 const BTN_PRIMARY = buttonVariants({ size: "default" });
 const BTN_SECONDARY = buttonVariants({ variant: "secondary", size: "default" });
+/** Phones: thumb-sized, sharing the row; from sm up the compact D size. */
+const PHONE_BTN = "h-11 flex-1 text-[14px] sm:h-7 sm:flex-none sm:text-[12.5px]";
 
 type PrimaryAction = {
   label: string;
@@ -110,6 +112,7 @@ function StageRail({ status }: { status: PayrollPeriodStatus }) {
               className={cn(
                 "text-[12px]",
                 isActive ? "font-semibold text-ink-900" : isDone ? "text-ink-700" : "text-ink-400",
+                !isActive && "hidden sm:inline",
               )}
             >
               {step.label}
@@ -145,11 +148,11 @@ type RowHandlers = {
 
 function HeroStat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
-    <div className="min-w-0 border-r border-line-soft px-4 py-2.5 last:border-r-0">
+    <div className="min-w-0 border-r border-line-soft px-3 py-2.5 last:border-r-0 sm:px-4">
       <div className="truncate text-[11.5px] font-medium text-ink-500">{label}</div>
       <div
         className={cn(
-          "mt-0.5 truncate font-display text-[18px] font-bold leading-tight text-ink-900 [font-variant-numeric:tabular-nums]",
+          "mt-0.5 whitespace-nowrap font-display text-[16px] font-bold sm:truncate sm:text-[18px] leading-tight text-ink-900 [font-variant-numeric:tabular-nums]",
           accent && "text-brand-blue",
         )}
       >
@@ -179,7 +182,7 @@ function ActiveRunHero({ row, handlers }: { row: PayrollListRow; handlers: RowHa
             </Link>
           </h2>
         </div>
-        <div className="grid grid-cols-3 border-t border-line-soft lg:border-l lg:border-t-0">
+        <div className="grid grid-cols-[auto_1fr_1fr] border-t border-line-soft sm:grid-cols-3 lg:border-l lg:border-t-0">
           <HeroStat label="Punonjës" value={String(row.employeeCount)} />
           <HeroStat label="Bruto" value={formatListEuro(row.totalGross)} />
           <HeroStat label="Neto" value={formatListEuro(row.totalNet)} accent />
@@ -188,23 +191,23 @@ function ActiveRunHero({ row, handlers }: { row: PayrollListRow; handlers: RowHa
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-2.5">
         <StageRail status={row.status} />
-        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+        <div className="flex w-full flex-wrap items-center gap-1.5 sm:ml-auto sm:w-auto">
           {row.status === "DRAFT" && canPreparePayroll ? (
-            <button type="button" className={BTN_SECONDARY} onClick={() => handlers.onRegenerate(row.id)}>
+            <button type="button" className={cn(BTN_SECONDARY, PHONE_BTN)} onClick={() => handlers.onRegenerate(row.id)}>
               Llogarit Pagat
             </button>
           ) : null}
           {(row.status === "APPROVED" || row.status === "LOCKED") && canPreparePayroll ? (
-            <button type="button" className={BTN_SECONDARY} onClick={() => handlers.onPdf(row.id)}>
+            <button type="button" className={cn(BTN_SECONDARY, PHONE_BTN)} onClick={() => handlers.onPdf(row.id)}>
               Gjenero PDF
             </button>
           ) : null}
           {primary ? (
-            <button type="button" className={BTN_SECONDARY} onClick={() => primary.handler(row.id)}>
+            <button type="button" className={cn(BTN_SECONDARY, PHONE_BTN)} onClick={() => primary.handler(row.id)}>
               {primary.label}
             </button>
           ) : null}
-          <Link href={`/pagat/${row.id}`} className={BTN_PRIMARY}>
+          <Link href={`/pagat/${row.id}`} className={cn(BTN_PRIMARY, PHONE_BTN, "basis-full sm:basis-auto")}>
             Vazhdo shqyrtimin
             <ArrowRight className="h-3.5 w-3.5" aria-hidden />
           </Link>
@@ -302,7 +305,30 @@ export function PayrollsTable(props: {
             {hero ? "Periudhat e mëparshme" : "Periudhat"}
             <span className="ml-1.5 font-normal tabular-nums text-ink-400">{rest.length}</span>
           </h2>
-          <div className="overflow-x-auto">
+          <ul className="divide-y divide-line-soft border-t border-line-soft sm:hidden">
+            {rest.map((row) => (
+              <li key={row.id}>
+                <Link href={`/pagat/${row.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-fill-faint">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14px] font-medium text-ink-900">{row.monthLabel}</span>
+                    <span className="mt-0.5 flex items-center gap-2 text-[12px] text-ink-500">
+                      <PayrollStatusBadge status={row.status} />
+                      <span className="tabular-nums">{row.employeeCount} punonjës</span>
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block text-[15px] font-semibold tabular-nums text-ink-900">
+                      {formatListEuro(row.totalNet)}
+                    </span>
+                    <span className="block text-[11.5px] tabular-nums text-ink-500">
+                      neto · bruto {formatListEuro(row.totalGross)}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto sm:block">
             <table className="w-full min-w-[820px] border-separate border-spacing-0 text-left">
               <thead>
                 <tr>
