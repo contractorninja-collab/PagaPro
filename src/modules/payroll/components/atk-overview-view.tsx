@@ -12,6 +12,7 @@ import {
   payrollMonthNameSq,
 } from "@/modules/payroll/helpers/month-label";
 import { PayrollStatusBadge } from "@/modules/payroll/components/payroll-status-badge";
+import { AtkFilingDialog } from "@/modules/payroll/components/atk-filing-dialog";
 import type {
   AtkOverview,
   AtkOverviewMonth,
@@ -31,7 +32,8 @@ const NAV_BTN =
   "inline-flex h-7 w-7 items-center justify-center rounded-btn border border-line-strong bg-white text-ink-700 transition-colors hover:bg-fill-hover";
 
 function stateMark(m: AtkOverviewMonth): { tone: StatusTone; label: string } {
-  if (m.state === "ready") return { tone: "success", label: "Skedari gati" };
+  if (m.state === "done")
+    return { tone: "success", label: "Deklaruar & paguar" };
   if (m.state === "open") return { tone: "neutral", label: "Muaji në vazhdim" };
   if (m.overdue) {
     const label =
@@ -39,9 +41,14 @@ function stateMark(m: AtkOverviewMonth): { tone: StatusTone; label: string } {
         ? "Afati kaloi · pa pagë"
         : m.state === "in_progress"
           ? "Afati kaloi · pa miratim"
-          : "Afati kaloi · pa skedar";
+          : m.state === "declared"
+            ? "Afati kaloi · pa pagesë"
+            : "Afati kaloi · pa deklarim";
     return { tone: "destructive", label };
   }
+  if (m.state === "declared")
+    return { tone: "warning", label: "Deklaruar · pa pagesë" };
+  if (m.state === "ready") return { tone: "info", label: "Gati për deklarim" };
   if (m.state === "no_file")
     return { tone: "warning", label: "Gjenero skedarin" };
   if (m.state === "in_progress")
@@ -50,11 +57,57 @@ function stateMark(m: AtkOverviewMonth): { tone: StatusTone; label: string } {
 }
 
 function daysHint(m: AtkOverviewMonth): string | null {
-  if (m.state === "ready") return null;
+  if (m.state === "done") return null;
   if (m.daysLeft === 0) return "sot";
   if (m.daysLeft === 1) return "nesër";
   if (m.daysLeft > 1) return `pas ${m.daysLeft} ditësh`;
   return m.daysLeft === -1 ? "kaloi 1 ditë" : `kaloi ${-m.daysLeft} ditë`;
+}
+
+/** A month can be marked once its payroll is approved. */
+function canMark(m: AtkOverviewMonth): boolean {
+  return (
+    m.payrollId != null &&
+    (m.state === "done" ||
+      m.state === "declared" ||
+      m.state === "ready" ||
+      m.state === "no_file")
+  );
+}
+
+function filingText(m: AtkOverviewMonth): string | null {
+  const { declaredOn, paidOn } = m.filing;
+  if (!declaredOn && !paidOn) return null;
+  const parts = [
+    declaredOn ? `Deklaruar ${formatSqDate(declaredOn)}` : "Pa deklaruar",
+    paidOn ? `paguar ${formatSqDate(paidOn)}` : "pa pagesë",
+  ];
+  return parts.join(" · ");
+}
+
+function FilingButton({ m, today }: { m: AtkOverviewMonth; today: string }) {
+  const by = (who: string | null) => (who ? ` · ${who}` : "");
+  return (
+    <AtkFilingDialog
+      payrollId={m.payrollId!}
+      monthLabel={payrollMonthLabel(m.year, m.month)}
+      today={today}
+      minDate={`${m.year}-${String(m.month).padStart(2, "0")}-01`}
+      declaredOn={m.filing.declaredOn}
+      declaredReference={m.filing.declaredReference}
+      declaredSummary={
+        m.filing.declaredOn
+          ? `${formatSqDate(m.filing.declaredOn)}${m.filing.declaredReference ? ` · ${m.filing.declaredReference}` : ""}${by(m.filing.declaredByLabel)}`
+          : null
+      }
+      paidOn={m.filing.paidOn}
+      paidSummary={
+        m.filing.paidOn
+          ? `${formatSqDate(m.filing.paidOn)}${by(m.filing.paidByLabel)}`
+          : null
+      }
+    />
+  );
 }
 
 function YearStep(props: {
@@ -96,17 +149,23 @@ function atkHref(id: string) {
 export function AtkOverviewView({
   overview,
   canDownload,
+  canRecord,
+  today,
 }: {
   overview: AtkOverview;
   /** The workbook route asks for payroll.prepare + salaries.full. */
   canDownload: boolean;
+  /** Recording a declaration or payment asks for payroll.prepare. */
+  canRecord: boolean;
+  /** Today in Kosovo, YYYY-MM-DD. */
+  today: string;
 }) {
   const { months } = overview;
   const ended = months.filter((m) => m.monthEnded);
-  const ready = ended.filter((m) => m.state === "ready").length;
+  const settled = ended.filter((m) => m.state === "done").length;
   const overdue = months.filter((m) => m.overdue);
   const next = [...months]
-    .filter((m) => m.state !== "ready" && m.daysLeft >= 0)
+    .filter((m) => m.state !== "done" && m.daysLeft >= 0)
     .sort((a, b) => a.daysLeft - b.daysLeft)[0];
   const money = (v: string | null) =>
     overview.amountsVisible ? formatEur(v) : "—";
@@ -145,9 +204,9 @@ export function AtkOverviewView({
           </dd>
         </div>
         <div className={STRIP_CELL}>
-          <dt className={MICRO}>Skedarë gati</dt>
+          <dt className={MICRO}>Deklaruar & paguar</dt>
           <dd className={cn(STRIP_VALUE, "text-ink-900")}>
-            {ready}
+            {settled}
             <span className="text-[13px] font-medium text-ink-400">
               {" "}
               / {ended.length}
@@ -192,8 +251,9 @@ export function AtkOverviewView({
         </div>
         <p className="flex items-start gap-1.5 text-[12px] text-ink-500 sm:items-center">
           <Info className="mt-px h-3.5 w-3.5 shrink-0 sm:mt-0" aria-hidden />
-          Afati është data 15 e muajit pasues. Dorëzimi bëhet në EDI të ATK-së;
-          PagaPRO përgatit skedarin. Kontraktorët nuk përfshihen.
+          Afati për deklarim dhe pagesë është data 15 e muajit pasues. Dorëzimi
+          bëhet në EDI të ATK-së; këtu shënohet me dorë. Kontraktorët nuk
+          përfshihen.
         </p>
       </div>
 
@@ -225,7 +285,15 @@ export function AtkOverviewView({
                       ? ` · ${money(m.total)}`
                       : ""}
                   </p>
+                  {filingText(m) ? (
+                    <p className="mt-0.5 text-[12px] text-ink-700">
+                      {filingText(m)}
+                    </p>
+                  ) : null}
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {canRecord && canMark(m) ? (
+                      <FilingButton m={m} today={today} />
+                    ) : null}
                     {m.payrollId ? (
                       <Link
                         href={`/pagat/${m.payrollId}`}
@@ -264,11 +332,11 @@ export function AtkOverviewView({
                   <th className={TH}>Paga</th>
                   <th className={cn(TH, "text-right")}>Punonjës</th>
                   <th className={cn(TH, "text-right")}>TAP</th>
-                  <th className={cn(TH, "text-right")}>Pension 5%</th>
-                  <th className={cn(TH, "text-right")}>Pension punëdh. 5%</th>
+                  <th className={cn(TH, "text-right")}>Pension 5% + 5%</th>
                   <th className={cn(TH, "text-right")}>Gjithsej</th>
                   <th className={TH}>Afati</th>
                   <th className={TH}>Gjendja</th>
+                  <th className={TH}>Deklarimi · pagesa</th>
                   <th className={TH}>Skedari ATK</th>
                 </tr>
               </thead>
@@ -309,11 +377,15 @@ export function AtkOverviewView({
                       <td className={cn(TD, NUM, "text-ink-700")}>
                         {m.payrollId ? money(m.pit) : "—"}
                       </td>
-                      <td className={cn(TD, NUM, "text-ink-700")}>
-                        {m.payrollId ? money(m.pensionEmployee) : "—"}
-                      </td>
-                      <td className={cn(TD, NUM, "text-ink-700")}>
-                        {m.payrollId ? money(m.pensionEmployer) : "—"}
+                      <td
+                        className={cn(TD, NUM, "text-ink-700")}
+                        title={
+                          m.payrollId && overview.amountsVisible
+                            ? `Punëmarrësi ${money(m.pensionEmployee)} · punëdhënësi ${money(m.pensionEmployer)}`
+                            : undefined
+                        }
+                      >
+                        {m.payrollId ? money(m.pensionTotal) : "—"}
                       </td>
                       <td className={cn(TD, NUM, "font-semibold text-ink-900")}>
                         {m.payrollId ? money(m.total) : "—"}
@@ -337,6 +409,21 @@ export function AtkOverviewView({
                       </td>
                       <td className={TD}>
                         <StatusPill tone={mark.tone}>{mark.label}</StatusPill>
+                      </td>
+                      <td className={TD}>
+                        <div className="flex items-center gap-2">
+                          {canRecord && canMark(m) ? (
+                            <FilingButton m={m} today={today} />
+                          ) : null}
+                          <span className="text-[12.5px] text-ink-700">
+                            {filingText(m) ??
+                              (canMark(m) ? (
+                                ""
+                              ) : (
+                                <span className="text-ink-400">—</span>
+                              ))}
+                          </span>
+                        </div>
                       </td>
                       <td className={cn(TD, "max-w-[220px]")}>
                         {m.activeExport ? (

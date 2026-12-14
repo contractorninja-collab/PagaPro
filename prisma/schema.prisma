@@ -510,6 +510,7 @@ model Company {
   leavePolicyParameterSets    LeavePolicyParameterSet[]
   leaveAccrualLedgerEntries   LeaveAccrualLedger[]
   payrollAtkExports           PayrollATKExport[]
+  payrollAtkFilings           PayrollAtkFiling[]
   generatedReports            GeneratedReport[]
   reportExportLogs            ReportExportLog[]
 
@@ -716,6 +717,8 @@ model User {
   payrollSnapshotsCaptured PayrollSnapshot[] @relation("PayrollSnapshotCapturedBy")
   payrollDocumentsGenerated PayrollGeneratedDocument[] @relation("PayrollDocumentGeneratedBy")
   payrollAtkExportsGenerated PayrollATKExport[]       @relation("PayrollAtkExportGeneratedBy")
+  payrollAtkDeclarationsRecorded PayrollAtkFiling[] @relation("PayrollAtkDeclaredBy")
+  payrollAtkPaymentsRecorded     PayrollAtkFiling[] @relation("PayrollAtkPaidBy")
   auditActors       AuditLog[]              @relation("AuditActor")
   documentTemplateVersionsUploaded DocumentTemplateVersion[] @relation("DocumentTemplateVersionUploadedBy")
   documentArtifactsCreated DocumentGenerationArtifact[] @relation("DocumentArtifactCreatedBy")
@@ -1316,6 +1319,7 @@ model Payroll {
   corrections PayrollCorrection[]
   documentGenerationArtifacts DocumentGenerationArtifact[]
   atkExports    PayrollATKExport[]
+  atkFiling     PayrollAtkFiling?
   terminationsFinalPayroll Termination[] @relation("TerminationFinalPayroll")
 
   @@unique([companyId, year, month])
@@ -1741,6 +1745,39 @@ model PayrollGeneratedDocument {
   @@index([companyId, payrollId])
   @@index([payrollId, kind])
   @@map("payroll_generated_documents")
+}
+
+/// What happened outside PagaPRO for a month's ATK obligation: the date the
+/// declaration was filed in EDI and the date the tax and pension were paid.
+/// Recorded by hand — the app cannot see ATK. One row per payroll month.
+model PayrollAtkFiling {
+  id String @id @default(cuid())
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  payrollId String  @unique
+  payroll   Payroll @relation(fields: [payrollId], references: [id], onDelete: Cascade)
+
+  /// Calendar date the declaration was submitted in EDI.
+  declaredOn         DateTime? @db.Date
+  /// Optional confirmation / reference number from EDI.
+  declaredReference  String?
+  declaredRecordedAt DateTime?
+  declaredById       String?
+  declaredBy         User?     @relation("PayrollAtkDeclaredBy", fields: [declaredById], references: [id], onDelete: SetNull)
+
+  /// Calendar date the tax and pension contributions were paid.
+  paidOn         DateTime? @db.Date
+  paidRecordedAt DateTime?
+  paidById       String?
+  paidBy         User?     @relation("PayrollAtkPaidBy", fields: [paidById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId])
+  @@map("payroll_atk_filings")
 }
 
 /// ATK payroll declaration workbook (official Excel template + frozen blob).

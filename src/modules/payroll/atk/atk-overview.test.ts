@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { assessAtkMonth, atkDueDate, atkMonthsForYear } from "./atk-overview";
+import {
+  assessAtkMonth,
+  atkDueDate,
+  atkMonthsForYear,
+  checkAtkFilingDate,
+} from "./atk-overview";
 
 // 13 Dec 2026, 19:00 UTC = 20:00 in Kosovo (CET).
 const NOW = new Date("2026-12-13T19:00:00Z");
@@ -12,17 +17,96 @@ describe("atkDueDate", () => {
 });
 
 describe("assessAtkMonth", () => {
-  it("marks an approved month with a workbook as ready, never overdue", () => {
+  it("marks a declared and paid month as done, never overdue", () => {
     const r = assessAtkMonth(
-      { year: 2026, month: 10, payrollStatus: "LOCKED", hasActiveExport: true },
+      {
+        year: 2026,
+        month: 10,
+        payrollStatus: "LOCKED",
+        hasActiveExport: true,
+        declared: true,
+        paid: true,
+      },
       NOW,
     );
     expect(r).toMatchObject({
-      state: "ready",
+      state: "done",
       dueDate: "2026-11-15",
       overdue: false,
     });
     expect(r.daysLeft).toBe(-28);
+  });
+
+  it("keeps a month with a workbook but no declaration open, and overdue after the 15th", () => {
+    expect(
+      assessAtkMonth(
+        {
+          year: 2026,
+          month: 11,
+          payrollStatus: "APPROVED",
+          hasActiveExport: true,
+        },
+        NOW,
+      ),
+    ).toMatchObject({ state: "ready", overdue: false });
+    expect(
+      assessAtkMonth(
+        {
+          year: 2026,
+          month: 10,
+          payrollStatus: "LOCKED",
+          hasActiveExport: true,
+        },
+        NOW,
+      ),
+    ).toMatchObject({ state: "ready", overdue: true });
+  });
+
+  it("treats declared-but-unpaid as unsettled once the deadline passes", () => {
+    expect(
+      assessAtkMonth(
+        {
+          year: 2026,
+          month: 10,
+          payrollStatus: "LOCKED",
+          hasActiveExport: true,
+          declared: true,
+        },
+        NOW,
+      ),
+    ).toMatchObject({ state: "declared", overdue: true });
+  });
+
+  it("accepts a declaration without a PagaPRO workbook (filed by hand in EDI)", () => {
+    expect(
+      assessAtkMonth(
+        {
+          year: 2026,
+          month: 10,
+          payrollStatus: "ARCHIVED",
+          hasActiveExport: false,
+          declared: true,
+          paid: true,
+        },
+        NOW,
+      ).state,
+    ).toBe("done");
+  });
+
+  it("ignores recorded filings on a payroll that is not approved", () => {
+    expect(
+      assessAtkMonth(
+        {
+          year: 2026,
+          month: 11,
+          payrollStatus: "DRAFT",
+          hasActiveExport: false,
+          declared: true,
+          paid: true,
+        },
+        NOW,
+      ).state,
+    ).toBe("in_progress");
   });
 
   it("flags an approved month without a workbook, overdue once the 15th passes", () => {
@@ -134,5 +218,22 @@ describe("atkMonthsForYear", () => {
   it("lists nothing for a future year or a company with no payroll", () => {
     expect(atkMonthsForYear(2027, NOW, START_2025_MAR)).toEqual([]);
     expect(atkMonthsForYear(2026, NOW, null)).toEqual([]);
+  });
+});
+
+describe("checkAtkFilingDate", () => {
+  it("accepts a past date inside or after the payroll month", () => {
+    expect(checkAtkFilingDate("2026-12-10", 2026, 11, NOW)).toBeNull();
+    expect(checkAtkFilingDate("2026-11-30", 2026, 11, NOW)).toBeNull();
+    expect(checkAtkFilingDate("2026-12-13", 2026, 11, NOW)).toBeNull();
+  });
+
+  it("rejects malformed, impossible, future and too-early dates", () => {
+    expect(checkAtkFilingDate("10.12.2026", 2026, 11, NOW)).toBe("invalid");
+    expect(checkAtkFilingDate("2026-02-30", 2026, 1, NOW)).toBe("invalid");
+    expect(checkAtkFilingDate("2026-12-14", 2026, 11, NOW)).toBe("future");
+    expect(checkAtkFilingDate("2026-10-31", 2026, 11, NOW)).toBe(
+      "before_period",
+    );
   });
 });
