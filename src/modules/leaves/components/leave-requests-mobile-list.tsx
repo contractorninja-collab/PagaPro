@@ -11,6 +11,9 @@ import { fmtDays } from "@/modules/leaves/helpers/leave-balance-view";
 import { LEAVE_TYPE_TONES, type LeaveConflictFlag } from "@/modules/leaves/components/leave-ui";
 import type { PushimetLeaveRowDto } from "@/modules/leaves/types/pushimet";
 
+/** Card actions: thumb-sized on phones, compact from sm up. */
+const CARD_BTN = "h-9 px-3 text-[13px] sm:h-6 sm:px-2 sm:text-[12px]";
+
 export function LeaveRequestsMobileList(props: {
   rows: PushimetLeaveRowDto[];
   /** Decision-support warnings — the same set the table and the queue show. */
@@ -90,28 +93,28 @@ export function LeaveRequestsMobileList(props: {
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {canApprove ? (
                   <>
-                    <Button type="button" size="sm" disabled={busy} onClick={() => onApprove(row.id)}>
+                    <Button type="button" size="sm" className={CARD_BTN} disabled={busy} onClick={() => onApprove(row.id)}>
                       Mirato
                     </Button>
-                    <Button type="button" size="sm" variant="destructiveOutline" onClick={() => onReject(row.id)}>
+                    <Button type="button" size="sm" className={CARD_BTN} variant="destructiveOutline" onClick={() => onReject(row.id)}>
                       Refuzo
                     </Button>
                   </>
                 ) : null}
                 {canCancel ? (
-                  <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => onCancel(row.id)}>
+                  <Button type="button" size="sm" className={CARD_BTN} variant="secondary" disabled={busy} onClick={() => onCancel(row.id)}>
                     Anulo
                   </Button>
                 ) : null}
                 {newestDocument ? (
-                  <Button asChild size="sm" variant="secondary">
+                  <Button asChild size="sm" className={CARD_BTN} variant="secondary">
                     <Link href={`/dokumentet/${newestDocument.artifactId}`}>
                       Dokumenti{docCount > 1 ? ` (${docCount})` : ""}
                     </Link>
                   </Button>
                 ) : null}
                 {canGenerate ? (
-                  <Button type="button" size="sm" variant="secondary" onClick={() => onGenerate(row.id)}>
+                  <Button type="button" size="sm" className={CARD_BTN} variant="secondary" onClick={() => onGenerate(row.id)}>
                     Gjenero dokument…
                   </Button>
                 ) : null}

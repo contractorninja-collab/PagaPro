@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Plus } from "lucide-react";
+import { PhoneFab } from "@/components/layout/phone-fab";
 import { useCan } from "@/components/layout/capability-provider";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,14 @@ import type { PushimetEmployeeOptionDto } from "@/modules/leaves/types/pushimet"
  * every tab. (It used to sit inline beside the queue as well, a second copy of
  * the same form taking a third of the page.)
  */
-export function NewLeaveRequestButton({ employees }: { employees: PushimetEmployeeOptionDto[] }) {
+export function NewLeaveRequestButton({
+  employees,
+  variant = "button",
+}: {
+  employees: PushimetEmployeeOptionDto[];
+  /** "fab": the phone floating button (hidden from `sm` up). */
+  variant?: "button" | "fab";
+}) {
   const [open, setOpen] = useState(false);
   const canWriteLeave = useCan("leave.write");
 
@@ -23,10 +31,14 @@ export function NewLeaveRequestButton({ employees }: { employees: PushimetEmploy
 
   return (
     <>
-      <Button type="button" onClick={() => setOpen(true)}>
-        <Plus aria-hidden />
-        Regjistro pushim
-      </Button>
+      {variant === "fab" ? (
+        <PhoneFab icon={Plus} label="Regjistro pushim" onClick={() => setOpen(true)} />
+      ) : (
+        <Button type="button" onClick={() => setOpen(true)}>
+          <Plus aria-hidden />
+          Regjistro pushim
+        </Button>
+      )}
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
