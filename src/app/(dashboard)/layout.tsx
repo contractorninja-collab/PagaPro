@@ -5,6 +5,7 @@ import {
 import { CapabilityProvider } from "@/components/layout/capability-provider";
 import { capabilitiesOf } from "@/server/permissions";
 import { MobileNav } from "@/components/layout/mobile-nav";
+import { InstalledAppFiles } from "@/components/layout/installed-app-files";
 import { prisma } from "@/lib/prisma";
 import { permissionSubjectOf, requireCompanyContextPage } from "@/server/company-context";
 
@@ -96,6 +97,7 @@ export default async function DashboardLayout({
           {children}
         </main>
         <MobileNav timeClockEnabled={timeClockEnabled} />
+        <InstalledAppFiles />
       </div>
     </CapabilityProvider>
   );
