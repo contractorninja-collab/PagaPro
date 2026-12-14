@@ -5,8 +5,8 @@ import {
   Users,
   Landmark,
   FileText,
-  Palmtree,
-  AlarmClock,
+  CalendarDays,
+  Clock,
   BarChart3,
 } from "lucide-react";
 
@@ -79,7 +79,7 @@ export const SIDEBAR_MODULES: SidebarModule[] = [
   {
     href: "/prezenca",
     label: "Prezenca",
-    icon: AlarmClock,
+    icon: Clock,
     requiresTimeClock: true,
   },
   {
@@ -161,7 +161,7 @@ export const SIDEBAR_MODULES: SidebarModule[] = [
   {
     href: "/pushimet",
     label: "Pushimet",
-    icon: Palmtree,
+    icon: CalendarDays,
     children: [
       {
         href: "/pushimet?shiko=kerkesat",
