@@ -69,6 +69,11 @@ export interface SetupWizardCardProps {
   onPatchConfiguration: React.Dispatch<React.SetStateAction<KonfigurimePageDto["configuration"]>>;
   submitKonfigurime: (o?: KonfigurimeSubmitOverrides) => Promise<SaveKonfigurimeResult>;
   onGoToTab: (tab: "dokumentet" | "pozitat") => void;
+  /**
+   * True on every section except the first. An unfinished setup then shows as
+   * one line instead of pushing the section the user opened below the fold.
+   */
+  compact?: boolean;
   /** Keeps the Autorizuari dropdown in step with people the wizard just created. */
   onEmployeesCreated: (created: KonfigurimeEmployeeOptionDto[]) => void;
   /**
@@ -138,6 +143,9 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
   );
   const [logoSkipped, setLogoSkipped] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  // Opened from the one-line summary, or carried along when a step sends the
+  // user to another section — stays open there until they close it.
+  const [openElsewhere, setOpenElsewhere] = useState(false);
   const [openStep, setOpenStep] = useState<SetupStepId | null>(null);
   const [busy, setBusy] = useState(false);
   /**
@@ -211,6 +219,26 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
 
   const progress = setupProgress(steps);
   const activeId = openStep ?? steps[firstOpenSetupStepIndex(steps)]?.id ?? "pozitat";
+
+  function goToTab(tab: "dokumentet" | "pozitat") {
+    setOpenElsewhere(true);
+    props.onGoToTab(tab);
+  }
+
+  if (!progress.complete && props.compact && !openElsewhere) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-white px-4 py-2 text-[13px] text-ink-700">
+        <Rocket className="h-4 w-4 text-brand-blue" aria-hidden />
+        <span className="font-medium text-ink-900">Konfigurimi fillestar</span>
+        <span className="text-ink-500">
+          {progress.doneCount} nga {progress.requiredCount} hapa
+        </span>
+        <Button type="button" variant="link" size="sm" className="ml-auto" onClick={() => setOpenElsewhere(true)}>
+          Vazhdo
+        </Button>
+      </div>
+    );
+  }
 
   // Completed setups retire to a single quiet line — never a nag, never a flag.
   if (progress.complete && !expanded) {
@@ -403,6 +431,10 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
         </div>
         {progress.complete ? (
           <Button type="button" variant="ghost" size="sm" onClick={() => setExpanded(false)}>
+            Mbylle
+          </Button>
+        ) : props.compact ? (
+          <Button type="button" variant="ghost" size="sm" onClick={() => setOpenElsewhere(false)}>
             Mbylle
           </Button>
         ) : null}
@@ -761,7 +793,7 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
           <button
             type="button"
             className="font-semibold text-brand-blue underline underline-offset-2"
-            onClick={() => props.onGoToTab("pozitat")}
+            onClick={() => goToTab("pozitat")}
           >
             Plotësoni përshkrimin e detyrave
           </button>{" "}
