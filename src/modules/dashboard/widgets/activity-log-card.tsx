@@ -39,9 +39,12 @@ const CATEGORY_STYLES: Record<Exclude<ActivityFilter, "all">, string> = {
  * what fits the card beside the other bands without turning it into a log file.
  */
 const VISIBLE_ENTRY_LIMIT = 14;
+const PHONE_ENTRY_LIMIT = 5;
 
 export function ActivityLogCard({ entries }: { entries: TimelineEntryDto[] }) {
   const [filter, setFilter] = useState<ActivityFilter>("all");
+  // Phones show the latest few; the full list is one tap away.
+  const [phoneExpanded, setPhoneExpanded] = useState(false);
   const matching = entries.filter(
     (entry) => filter === "all" || SOURCE_CATEGORY[entry.source] === filter,
   );
@@ -89,12 +92,12 @@ export function ActivityLogCard({ entries }: { entries: TimelineEntryDto[] }) {
         </p>
       ) : (
         <ul className="divide-y divide-line-soft">
-          {filteredEntries.map((entry) => {
+          {filteredEntries.map((entry, index) => {
             const category = SOURCE_CATEGORY[entry.source];
             return (
               <li
                 key={entry.id}
-                className="flex min-h-[34px] flex-wrap items-start gap-x-2.5 gap-y-0.5 px-4 py-1.5 transition-colors hover:bg-fill-faint sm:flex-nowrap sm:items-center"
+                className={`${!phoneExpanded && index >= PHONE_ENTRY_LIMIT ? "max-sm:hidden " : ""}flex min-h-[34px] flex-wrap items-start gap-x-2.5 gap-y-0.5 px-4 py-1.5 transition-colors hover:bg-fill-faint sm:flex-nowrap sm:items-center`}
               >
                 <span
                   className={cn(
@@ -125,8 +128,20 @@ export function ActivityLogCard({ entries }: { entries: TimelineEntryDto[] }) {
         </ul>
       )}
 
+      {!phoneExpanded && filteredEntries.length > PHONE_ENTRY_LIMIT ? (
+        <button
+          type="button"
+          onClick={() => setPhoneExpanded(true)}
+          className="flex h-11 w-full items-center justify-center border-t border-line-soft text-[14px] font-medium text-brand-blue active:bg-fill-faint sm:hidden"
+        >
+          Shiko më shumë ({filteredEntries.length - PHONE_ENTRY_LIMIT})
+        </button>
+      ) : null}
+
       {hiddenCount > 0 ? (
-        <p className="border-t border-line-soft bg-fill-faint px-4 py-1.5 text-[12px] text-ink-500">
+        <p
+          className={`${phoneExpanded ? "" : "max-sm:hidden "}border-t border-line-soft bg-fill-faint px-4 py-1.5 text-[12px] text-ink-500`}
+        >
           Po shfaqen {filteredEntries.length} nga {matchingCount} veprimet e fundit.
         </p>
       ) : null}

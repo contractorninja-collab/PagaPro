@@ -65,11 +65,15 @@ const ALERT_ICONS: Record<OperationalAlert["severity"], LucideIcon> = {
   info: Info,
 };
 
-const BTN_PRIMARY = buttonVariants({ size: "sm" });
-const BTN_SECONDARY = buttonVariants({ variant: "secondary", size: "sm" });
-const BTN_APPROVE =
-  "inline-flex h-6 items-center justify-center whitespace-nowrap rounded-btn border border-tone-success-border bg-tone-success-bg px-2.5 text-[12px] font-medium text-tone-success-fg transition-colors hover:brightness-95 disabled:opacity-50";
-const BTN_REJECT = buttonVariants({ variant: "destructiveOutline", size: "sm" });
+/** Touch-sized on phones, the compact D size from sm up. */
+const PHONE_BTN = "h-10 px-3.5 text-[14px] sm:h-6 sm:px-2.5 sm:text-[12px]";
+const BTN_PRIMARY = cn(buttonVariants({ size: "sm" }), PHONE_BTN);
+const BTN_SECONDARY = cn(buttonVariants({ variant: "secondary", size: "sm" }), PHONE_BTN);
+const BTN_APPROVE = cn(
+  "inline-flex h-6 items-center justify-center whitespace-nowrap rounded-btn border border-tone-success-border bg-tone-success-bg px-2.5 text-[12px] font-medium text-tone-success-fg transition-colors hover:brightness-95 disabled:opacity-50",
+  PHONE_BTN,
+);
+const BTN_REJECT = cn(buttonVariants({ variant: "destructiveOutline", size: "sm" }), PHONE_BTN);
 const LINK_ACTION = "text-[12px] font-medium text-brand-blue hover:underline";
 
 interface QueueItem {

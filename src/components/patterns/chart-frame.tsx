@@ -39,19 +39,27 @@ export function ChartFrame({
   summary,
   fallback,
   className,
+  textOnPhones,
   children,
 }: {
   summary: string;
   fallback: string;
   className?: string;
+  /** Below sm show only the sentence: for charts whose text already says it all. */
+  textOnPhones?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className={cn("overflow-hidden px-4 pb-3 pt-4", BOX, className)}>
-      <div role="img" aria-label={summary} className="min-w-0">
+    <div className={cn("overflow-hidden px-4 pb-3 pt-4", textOnPhones && "max-sm:pt-3", BOX, className)}>
+      <div role="img" aria-label={summary} className={cn("min-w-0", textOnPhones && "max-sm:hidden")}>
         {children}
       </div>
-      <p className="mt-2 border-t border-line-soft pt-2 text-[12.5px] leading-relaxed text-ink-500">
+      <p
+        className={cn(
+          "mt-2 border-t border-line-soft pt-2 text-[12.5px] leading-relaxed text-ink-500",
+          textOnPhones && "max-sm:mt-0 max-sm:border-t-0 max-sm:pt-0 max-sm:text-[14px] max-sm:text-ink-700",
+        )}
+      >
         {fallback}
       </p>
     </div>
