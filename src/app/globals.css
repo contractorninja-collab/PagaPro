@@ -137,3 +137,22 @@
     @apply py-2 px-3 text-sm;
   }
 }
+
+/*
+ * Phones: iOS Safari zooms the whole page into any text field under 16px when
+ * it is tapped, and does not zoom back out. Every form control is 16px below
+ * the `sm` breakpoint; !important because the dense desktop sizes are utility
+ * classes. Checkboxes, radios and range sliders have no text and are left alone.
+ */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+  /* Taps answer immediately, without the grey flash. */
+  a,
+  button {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
