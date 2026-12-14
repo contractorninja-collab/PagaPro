@@ -186,9 +186,7 @@ export default async function DokumentetPage({
         title: MEASURE_TITLES[w.measure ?? ""] ?? "Vërejtje disiplinore",
         summary: w.summary,
         createdAt: w.issuedAt.toISOString(),
-        createdAtLabel: w.issuedAt.toLocaleDateString("sq-AL", {
-          dateStyle: "short",
-        }),
+        createdAtLabel: formatSqDateTime(w.issuedAt.toISOString()),
         employeeLabel: w.employeeLabel,
       };
     }
@@ -202,10 +200,7 @@ export default async function DokumentetPage({
       kind: a.kind,
       generationStatus: a.generationStatus,
       createdAt: a.createdAt.toISOString(),
-      createdAtLabel: a.createdAt.toLocaleString("sq-AL", {
-        dateStyle: "short",
-        timeStyle: "short",
-      }),
+      createdAtLabel: formatSqDateTime(a.createdAt.toISOString()),
       isArchived: a.isArchived,
       employeeLabel: a.employee
         ? `${a.employee.firstName} ${a.employee.lastName}`.trim()

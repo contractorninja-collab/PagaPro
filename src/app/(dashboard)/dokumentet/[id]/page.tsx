@@ -4,6 +4,7 @@ import { DocumentDetailClient } from "@/modules/documents/components/document-de
 import { getDocumentArtifactDetail } from "@/modules/documents/services/document-queries";
 import { getCompanyContext, requireCompanyContextPage } from "@/server/company-context";
 import { prisma } from "@/lib/prisma";
+import { formatSqDateTime } from "@/modules/employees/components/employees-labels";
 import { redactPlaceholderValues } from "@/server/salary-redaction";
 
 type Props = { params: Promise<{ id: string }> };
@@ -77,7 +78,7 @@ export default async function DokumentDetailPage({ params }: Props) {
     documentCategory: a.documentCategory,
     kind: a.kind,
     createdAt: a.createdAt.toISOString(),
-    createdAtLabel: a.createdAt.toLocaleString("sq-AL", { dateStyle: "medium", timeStyle: "short" }),
+    createdAtLabel: formatSqDateTime(a.createdAt.toISOString()),
     isArchived: a.isArchived,
     mergedPayload,
     detectedKeys,
