@@ -47,12 +47,20 @@ export const metadata: Metadata = {
     ],
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
   },
+  // iOS has no manifest support for these: home-screen launches open full
+  // screen with an opaque black status bar above the navy top bar.
+  appleWebApp: {
+    capable: true,
+    title: "PagaPRO",
+    statusBarStyle: "black",
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#F4F7FB",
+  // Matches the navy top bar, so the phone status bar and browser chrome blend into it.
+  themeColor: "#0B1220",
 };
 
 export default function RootLayout({

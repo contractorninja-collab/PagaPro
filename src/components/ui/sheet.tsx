@@ -26,7 +26,7 @@ const SheetOverlay = React.forwardRef<
 SheetOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
 interface SheetContentProps extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
-  side?: "left" | "right";
+  side?: "left" | "right" | "bottom";
 }
 
 const SheetContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.Content>, SheetContentProps>(
@@ -39,7 +39,10 @@ const SheetContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.Co
           "fixed z-50 flex h-full w-full max-w-sm flex-col border-border bg-background shadow-lg outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
           side === "right"
             ? "right-0 top-0 border-l data-[state=closed]:slide-out-to-right-2 data-[state=open]:slide-in-from-right-2"
-            : "left-0 top-0 border-r data-[state=closed]:slide-out-to-left-2 data-[state=open]:slide-in-from-left-2",
+            : side === "left"
+              ? "left-0 top-0 border-r data-[state=closed]:slide-out-to-left-2 data-[state=open]:slide-in-from-left-2"
+              : // Phone action/menu sheet: rises from the bottom, sized to its content.
+                "inset-x-0 bottom-0 top-auto h-auto max-h-[85vh] max-w-none rounded-t-2xl border-t pb-[env(safe-area-inset-bottom)] data-[state=closed]:zoom-out-100 data-[state=open]:zoom-in-100 data-[state=closed]:slide-out-to-bottom-4 data-[state=open]:slide-in-from-bottom-4",
           className,
         )}
         {...props}
