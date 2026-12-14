@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { CalendarDays, ChevronDown, FileText, UserPlus } from "lucide-react";
+import { CalendarDays, ChevronDown, FileText, Plus, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCan } from "@/components/layout/capability-provider";
 import { type Capability } from "@/server/permissions";
@@ -43,7 +43,7 @@ const DASHBOARD_ACTIONS = [
   },
 ] as const;
 
-function ActionsMenu(props: { trigger: ReactNode; align?: "start" | "end" }) {
+function ActionsMenu(props: { trigger: ReactNode; align?: "start" | "end"; side?: "top" | "bottom" }) {
   const held = {
     "employees.write": useCan("employees.write"),
     "documents.write": useCan("documents.write"),
@@ -55,7 +55,7 @@ function ActionsMenu(props: { trigger: ReactNode; align?: "start" | "end" }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{props.trigger}</DropdownMenuTrigger>
-      <DropdownMenuContent align={props.align ?? "end"} className="w-52">
+      <DropdownMenuContent align={props.align ?? "end"} side={props.side} className="w-52">
         {actions.map(({ href, label, icon: Icon }) => (
           <DropdownMenuItem key={href} asChild>
             <Link href={href} className="flex items-center gap-2">
@@ -83,17 +83,21 @@ export function DashboardQuickActions() {
         />
       </div>
 
-      <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-line bg-white/95 p-3 backdrop-blur md:hidden">
-        <ActionsMenu
-          align="end"
-          trigger={
-            <Button size="lg" className="w-full">
-              Veprime të shpejta
-              <ChevronDown aria-hidden />
-            </Button>
-          }
-        />
-      </div>
+      {/* Phones: the same menu behind a round + above the bottom nav. It used
+          to be a bar pinned to bottom-0, where the nav covered it. */}
+      <ActionsMenu
+        align="end"
+        side="top"
+        trigger={
+          <button
+            type="button"
+            aria-label="Veprime të shpejta"
+            className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-brand-blue text-white shadow-[0_6px_16px_rgba(37,99,235,0.35)] transition-transform active:scale-95 md:hidden"
+          >
+            <Plus className="h-6 w-6" aria-hidden />
+          </button>
+        }
+      />
     </>
   );
 }

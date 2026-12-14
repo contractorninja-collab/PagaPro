@@ -130,7 +130,7 @@ export function DashboardOperationalPage(props: {
         layout="wide"
       />
 
-      <div className="space-y-4 pb-24 pt-4 md:pb-8">
+      <div className="flex flex-col gap-4 pb-24 pt-4 md:pb-8">
         {/* 1 — the run. Until a payroll exists there is nothing to report, so the
             panel gives way to a one-line prompt; once it does, it can still be
             folded down to a strip. Both arrangements are rendered here, on the
@@ -157,8 +157,9 @@ export function DashboardOperationalPage(props: {
           />
         )}
 
-        {/* 2 — what is asking for a decision, and today beside it */}
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)]">
+        {/* 2 — what is asking for a decision, and today beside it. On phones it
+            comes first: there the dashboard is opened to act, not to read. */}
+        <div className="order-first grid grid-cols-1 items-start gap-4 sm:order-none lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)]">
           <DashboardActionCenter
             alerts={data.alerts}
             leavePending={data.leavePending}

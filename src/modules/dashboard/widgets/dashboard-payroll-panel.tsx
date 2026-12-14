@@ -172,7 +172,8 @@ export function DashboardPayrollPanel({
     <section aria-labelledby="dashboard-payroll-hero-title" className={BOX}>
       <header className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-1.5">
         <h2 id="dashboard-payroll-hero-title" className="text-[13px] font-semibold text-ink-900">
-          Cikli i pagës · {label}
+          <span className="hidden sm:inline">Cikli i pagës · </span>
+          {label}
         </h2>
         <StatusPill status={payroll.status} />
         <div className="ml-auto flex items-center gap-3 text-[12px]">

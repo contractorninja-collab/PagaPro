@@ -83,6 +83,7 @@ export function DashboardEmployeeDistribution({
         {departmentData.length > 0 ? (
           <ChartFrame
             summary={`Punonjësit sipas departamentit, gjithsej ${total}.`}
+            textOnPhones
             fallback={departmentData.map((d) => `${d.label}: ${d.count}`).join(" · ")}
           >
             <DepartmentChart data={departmentData} />
@@ -96,6 +97,7 @@ export function DashboardEmployeeDistribution({
         {hasMovement ? (
           <ChartFrame
             summary={`Punësime dhe largime sipas muajit për ${year}.`}
+            textOnPhones
             fallback={`Gjatë ${year}: ${joiners} punësime dhe ${leavers} largime — bilanc ${net >= 0 ? "+" : ""}${net}.`}
           >
             <MovementChart data={movement} />

@@ -1149,8 +1149,9 @@ export function KonfigurimeConfigurator({
         </div>
       </Tabs>
 
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur md:hidden">
-        <Button type="submit" form="konfigurime-form" className="w-full" size="lg" disabled={locked}>
+      {/* Sits just above the app's bottom nav, which owns bottom-0 on phones. */}
+      <div className="fixed inset-x-0 bottom-[calc(3.375rem+max(0.25rem,env(safe-area-inset-bottom)))] z-40 border-t border-line bg-white/95 px-3 py-2 backdrop-blur md:hidden">
+        <Button type="submit" form="konfigurime-form" className="h-11 w-full text-[15px]" size="lg" disabled={locked}>
           {pending ? "Duke ruajtur…" : "Ruaj ndryshimet"}
         </Button>
       </div>
