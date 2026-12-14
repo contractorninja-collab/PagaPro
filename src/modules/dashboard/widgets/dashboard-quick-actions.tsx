@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ChevronDown, FileText, Palmtree, UserPlus } from "lucide-react";
+import { CalendarDays, ChevronDown, FileText, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCan } from "@/components/layout/capability-provider";
 import { type Capability } from "@/server/permissions";
@@ -39,7 +39,7 @@ const DASHBOARD_ACTIONS = [
     href: "/pushimet?status=PENDING&month=0",
     label: "Aprovo pushime",
     capability: "leave.write" as Capability,
-    icon: Palmtree,
+    icon: CalendarDays,
   },
 ] as const;
 
