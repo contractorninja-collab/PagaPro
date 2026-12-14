@@ -74,6 +74,9 @@ export type PushimetBalanceSerialized = {
   carryOverDays: string;
 };
 
+/** Header actions: full-width touch targets on phones, the compact D size from sm up. */
+const PHONE_ACTION = "h-11 flex-1 text-[14px] sm:h-7 sm:flex-none sm:text-[12.5px]";
+
 const BAL_TH =
   "h-8 whitespace-nowrap border-y border-line-soft bg-fill-faint px-3 text-left align-middle text-[11.5px] font-medium text-ink-500 first:pl-4 last:pr-4 md:first:pl-5 md:last:pr-5";
 const BAL_TD =
@@ -273,11 +276,12 @@ export function PushimetDetailClient(props: {
           <>
             {row.status === "PENDING" && canWriteLeave ? (
               <>
-                <Button type="button" onClick={() => void approve()}>
+                <Button type="button" className={PHONE_ACTION} onClick={() => void approve()}>
                   Mirato
                 </Button>
                 <Button
                   type="button"
+                  className={PHONE_ACTION}
                   variant="destructiveOutline"
                   onClick={() => setRejectOpen(true)}
                 >
@@ -289,6 +293,7 @@ export function PushimetDetailClient(props: {
             canWriteLeave ? (
               <Button
                 type="button"
+                className={PHONE_ACTION}
                 variant="secondary"
                 onClick={() => void cancel()}
               >
@@ -302,6 +307,7 @@ export function PushimetDetailClient(props: {
                 {canWriteLeave ? (
                   <Button
                     type="button"
+                    className={PHONE_ACTION}
                     variant="secondary"
                     onClick={() => setRevokeOpen(true)}
                   >
@@ -309,7 +315,7 @@ export function PushimetDetailClient(props: {
                   </Button>
                 ) : null}
                 {canWriteDocuments ? (
-                  <Button type="button" onClick={() => setGenOpen(true)}>
+                  <Button type="button" className={PHONE_ACTION} onClick={() => setGenOpen(true)}>
                     Gjenero dokument
                   </Button>
                 ) : null}
@@ -447,7 +453,41 @@ export function PushimetDetailClient(props: {
                 Nuk ka të dhëna bilanci për punonjësin.
               </p>
             ) : (
-              <div className="-mx-4 overflow-x-auto md:-mx-5">
+              <>
+              <ul className="-mx-4 divide-y divide-line-soft sm:hidden">
+                {props.balancesByYear.flatMap((group) =>
+                  group.rows.map((b) => {
+                    const annual = b.leaveType === "PUSHIM_VJETOR";
+                    const negative = parseFloat(b.remainingDays) < 0;
+                    return (
+                      <li key={b.id} className="flex items-center gap-3 px-4 py-2.5">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13.5px] text-ink-900">
+                            <span className="tabular-nums text-ink-400">{group.year}</span>{" "}
+                            {LEAVE_TYPE_LABELS_SQ[b.leaveType]}
+                          </span>
+                          <span className="block text-[12px] tabular-nums text-ink-500">
+                            përdorur {fmtDays(b.usedDays)} nga {fmtDays(b.yearlyQuota)}
+                            {annual && parseFloat(b.pendingDays) > 0 ? ` · ${fmtDays(b.pendingDays)} në pritje` : ""}
+                            {annual && parseFloat(b.carryOverDays) > 0 ? ` · ${fmtDays(b.carryOverDays)} bartur` : ""}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-right">
+                          <span
+                            className={`block text-[17px] font-semibold leading-tight tabular-nums ${
+                              negative ? "text-tone-danger-fg" : "text-ink-900"
+                            }`}
+                          >
+                            {fmtDays(b.remainingDays)}
+                          </span>
+                          <span className="block text-[11px] text-ink-500">mbetur</span>
+                        </span>
+                      </li>
+                    );
+                  }),
+                )}
+              </ul>
+              <div className="-mx-4 hidden overflow-x-auto sm:block md:-mx-5">
                 <table className="w-full min-w-[620px] border-separate border-spacing-0">
                   <thead>
                     <tr>
@@ -506,6 +546,7 @@ export function PushimetDetailClient(props: {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
             <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-ink-400">
               Akumuluar = ditët e fituara deri sot. Festat zyrtare dhe pushimi

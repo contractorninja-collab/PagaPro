@@ -4,10 +4,16 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, Download, FileText, Info, RefreshCw } from "lucide-react";
+import { AlertTriangle, Download, FileText, Info, MoreVertical, RefreshCw } from "lucide-react";
 import type { LeaveType } from "@prisma/client";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { AppSubBar } from "@/components/layout/app-sub-bar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -116,6 +122,8 @@ export function PushimetDashboardClient(props: {
   employees: PushimetEmployeeOptionDto[];
   /** The header's own actions (the "Regjistro pushim" dialog), rendered in the sub-bar. */
   headerActions?: ReactNode;
+  /** Phones: the main action as a floating button, after the content. */
+  phoneFab?: ReactNode;
   rules: LeaveRulesSummary;
 }) {
   const router = useRouter();
@@ -440,6 +448,28 @@ export function PushimetDashboardClient(props: {
             {props.headerActions}
           </>
         }
+        phoneActions={
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-10 w-10 p-0 [&_svg]:h-5 [&_svg]:w-5"
+                aria-label="Më shumë veprime"
+              >
+                <MoreVertical aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuItem asChild className="h-10 cursor-pointer">
+                <a href={exportHref} download>
+                  <Download className="mr-2 h-4 w-4" aria-hidden />
+                  Eksporto CSV
+                </a>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        }
         tabs={
           <div
             role="tablist"
@@ -718,12 +748,14 @@ export function PushimetDashboardClient(props: {
                           ) : null}
                         </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1.5 pl-5 sm:pl-0">
+                      {/* Phones: thumb-sized decisions across the row; desktop keeps the compact trio. */}
+                      <div className="flex shrink-0 items-center gap-2 sm:gap-1.5">
                         {canWriteLeave ? (
                           <>
                             <Button
                               type="button"
                               size="sm"
+                              className="h-10 flex-1 text-[14px] sm:h-6 sm:flex-none sm:text-[12px]"
                               disabled={busyId === row.id}
                               onClick={() => void runApprove(row.id)}
                             >
@@ -733,13 +765,14 @@ export function PushimetDashboardClient(props: {
                               type="button"
                               size="sm"
                               variant="destructiveOutline"
+                              className="h-10 flex-1 text-[14px] sm:h-6 sm:flex-none sm:text-[12px]"
                               onClick={() => setRejectId(row.id)}
                             >
                               Refuzo
                             </Button>
                           </>
                         ) : null}
-                        <Button asChild size="sm" variant="ghost">
+                        <Button asChild size="sm" variant="ghost" className="h-10 text-[14px] sm:h-6 sm:text-[12px]">
                           <Link href={`/pushimet/${row.id}`}>Detajet</Link>
                         </Button>
                       </div>
@@ -1150,6 +1183,7 @@ export function PushimetDashboardClient(props: {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {props.phoneFab}
     </div>
   );
 }

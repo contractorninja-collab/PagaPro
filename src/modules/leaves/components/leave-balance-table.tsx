@@ -25,7 +25,7 @@ const TD =
 const NUM = "text-right tabular-nums";
 
 const SEARCH =
-  "h-7 w-full rounded-btn border border-line-strong bg-white pl-8 pr-2.5 text-[12.5px] text-ink-900 placeholder:text-ink-400 focus-visible:border-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30";
+  "h-10 w-full sm:h-7 rounded-btn border border-line-strong bg-white pl-8 pr-2.5 text-[12.5px] text-ink-900 placeholder:text-ink-400 focus-visible:border-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30";
 
 /** Days that can be spent this year: the quota plus whatever was carried in. */
 function entitlementOf(row: PushimetBalanceRowDto): number {
@@ -201,7 +201,62 @@ export function LeaveBalanceTable({
           {query ? "Asnjë përputhje për kërkimin." : "Askush nuk kërkon vëmendje."}
         </p>
       ) : (
-        <div className={cn("overflow-x-auto", stickyHead && "lg:overflow-visible")}>
+        <>
+        {/* Phones: one row per person — who, what is left, and why it needs a look.
+            The full ledger (accrued, carried, year end…) stays in the table from sm up. */}
+        <ul className="divide-y divide-line-soft sm:hidden">
+          {visible.map(({ row, verdict }) => {
+            const top = verdict.reasons[0] ?? null;
+            const muted = top != null && cohortKeys.has(top.key);
+            const remaining = toNum(row.remainingDays);
+            const of = annual ? entitlementOf(row) : toNum(row.yearlyQuota);
+            return (
+              <li key={row.id}>
+                <Link
+                  href={`/punonjesit/${row.employeeId}`}
+                  className="flex items-center gap-3 px-4 py-2.5 active:bg-fill-faint"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[15px] font-medium text-ink-900">{row.employeeName}</p>
+                    <p className="truncate text-[12.5px] text-ink-500">
+                      {annual ? (row.departmentName ?? "Pa departament") : LEAVE_TYPE_LABELS_SQ[row.leaveType as LeaveType]}
+                      {" · "}përdorur {fmtDays(toNum(row.usedDays))} nga {fmtDays(of)}
+                      {toNum(row.pendingDays) > 0 ? ` · ${fmtDays(toNum(row.pendingDays))} në pritje` : ""}
+                    </p>
+                    {top ? (
+                      <p
+                        className={cn(
+                          "mt-0.5 truncate text-[12.5px] font-medium",
+                          muted
+                            ? "font-normal text-ink-500"
+                            : top.tone === "destructive"
+                              ? "text-tone-danger-fg"
+                              : top.tone === "warning"
+                                ? "text-tone-warning-fg"
+                                : "text-ink-700",
+                        )}
+                      >
+                        {top.label}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p
+                      className={cn(
+                        "text-[17px] font-semibold tabular-nums",
+                        remaining < 0 ? "text-tone-danger-fg" : "text-ink-900",
+                      )}
+                    >
+                      {fmtDays(remaining)}
+                    </p>
+                    <p className="text-[11.5px] text-ink-400">mbetur</p>
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+        <div className={cn("hidden overflow-x-auto sm:block", stickyHead && "lg:overflow-visible")}>
           <table className="w-full min-w-[980px] border-separate border-spacing-0">
             <thead>
               <tr>
@@ -303,6 +358,7 @@ export function LeaveBalanceTable({
             {footer ? <tfoot>{footer}</tfoot> : null}
           </table>
         </div>
+        </>
       )}
     </section>
   );

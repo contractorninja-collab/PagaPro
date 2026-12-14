@@ -419,6 +419,7 @@ export default async function PushimetPage({
           upcoming={upcoming}
           employees={employees}
           headerActions={<NewLeaveRequestButton key="new-leave" employees={employees} />}
+          phoneFab={<NewLeaveRequestButton key="new-leave-fab" employees={employees} variant="fab" />}
           rules={rules}
           filtersActive={Boolean(employeeId || departmentId || typeRaw || statusRaw)}
           filtersSlot={

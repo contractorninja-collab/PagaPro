@@ -84,6 +84,16 @@ function rangeSq(startIso: string, endIso: string): string {
   return `${s.getUTCDate()}–${e.getUTCDate()} ${month}`;
 }
 
+/** "28 gusht – 3 shtator" when a range crosses a month; rangeSq otherwise. */
+function fullRangeSq(startIso: string, endIso: string): string {
+  if (startIso.slice(0, 7) === endIso.slice(0, 7)) return rangeSq(startIso, endIso);
+  const s = new Date(`${startIso}T00:00:00.000Z`);
+  const e = new Date(`${endIso}T00:00:00.000Z`);
+  const sm = payrollMonthNameSq(s.getUTCMonth() + 1).toLowerCase();
+  const em = payrollMonthNameSq(e.getUTCMonth() + 1).toLowerCase();
+  return `${s.getUTCDate()} ${sm} – ${e.getUTCDate()} ${em}`;
+}
+
 interface WallchartBar {
   id: string;
   employeeId: string;
@@ -212,6 +222,27 @@ export function LeaveWallchart(props: {
 
   const filtered = visibleEmployees.length !== props.employees.length;
 
+  /**
+   * Phones get an agenda instead of the grid: a 940px chart on a 390px screen
+   * is unreadable. One row per absence touching the calendar month, sorted by
+   * start date, honouring the same search and department filters.
+   */
+  const agenda = useMemo(() => {
+    const { offset, length } = monthSlice(gridDays);
+    const first = gridDays[offset]?.iso ?? "";
+    const last = gridDays[offset + length - 1]?.iso ?? "";
+    const roster = new Map(props.employees.map((e) => [e.id, e]));
+    return bars
+      .filter((b) => b.endIso >= first && b.startIso <= last)
+      .filter((b) => {
+        const emp = roster.get(b.employeeId);
+        if (!matchesQuery(search, b.employeeName, emp?.jobTitle ?? null)) return false;
+        if (department && (emp?.departmentName ?? NO_DEPARTMENT) !== department) return false;
+        return true;
+      })
+      .sort((a, b) => a.startIso.localeCompare(b.startIso) || a.employeeName.localeCompare(b.employeeName, "sq-AL"));
+  }, [bars, gridDays, props.employees, search, department]);
+
   // Fixed Albanian names, not toLocaleDateString: browsers without sq locale
   // data print "December 2026" and the server-rendered month fails hydration.
   const monthLabel = `${payrollMonthNameSq(props.month).toLowerCase()} ${props.year}`;
@@ -251,7 +282,7 @@ export function LeaveWallchart(props: {
           </Link>
         </div>
         <span className="mx-1 hidden h-4 w-px bg-line sm:block" aria-hidden />
-        <div className={SEG_GROUP} role="group" aria-label="Gjatësia e pamjes">
+        <div className={`${SEG_GROUP} hidden sm:inline-flex`} role="group" aria-label="Gjatësia e pamjes">
           <button
             type="button"
             aria-pressed={view === "month"}
@@ -269,7 +300,7 @@ export function LeaveWallchart(props: {
             6 javë
           </button>
         </div>
-        <div className={SEG_GROUP} role="group" aria-label="Kush shfaqet">
+        <div className={`${SEG_GROUP} hidden sm:inline-flex`} role="group" aria-label="Kush shfaqet">
           <button
             type="button"
             aria-pressed={who === "all"}
@@ -292,7 +323,7 @@ export function LeaveWallchart(props: {
             value={department}
             onChange={(e) => setDepartment(e.target.value)}
             aria-label="Filtro sipas departamentit"
-            className="h-7 rounded-btn border border-line-strong bg-white px-2 text-[12.5px] text-ink-700 hover:bg-fill-faint focus:outline-none focus:ring-2 focus:ring-brand-blue/30"
+            className="h-10 w-full rounded-btn border border-line-strong bg-white px-2 text-[12.5px] text-ink-700 hover:bg-fill-faint sm:h-7 sm:w-auto focus:outline-none focus:ring-2 focus:ring-brand-blue/30"
           >
             <option value="">Departamenti: Të gjitha</option>
             {departmentOptions.map(([key, label]) => (
@@ -308,15 +339,15 @@ export function LeaveWallchart(props: {
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Kërko punonjës…"
           aria-label="Kërko punonjës"
-          className="h-7 w-[180px] rounded-btn border border-line-strong bg-white px-2.5 text-[12.5px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-brand-blue/30"
+          className="h-10 w-full rounded-btn sm:h-7 sm:w-[180px] border border-line-strong bg-white px-2.5 text-[12.5px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-brand-blue/30"
         />
         {filtered ? (
-          <span className="text-[12px] tabular-nums text-ink-500">
+          <span className="hidden text-[12px] tabular-nums text-ink-500 sm:inline">
             {visibleEmployees.length} nga {props.employees.length}
           </span>
         ) : null}
-        <dl className="ml-auto flex items-baseline gap-x-4 text-[12px] text-ink-500">
-          <div className="flex items-baseline gap-1.5">
+        <dl className="flex w-full flex-wrap items-baseline gap-x-4 gap-y-1 text-[12px] text-ink-500 sm:ml-auto sm:w-auto">
+          <div className="flex items-baseline gap-1.5 whitespace-nowrap">
             <dt>Jashtë sot</dt>
             <dd className="font-semibold tabular-nums text-ink-900">
               {offOn(props.todayIso)}
@@ -325,11 +356,11 @@ export function LeaveWallchart(props: {
               ) : null}
             </dd>
           </div>
-          <div className="flex items-baseline gap-1.5">
+          <div className="flex items-baseline gap-1.5 whitespace-nowrap">
             <dt>Nesër</dt>
             <dd className="font-semibold tabular-nums text-ink-900">{offOn(tomorrowIso)}</dd>
           </div>
-          <div className="flex items-baseline gap-1.5">
+          <div className="flex items-baseline gap-1.5 whitespace-nowrap">
             <dt>Kulmi i miratuar</dt>
             <dd className="font-semibold tabular-nums text-tone-warning-fg">{peakLabel}</dd>
           </div>
@@ -340,7 +371,51 @@ export function LeaveWallchart(props: {
           and the coverage strip are sticky to the top of THIS container, and the
           name column is sticky to its left, so neither the date you are reading
           nor the person you are reading about can scroll out of view. */}
-      <div className={`${CHART_VIEWPORT} overflow-auto overscroll-contain`}>
+      <ul className="divide-y divide-line-soft sm:hidden" aria-label={`Mungesat në ${monthLabel}`}>
+        {agenda.length === 0 ? (
+          <li className="px-4 py-10 text-center text-[13px] text-ink-500">
+            {search || department ? "Asnjë mungesë nuk përputhet me kërkimin." : "Askush nuk ka pushim këtë muaj."}
+          </li>
+        ) : (
+          agenda.map((b) => {
+            const today = b.startIso <= props.todayIso && props.todayIso <= b.endIso;
+            return (
+              <li key={b.id}>
+                <Link
+                  href={`/pushimet/${b.id}`}
+                  prefetch={false}
+                  className="flex items-center gap-3 px-4 py-3 active:bg-fill-faint"
+                >
+                  <span
+                    className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                      b.pending ? "border-2 border-dashed border-[#f59e0b] bg-white" : LEAVE_TYPE_TONES[b.type].dot
+                    }`}
+                    aria-hidden
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14px] font-medium text-ink-900">{b.employeeName}</span>
+                    <span className="block truncate text-[12.5px] text-ink-500">
+                      {LEAVE_TYPE_LABELS_SQ[b.type]}
+                      {b.pending ? <span className="font-medium text-tone-warning-fg"> · Në pritje</span> : null}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block text-[13px] font-medium tabular-nums text-ink-900">
+                      {fullRangeSq(b.startIso, b.endIso)}
+                    </span>
+                    <span className="block text-[11.5px] tabular-nums text-ink-500">
+                      {today ? <span className="font-semibold text-brand-blue">Sot · </span> : null}
+                      {b.workingDays ? `${b.workingDays} ditë pune` : ""}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            );
+          })
+        )}
+      </ul>
+
+      <div className={`${CHART_VIEWPORT} hidden overflow-auto overscroll-contain sm:block`}>
         <div className="min-w-[940px]">
           {/* day header */}
           <div
