@@ -31,6 +31,8 @@ import {
 import { DOCUMENT_CATEGORY_LABELS } from "@/modules/documents/components/document-labels";
 import { buttonVariants } from "@/components/ui/button";
 import { DocChip, docBtnPrimary, docSelect } from "@/modules/documents/components/doc-ui";
+import { formatSqDateTime } from "@/modules/employees/components/employees-labels";
+import { TERMINATION_TYPE_LABELS } from "@/modules/terminations/types";
 
 const selectClass = cn(docSelect, "w-full");
 
@@ -200,10 +202,7 @@ export function TemplatesLibraryClient(props: { templates: TemplateLibraryRow[] 
                               )}
                             </td>
                             <td className={cn(TD, "tabular-nums text-ink-500")}>
-                              {new Date(v.uploadedAt).toLocaleString("sq-AL", {
-                                dateStyle: "short",
-                                timeStyle: "short",
-                              })}
+                              {formatSqDateTime(v.uploadedAt)}
                             </td>
                             <td className={TD}>
                               {index === 0 ? (
@@ -406,17 +405,17 @@ function TerminationWorkflowKeyRow(props: { templateId: string; initialKey: stri
       <span className="text-[11.5px] text-ink-400">Rasti i largimit</span>
       <select
         aria-label="Çelësi i largimit"
-        className="h-6 rounded-[5px] border border-line-strong bg-white px-1.5 font-mono text-[11px] text-ink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30"
+        className="h-6 rounded-[5px] border border-line-strong bg-white px-1.5 text-[11.5px] text-ink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30"
         value={value}
         disabled={pending || !canWriteDocuments}
         onChange={(e) => setValue(e.target.value)}
       >
         <option value="">(pa çelës)</option>
-        <option value="LARGIM_VULLNETAR">LARGIM_VULLNETAR</option>
-        <option value="PA_PARALAJMERIM">PA_PARALAJMERIM</option>
-        <option value="MARREVESHJE_E_DYANSHME">MARREVESHJE_E_DYANSHME</option>
-        <option value="NGA_PUNEDHENESI">NGA_PUNEDHENESI</option>
-        <option value="MANUAL">MANUAL</option>
+        {Object.entries(TERMINATION_TYPE_LABELS).map(([key, label]) => (
+          <option key={key} value={key}>
+            {label}
+          </option>
+        ))}
       </select>
       {dirty ? (
         <button type="button" className={ROW_BTN} disabled={pending || !canWriteDocuments} onClick={save}>
