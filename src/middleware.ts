@@ -90,5 +90,5 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   // Everything except API routes (which gate via getCompanyContext / job secrets), Next internals, and static assets.
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|icon.svg|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
 };

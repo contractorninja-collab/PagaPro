@@ -30,6 +30,8 @@ const ALLOWLIST = [
   "src/components/patterns/chart-frame.tsx",
   "src/modules/dashboard/widgets/dashboard-trend-card.tsx",
   "src/modules/leaves/wallchart/leave-wallchart.tsx",
+  // Read by the browser and the OS launcher, which know nothing of Tailwind tokens.
+  "src/app/manifest.ts",
 ];
 
 function walk(dir, out) {
