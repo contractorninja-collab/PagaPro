@@ -4,11 +4,18 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Plus, Upload } from "lucide-react";
+import { MoreVertical, Plus, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { AppSubBar } from "@/components/layout/app-sub-bar";
 import { useCan } from "@/components/layout/capability-provider";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { PhoneFab } from "@/components/layout/phone-fab";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SubNavTabs, type SubNavTab } from "@/components/layout/sub-nav-tabs";
 import { getEmployeeDetailAction } from "@/modules/employees/actions/employee-actions";
@@ -184,6 +191,31 @@ export function EmployeesPageClient(props: {
             ) : null}
           </>
         }
+        phoneActions={
+          <>
+            <SalaryVisibilityToggle iconOnly />
+            {canWriteEmployees ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-10 w-10 p-0 [&_svg]:h-5 [&_svg]:w-5"
+                    aria-label="Më shumë veprime"
+                  >
+                    <MoreVertical aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuItem className="h-10 cursor-pointer" onSelect={() => setImportOpen(true)}>
+                    <Upload className="mr-2 h-4 w-4" aria-hidden />
+                    Importo CSV
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
+          </>
+        }
         tabs={<SubNavTabs tabs={tabs} label="Pamjet e punonjësve" />}
       />
 
@@ -214,6 +246,9 @@ export function EmployeesPageClient(props: {
           }
         />
       </section>
+      {canWriteEmployees ? (
+        <PhoneFab icon={Plus} label="Shto punonjës" onClick={openCreate} disabled={loadingDetail} />
+      ) : null}
 
       <EmployeeFormSheet
         open={sheetOpen}

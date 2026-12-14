@@ -76,8 +76,23 @@ export function MaskedAmount({ value }: { value: string }) {
   );
 }
 
-export function SalaryVisibilityToggle() {
+export function SalaryVisibilityToggle({ iconOnly = false }: { iconOnly?: boolean } = {}) {
   const { hidden, toggle } = useSalaryVisibility();
+  if (iconOnly) {
+    // Phone header: a 40px touch target, the label read out but not drawn.
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        className="h-10 w-10 p-0 [&_svg]:h-5 [&_svg]:w-5"
+        onClick={toggle}
+        aria-pressed={hidden}
+        aria-label={hidden ? "Shfaq pagat" : "Fshih pagat"}
+      >
+        {hidden ? <Eye aria-hidden /> : <EyeOff aria-hidden />}
+      </Button>
+    );
+  }
   return (
     <Button
       type="button"

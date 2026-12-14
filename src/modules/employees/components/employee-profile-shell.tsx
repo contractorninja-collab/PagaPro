@@ -5,12 +5,18 @@ import { useRouter } from "next/navigation";
 import type { DocumentCategory, EmploymentStatus } from "@prisma/client";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, Download, FileText, FolderOpen, TrendingUp } from "lucide-react";
+import { CalendarDays, Download, FileText, FolderOpen, MoreVertical, Pencil, TrendingUp } from "lucide-react";
 import { toast } from "sonner";
 import { AppSubBar, SubBarStatus } from "@/components/layout/app-sub-bar";
 import { EmptySection } from "@/components/patterns/empty-section";
 import { StatusPill } from "@/components/patterns/status-pill";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useCan } from "@/components/layout/capability-provider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
@@ -1599,6 +1605,42 @@ export function EmployeeProfileShell(props: {
                 <Button type="button" onClick={() => openForm(null)}>
                   Ndrysho profilin
                 </Button>
+              ) : null}
+            </>
+          }
+          phoneActions={
+            <>
+              <SalaryVisibilityToggle iconOnly />
+              {mayEdit && isTerminated ? <RehireControl employeeId={employee.id} onDone={reload} /> : null}
+              {canWriteDocumentsTab || mayEdit ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="h-10 w-10 p-0 [&_svg]:h-5 [&_svg]:w-5"
+                      aria-label="Veprimet për punonjësin"
+                    >
+                      <MoreVertical aria-hidden />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-56">
+                    {mayEdit ? (
+                      <DropdownMenuItem className="h-10 cursor-pointer" onSelect={() => openForm(null)}>
+                        <Pencil className="mr-2 h-4 w-4" aria-hidden />
+                        Ndrysho profilin
+                      </DropdownMenuItem>
+                    ) : null}
+                    {canWriteDocumentsTab ? (
+                      <DropdownMenuItem asChild className="h-10 cursor-pointer">
+                        <Link href={`/dokumentet?employeeId=${encodeURIComponent(employee.id)}#dokument-i-ri`}>
+                          <FileText className="mr-2 h-4 w-4" aria-hidden />
+                          Gjenero dokument
+                        </Link>
+                      </DropdownMenuItem>
+                    ) : null}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               ) : null}
             </>
           }
