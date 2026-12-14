@@ -106,7 +106,9 @@ function Headline({
   const good = delta ? (delta.value > 0) === delta.goodWhenUp : true;
   return (
     <div className="min-w-0 border-b border-r border-line-soft px-4 py-2.5 md:px-6 xl:border-b-0 xl:last:border-r-0">
-      <p className="truncate text-[11.5px] font-medium text-ink-500">{label}</p>
+      <p className="text-[11.5px] font-medium leading-snug text-ink-500 md:truncate" title={label}>
+        {label}
+      </p>
       <p className="mt-0.5 font-display text-[18px] font-bold leading-tight tabular-nums text-ink-900">
         {value}
       </p>
@@ -121,7 +123,9 @@ function Headline({
           {delta.suffix ?? "%"} ndaj muajit paraprak
         </p>
       ) : hint ? (
-        <p className="mt-0.5 truncate text-[11.5px] text-ink-500">{hint}</p>
+        <p className="mt-0.5 text-[11.5px] leading-snug text-ink-500 md:truncate" title={hint}>
+          {hint}
+        </p>
       ) : null}
     </div>
   );
