@@ -203,6 +203,22 @@ export function KonfigurimeConfigurator({
   const [mounted, setMounted] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<KonfigurimeTabId>(initialTab);
+  const tabListRef = useRef<HTMLDivElement>(null);
+  // On phones the section list is one horizontally scrolling row. Opening a
+  // later section (?tab=festat, or a jump from the setup card) left the active
+  // tab off-screen, so nothing looked selected. Scroll the row only — never the
+  // page — and only when the row actually overflows (desktop is a sidebar).
+  useEffect(() => {
+    const list = tabListRef.current;
+    if (!list || list.scrollWidth <= list.clientWidth) return;
+    const active = list.querySelector<HTMLElement>('[data-state="active"]');
+    if (!active) return;
+    const left = active.offsetLeft - list.offsetLeft;
+    const right = left + active.offsetWidth;
+    if (left < list.scrollLeft || right > list.scrollLeft + list.clientWidth) {
+      list.scrollLeft = Math.max(0, left - 16);
+    }
+  }, [activeTab, mounted]);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const clearFieldErrorsByPrefix = useCallback((prefix: string) => {
@@ -465,6 +481,7 @@ export function KonfigurimeConfigurator({
         className="pt-4 md:grid md:grid-cols-[180px_minmax(0,1fr)] md:items-start md:gap-6"
       >
         <TabsList
+          ref={tabListRef}
           aria-label="Seksionet e konfigurimeve"
           className="-mx-4 mb-3 flex w-[calc(100%+2rem)] max-w-none gap-4 px-4 md:sticky md:top-[60px] md:mx-0 md:mb-0 md:w-full md:flex-col md:items-stretch md:gap-0 md:border-b-0 md:px-0"
         >
@@ -498,6 +515,7 @@ export function KonfigurimeConfigurator({
         onPatchConfiguration={setCfg}
         submitKonfigurime={submitKonfigurime}
         onGoToTab={setActiveTab}
+        compact={activeTab !== "kompania"}
         onEmployeesCreated={(created) =>
           setEmployeeOptions((prev) => [
             ...prev,
