@@ -14,6 +14,7 @@
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
+const { withStorageRetry } = require("./storage-retry.cjs");
 
 const REPO_ROOT = path.join(__dirname, "..");
 
@@ -95,10 +96,12 @@ async function putStorage(key, buffer, contentType) {
     await fsp.writeFile(target, buffer);
     return;
   }
-  const { error } = await getBucketApi().upload(key, buffer, {
-    contentType: contentType || contentTypeForExtension(key),
-    upsert: true,
-  });
+  const { error } = await withStorageRetry(`put ${key}`, () =>
+    getBucketApi().upload(key, buffer, {
+      contentType: contentType || contentTypeForExtension(key),
+      upsert: true,
+    }),
+  );
   if (error) throw new Error(`storage put failed for ${key}: ${error.message}`);
 }
 
@@ -117,7 +120,8 @@ async function getStorage(key) {
       throw err;
     }
   }
-  const { data, error } = await getBucketApi().download(key);
+  // Retried on timeouts/5xx only; a 404 comes straight back as "absent".
+  const { data, error } = await withStorageRetry(`get ${key}`, () => getBucketApi().download(key));
   if (error) {
     if (isNotFound(error)) return null;
     throw new Error(`storage get failed for ${key}: ${error.message}`);
@@ -133,7 +137,9 @@ async function headStorage(key) {
   const slash = key.lastIndexOf("/");
   const prefix = slash === -1 ? "" : key.slice(0, slash);
   const name = slash === -1 ? key : key.slice(slash + 1);
-  const { data, error } = await getBucketApi().list(prefix, { search: name, limit: 100 });
+  const { data, error } = await withStorageRetry(`head ${key}`, () =>
+    getBucketApi().list(prefix, { search: name, limit: 100 }),
+  );
   if (error) throw new Error(`storage head failed for ${key}: ${error.message}`);
   return (data || []).some((entry) => entry.name === name);
 }
