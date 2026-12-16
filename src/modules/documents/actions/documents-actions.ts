@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { contractTermFromGeneration } from "@/modules/documents/helpers/contract-term-from-generation";
+import { updateContractTerm } from "@/modules/annex/services/annex-service";
 import type { DocumentCategory, DocumentSubjectKind } from "@prisma/client";
 import { DomainActivityVerb } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
@@ -740,6 +742,30 @@ async function runGeneration(params: {
       attemptPdf: params.kind === "ARCHIVED_FINAL",
       skipMappingGate: params.kind === "PREVIEW",
     });
+
+    // A signed contract sets the employee's term, so expiry reminders (bell,
+    // Paneli, the Dokumentet menu) see what the document says. Best effort: the
+    // document is already stored, and the profile's "Ndrysho afatin" can fix it.
+    if (params.kind === "ARCHIVED_FINAL" && resolvedEmployeeId && template.documentCategory === "CONTRACT") {
+      const term = contractTermFromGeneration({
+        subtype: template.templateSubtype,
+        contractStartDate,
+        contractEndDate,
+      });
+      if (term) {
+        const saved = await updateContractTerm(
+          params.companyId,
+          resolvedEmployeeId,
+          term,
+          params.actorUserId ?? null,
+        ).catch((err: unknown) => ({ ok: false as const, error: String(err) }));
+        if (!saved.ok) {
+          console.error("[pagapro] contract term not saved after generation", resolvedEmployeeId, saved.error);
+        } else {
+          safeRevalidatePath(`/punonjesit/${resolvedEmployeeId}`);
+        }
+      }
+    }
 
     const summary =
       params.kind === "PREVIEW"

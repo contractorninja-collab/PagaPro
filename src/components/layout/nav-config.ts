@@ -22,6 +22,13 @@ export interface NavSubItem {
   separatorBefore?: true;
   /** Shown only to users who hold it (e.g. a "create" shortcut). */
   capability?: Capability;
+  /** A live count from the layout; the entry is hidden while it is 0. */
+  countKey?: keyof NavCounts;
+}
+
+/** Numbers the layout computes once per request for menu entries. */
+export interface NavCounts {
+  expiringContracts?: number;
 }
 
 /** Albanian navigation labels — workforce modules */
@@ -142,6 +149,14 @@ export const SIDEBAR_MODULES: SidebarModule[] = [
         capability: "documents.write",
         label: "Ndërprerje",
         description: "Vendim për largim nga puna",
+      },
+      // Only while there is something to act on — an always-0 entry is noise.
+      {
+        href: "/punonjesit?kontrata=skadon",
+        label: "Kontrata që skadojnë",
+        description: "Brenda 60 ditëve ose të skaduara",
+        countKey: "expiringContracts",
+        separatorBefore: true,
       },
       // Payslips are produced by Pagat, not the composer: a destination.
       {

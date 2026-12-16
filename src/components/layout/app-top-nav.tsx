@@ -17,7 +17,7 @@ import {
   CommandPaletteProvider,
   CommandPaletteTrigger,
 } from "@/components/layout/command-palette/command-palette";
-import { SIDEBAR_MODULES } from "@/components/layout/nav-config";
+import { SIDEBAR_MODULES, type NavCounts } from "@/components/layout/nav-config";
 import { TopNavItem } from "@/components/layout/top-nav-menu";
 import { PagaProLogo, PagaProMark } from "@/components/branding/logo";
 import { logoutAction, switchActiveCompanyAction } from "@/modules/auth/actions/auth-actions";
@@ -48,6 +48,7 @@ export function AppTopNav({
   userEmail,
   alertCount = 0,
   timeClockEnabled = false,
+  navCounts,
 }: {
   activeCompanyLabel: string | null;
   activeCompanyId?: string | null;
@@ -56,6 +57,7 @@ export function AppTopNav({
   userLabel?: string | null;
   userEmail?: string | null;
   alertCount?: number;
+  navCounts?: NavCounts;
   /** Companies without the badge clock see no Prezenca tab — nothing changes for them. */
   timeClockEnabled?: boolean;
 }) {
@@ -100,7 +102,7 @@ export function AppTopNav({
 
       <nav className="hidden min-w-0 flex-1 items-stretch md:flex" aria-label="Navigimi kryesor">
         {navTabs.map((module) => (
-          <TopNavItem key={module.href} module={module} />
+          <TopNavItem key={module.href} module={module} counts={navCounts} />
         ))}
       </nav>
 

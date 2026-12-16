@@ -306,6 +306,7 @@ export function EmployeesTable(props: {
   /** Server "today", so expiry warnings do not depend on the viewer's clock. */
   todayIso?: string;
   /** Contractors tab: hours this month; undefined hides the column (no time clock). */
+  showContractEnd?: boolean;
   hoursById?: ContractorHoursMap;
   /** Ish-punonjësit tab: the departure case behind each row. */
   leaverCases?: LeaverCaseMap;
@@ -319,6 +320,7 @@ export function EmployeesTable(props: {
     footerNote,
     view = "default",
     todayIso = new Date().toISOString(),
+    showContractEnd = false,
     hoursById,
     leaverCases = {},
   } = props;
@@ -433,7 +435,7 @@ export function EmployeesTable(props: {
                   <>
                     <th className={TH}>Lloji</th>
                     <th className={cn(TH, "text-right")}>Paga bruto</th>
-                    <th className={TH}>Punësuar</th>
+                    <th className={TH}>{showContractEnd ? "Kontrata deri" : "Punësuar"}</th>
                     <th className={TH}>Statusi</th>
                   </>
                 )}
@@ -539,7 +541,13 @@ export function EmployeesTable(props: {
                       <MaskedAmount value={formatEur(row.baseSalaryMonthly)} />
                     )}
                   </td>
-                  <td className={cn(TD, "tabular-nums text-ink-500")}>{formatSqDate(row.hireDate)}</td>
+                  <td className={cn(TD, "tabular-nums text-ink-500")}>
+                    {showContractEnd ? (
+                      <ContractEnd endIso={row.contractEndDate} todayIso={todayIso} />
+                    ) : (
+                      formatSqDate(row.hireDate)
+                    )}
+                  </td>
                   <td className={TD}>
                     <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} />
                   </td>
@@ -605,6 +613,10 @@ export function EmployeesTable(props: {
                       <ContractEnd endIso={row.contractEndDate} todayIso={todayIso} />
                     </span>
                   ) : null
+                ) : showContractEnd && row.contractEndDate ? (
+                  <span className="text-[11.5px]">
+                    <ContractEnd endIso={row.contractEndDate} todayIso={todayIso} />
+                  </span>
                 ) : (
                   <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} />
                 )}

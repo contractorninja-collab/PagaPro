@@ -88,16 +88,24 @@ export default async function PunonjesitPage({
   let leaverCases: LeaverCaseMap | undefined;
   let leaveYears: number[] = [];
 
+  // Contract term applies to everyone still here (the Dokumentet menu's
+  // "Kontrata që skadojnë" lands on the default view with kontrata=skadon).
+  if (view !== "leavers") {
+    if (contract === "paafat") employees = employees.filter((e) => !e.contractEndDate);
+    if (contract === "skadon") {
+      employees = employees
+        .filter((e) => {
+          const k = contractEndState(e.contractEndDate, todayIso).kind;
+          return k === "soon" || k === "expired";
+        })
+        // Soonest (or longest overdue) first.
+        .sort((a, b) => (a.contractEndDate ?? "").localeCompare(b.contractEndDate ?? ""));
+    }
+  }
+
   if (view === "contractors") {
     if (basis) {
       employees = employees.filter((e) => (e.compensationBasis === "HOURLY_GROSS") === (basis === "HOURLY"));
-    }
-    if (contract === "paafat") employees = employees.filter((e) => !e.contractEndDate);
-    if (contract === "skadon") {
-      employees = employees.filter((e) => {
-        const k = contractEndState(e.contractEndDate, todayIso).kind;
-        return k === "soon" || k === "expired";
-      });
     }
     if (timeClockEnabled) {
       hoursById = await getHoursThisMonth(
@@ -235,6 +243,7 @@ export default async function PunonjesitPage({
       employees={employees}
       view={view}
       todayIso={todayIso}
+      showContractEnd={view === "default" && contract !== ""}
       hoursById={hoursById}
       leaverCases={leaverCases}
       counts={data.counts}

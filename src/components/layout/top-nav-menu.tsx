@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { useCanCheck } from "@/components/layout/capability-provider";
 import {
   moduleIsActive,
+  type NavCounts,
   type SidebarModule,
 } from "@/components/layout/nav-config";
 
@@ -29,7 +30,8 @@ function subItemIsHere(
       !params.get("employmentType") &&
       !params.get("shiko") &&
       !params.get("documentCategory") &&
-      !params.get("category")
+      !params.get("category") &&
+      !params.get("kontrata")
     );
   }
   return wanted.every(([k, v]) => params.get(k) === v);
@@ -41,7 +43,7 @@ function subItemIsHere(
  * second goes. Keyboard: ArrowDown opens and focuses the first entry, Escape
  * closes and returns focus.
  */
-export function TopNavItem({ module }: { module: SidebarModule }) {
+export function TopNavItem({ module, counts = {} }: { module: SidebarModule; counts?: NavCounts }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const active = moduleIsActive(pathname, module);
@@ -52,7 +54,9 @@ export function TopNavItem({ module }: { module: SidebarModule }) {
   const triggerRef = useRef<HTMLAnchorElement>(null);
   const menuId = useId();
   const canDo = useCanCheck();
-  const children = (module.children ?? []).filter((c) => !c.capability || canDo(c.capability));
+  const children = (module.children ?? []).filter(
+    (c) => (!c.capability || canDo(c.capability)) && (!c.countKey || (counts[c.countKey] ?? 0) > 0),
+  );
 
   // Navigating anywhere closes the menu.
   useEffect(() => {
@@ -217,6 +221,11 @@ export function TopNavItem({ module }: { module: SidebarModule }) {
                     <span className="min-w-0">
                       <span className="block text-[13px] font-medium text-ink-900">
                         {item.label}
+                        {item.countKey ? (
+                          <span className="ml-1.5 rounded-full bg-tone-warning-bg px-1.5 py-px align-[1px] text-[11px] font-semibold tabular-nums text-tone-warning-fg">
+                            {counts[item.countKey]}
+                          </span>
+                        ) : null}
                       </span>
                       {item.description ? (
                         <span className="block text-[11.5px] text-ink-500">
