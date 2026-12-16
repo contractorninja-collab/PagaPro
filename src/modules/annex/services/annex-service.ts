@@ -216,12 +216,21 @@ export async function listCompanyAnnexes(
 export async function updateContractTerm(
   companyId: string,
   employeeId: string,
-  input: { contractType: ContractTermType; contractEndDate: Date | null },
+  input: {
+    contractType: ContractTermType;
+    contractEndDate: Date | null;
+    /** Set by a newly generated contract; the profile editor leaves it alone. */
+    contractStartDate?: Date;
+  },
   actorUserId: string | null,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const res = await prisma.employee.updateMany({
     where: { id: employeeId, companyId },
-    data: { contractType: input.contractType, contractEndDate: input.contractEndDate },
+    data: {
+      contractType: input.contractType,
+      contractEndDate: input.contractEndDate,
+      ...(input.contractStartDate ? { contractStartDate: input.contractStartDate } : {}),
+    },
   });
   if (res.count === 0) return { ok: false, error: "Punonjësi nuk u gjet." };
 
@@ -234,6 +243,7 @@ export async function updateContractTerm(
       JSON.stringify({
         contractType: input.contractType,
         contractEndDate: input.contractEndDate?.toISOString() ?? null,
+        ...(input.contractStartDate ? { contractStartDate: input.contractStartDate.toISOString() } : {}),
       }),
     ),
   });

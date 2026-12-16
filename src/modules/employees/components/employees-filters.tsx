@@ -22,7 +22,7 @@ export interface EmployeesFilterValues {
   documentsMissing: boolean;
   /** Kontraktorët: MONTHLY | HOURLY. */
   basis?: string;
-  /** Kontraktorët: "skadon" (within 60 days or past) | "paafat". */
+  /** Everyone still here: "skadon" (within 60 days or past) | "paafat". */
   contract?: string;
   /** Ish-punonjësit: a TerminationType. */
   leaveType?: string;
@@ -179,7 +179,13 @@ export function EmployeesFilters(props: {
                 <option value="HOURLY">Orare</option>
               </select>,
             )}
-            {wrap(
+          </>
+        ) : null}
+
+        {/* Any end date within 60 days, or already past, for whoever is still here. */}
+        {leavers
+          ? null
+          : wrap(
               "Kontrata",
               id("emp-contract"),
               <select
@@ -190,12 +196,10 @@ export function EmployeesFilters(props: {
                 {...common}
               >
                 <option value="">{any("Kontrata", "Të gjitha")}</option>
-                <option value="skadon">Skadon brenda 60 ditëve</option>
+                <option value="skadon">Skadon brenda 60 ditëve ose ka skaduar</option>
                 <option value="paafat">Pa afat</option>
               </select>,
             )}
-          </>
-        ) : null}
 
         {leavers ? (
           <>

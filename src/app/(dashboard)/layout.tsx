@@ -72,6 +72,17 @@ export default async function DashboardLayout({
    * this layout used to load on every page of the app (Punonjësit, Pagat,
    * Dokumentet…) to read one integer off it.
    */
+  // Only the Dokumentet menu's "Kontrata që skadojnë" reads this; a count, not rows.
+  let expiringContracts = 0;
+  try {
+    const { countExpiringContracts } = await import(
+      "@/modules/employees/services/contract-expiry-count"
+    );
+    expiringContracts = await countExpiringContracts(companyId);
+  } catch {
+    expiringContracts = 0;
+  }
+
   let alertCount = 0;
   try {
     const { countOperationalAlerts } =
@@ -92,6 +103,7 @@ export default async function DashboardLayout({
           userEmail={user.email}
           alertCount={alertCount}
           timeClockEnabled={timeClockEnabled}
+          navCounts={{ expiringContracts }}
         />
         <main className="flex-1 bg-brand-canvas px-4 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))] md:px-6 md:pt-5 md:pb-9">
           {children}

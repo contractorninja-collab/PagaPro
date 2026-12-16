@@ -57,6 +57,8 @@ export function EmployeesPageClient(props: {
   timeClockEnabled?: boolean;
   view?: EmployeesListView;
   todayIso?: string;
+  /** Default view filtered by contract term: show "Kontrata deri" instead of "Punësuar". */
+  showContractEnd?: boolean;
   hoursById?: ContractorHoursMap;
   leaverCases?: LeaverCaseMap;
 }) {
@@ -230,6 +232,7 @@ export function EmployeesPageClient(props: {
           filtered={filtered}
           view={props.view}
           todayIso={props.todayIso}
+          showContractEnd={props.showContractEnd}
           hoursById={props.hoursById}
           leaverCases={props.leaverCases}
           footerNote={
