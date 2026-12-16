@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useCanCheck } from "@/components/layout/capability-provider";
 import {
   moduleIsActive,
   type SidebarModule,
@@ -27,7 +28,8 @@ function subItemIsHere(
       !params.get("status") &&
       !params.get("employmentType") &&
       !params.get("shiko") &&
-      !params.get("documentCategory")
+      !params.get("documentCategory") &&
+      !params.get("category")
     );
   }
   return wanted.every(([k, v]) => params.get(k) === v);
@@ -49,7 +51,8 @@ export function TopNavItem({ module }: { module: SidebarModule }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLAnchorElement>(null);
   const menuId = useId();
-  const children = module.children ?? [];
+  const canDo = useCanCheck();
+  const children = (module.children ?? []).filter((c) => !c.capability || canDo(c.capability));
 
   // Navigating anywhere closes the menu.
   useEffect(() => {
@@ -188,11 +191,11 @@ export function TopNavItem({ module }: { module: SidebarModule }) {
         className="absolute left-0 top-full z-50 min-w-[260px] pt-1"
       >
         <div className="rounded-lg border border-line bg-white p-1 shadow-[0_12px_32px_rgba(15,23,42,0.16),0_2px_6px_rgba(15,23,42,0.06)]">
-          {children.map((item) => {
+          {children.map((item, index) => {
             const here = subItemIsHere(item.href, pathname, searchParams);
             return (
               <div key={item.href}>
-                {item.separatorBefore ? (
+                {item.separatorBefore && index > 0 ? (
                   <div className="mx-1.5 my-1 h-px bg-line-soft" aria-hidden />
                 ) : null}
                 <Link

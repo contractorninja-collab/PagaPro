@@ -303,6 +303,8 @@ export default async function DokumentetPage({
       />
       {composerOptions ? (
         <DocumentComposerPanel
+          // A new kind from the menu, while already on this page, is a fresh composer.
+          key={`${composeCategory}:${composeEmployeeId}`}
           options={composerOptions}
           initialCategory={composeCategory || undefined}
           initialEmployeeId={composeEmployeeId || undefined}
