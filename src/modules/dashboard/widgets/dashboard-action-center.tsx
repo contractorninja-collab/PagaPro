@@ -196,17 +196,29 @@ export function DashboardActionCenter(props: {
 
   // Expiring contracts — one row per contract, ranked by urgency bucket.
   props.contractExpiries.forEach((c, idx) => {
-    const tone: QueueTone = c.urgency === "7" ? "critical" : c.urgency === "14" ? "warning" : "neutral";
+    const expired = c.urgency === "expired";
+    const tone: QueueTone =
+      expired || c.urgency === "7" ? "critical" : c.urgency === "14" ? "warning" : "neutral";
     items.push({
       key: `contract-${c.employeeId}`,
       tone,
       icon: FileText,
-      title: `Kontrata e ${c.employeeName} skadon ${c.daysRemaining === 0 ? "sot" : `për ${c.daysRemaining} ditë`}`,
+      title: expired
+        ? `Kontrata e ${c.employeeName} ka skaduar ${-c.daysRemaining === 1 ? "dje" : `para ${-c.daysRemaining} ditësh`}`
+        : `Kontrata e ${c.employeeName} skadon ${c.daysRemaining === 0 ? "sot" : `për ${c.daysRemaining} ditë`}`,
       chip: {
-        label: c.urgency === "7" ? "Kritike" : c.urgency === "14" ? "≤ 14 ditë" : "≤ 30 ditë",
+        label: expired
+          ? "Ka skaduar"
+          : c.urgency === "7"
+            ? "Kritike"
+            : c.urgency === "14"
+              ? "≤ 14 ditë"
+              : c.urgency === "30"
+                ? "≤ 30 ditë"
+                : "≤ 60 ditë",
         tone,
       },
-      detail: `${c.jobTitle ?? "Pa pozitë"} · ${CONTRACT_TERM_LABELS[c.contractTerm]} · skadon ${formatSqDate(c.endDateIso)}`,
+      detail: `${c.jobTitle ?? "Pa pozitë"} · ${CONTRACT_TERM_LABELS[c.contractTerm]} · ${expired ? "skadoi" : "skadon"} ${formatSqDate(c.endDateIso)}`,
       anchorId: idx === 0 ? "contracts-expiry" : undefined,
       action: (
         <>

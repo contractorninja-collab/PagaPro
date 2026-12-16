@@ -18,7 +18,8 @@ export interface DashboardFilters {
 
 export interface DashboardSummaryCards {
   activeEmployees: number;
-  contractsExpiringWithin30Days: number;
+  /** Ending within 60 days or already ended (expiringContractsWhere). */
+  contractsExpiring: number;
   payrollsInDraft: number;
   leaveRequestsPending: number;
   documentsGeneratedThisMonth: number;
@@ -49,8 +50,9 @@ export interface ContractExpiryRow {
   /** The employee's contract term — the thing that actually expires. */
   contractTerm: ContractTermType;
   endDateIso: string;
+  /** Negative once the contract has ended. */
   daysRemaining: number;
-  urgency: "7" | "14" | "30";
+  urgency: "expired" | "7" | "14" | "30" | "60";
 }
 
 export interface LeavePendingRow {

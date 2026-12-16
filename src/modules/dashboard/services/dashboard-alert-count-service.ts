@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import type { DashboardOperationalPayload } from "../types/dashboard-types";
 import { parseDashboardFilters } from "../helpers/dashboard-time";
 import { buildOperationalAlerts } from "./dashboard-alerts-service";
+import { expiringContractsWhere } from "@/modules/employees/services/contract-expiry-count";
 
 /**
  * How many operational alerts the bell should show.
@@ -25,12 +26,6 @@ export const countOperationalAlerts = cache(async (companyId: string): Promise<n
   const filters = parseDashboardFilters({});
 
   const today = new Date();
-  const todayStart = new Date(
-    Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate(), 0, 0, 0, 0),
-  );
-  const horizonEnd = new Date(
-    Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + 30, 23, 59, 59, 999),
-  );
   const permitHorizon = new Date(today.getTime() + 60 * 24 * 60 * 60 * 1000);
 
   const [
@@ -58,8 +53,7 @@ export const countOperationalAlerts = cache(async (companyId: string): Promise<n
     prisma.employee.count({
       where: {
         companyId,
-        status: { not: "TERMINATED" },
-        contractEndDate: { not: null, gte: todayStart, lte: horizonEnd },
+        ...expiringContractsWhere(today),
       },
     }),
     prisma.leaveRequest.count({ where: { companyId, status: "PENDING" } }),
@@ -140,7 +134,7 @@ export const countOperationalAlerts = cache(async (companyId: string): Promise<n
     filters,
     summary: {
       activeEmployees: 0,
-      contractsExpiringWithin30Days: expiringContractsTotal,
+      contractsExpiring: expiringContractsTotal,
       payrollsInDraft: 0,
       leaveRequestsPending,
       documentsGeneratedThisMonth: 0,

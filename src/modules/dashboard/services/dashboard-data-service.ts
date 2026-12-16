@@ -17,6 +17,7 @@ import type {
   TimelineEntryDto,
 } from "../types/dashboard-types";
 import { daysBetweenUtc, endOfUtcDay, startOfUtcDay, utcMonthWindow } from "../helpers/dashboard-time";
+import { expiringContractsWhere } from "@/modules/employees/services/contract-expiry-count";
 import { buildOperationalAlerts } from "./dashboard-alerts-service";
 import {
   canonicalActivityOperation,
@@ -42,9 +43,11 @@ function actorName(u: { displayName: string | null; email: string | null } | nul
 }
 
 function urgencyBucket(days: number): ContractExpiryRow["urgency"] {
+  if (days < 0) return "expired";
   if (days <= 7) return "7";
   if (days <= 14) return "14";
-  return "30";
+  if (days <= 30) return "30";
+  return "60";
 }
 
 const ENTITY_LABELS: Record<string, string> = {
@@ -117,9 +120,7 @@ async function loadDashboardOperationalDataUncached(
   const { start: monthStart, end: monthEnd } = utcMonthWindow(filters.year, filters.month);
   const today = new Date();
   const todayStart = startOfUtcDay(today);
-  const horizonEnd = endOfUtcDay(
-    new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + 30)),
-  );
+  const contractWindow = expiringContractsWhere(today);
 
   const empBase: Prisma.EmployeeWhereInput = {
     companyId,
@@ -144,7 +145,7 @@ async function loadDashboardOperationalDataUncached(
 
   const [
     activeEmployees,
-    contractsExpiringWithin30Days,
+    contractsExpiring,
     payrollsInDraft,
     leaveRequestsPending,
     documentsGeneratedThisMonth,
@@ -171,8 +172,7 @@ async function loadDashboardOperationalDataUncached(
     prisma.employee.count({
       where: {
         companyId,
-        status: { not: "TERMINATED" },
-        contractEndDate: { not: null, gte: todayStart, lte: horizonEnd },
+        ...contractWindow,
         ...(filters.departmentId ? { departmentId: filters.departmentId } : {}),
       },
     }),
@@ -228,8 +228,7 @@ async function loadDashboardOperationalDataUncached(
     prisma.employee.findMany({
       where: {
         companyId,
-        status: { not: "TERMINATED" },
-        contractEndDate: { not: null, gte: todayStart, lte: horizonEnd },
+        ...contractWindow,
         ...(filters.departmentId ? { departmentId: filters.departmentId } : {}),
       },
       orderBy: { contractEndDate: "asc" },
@@ -471,7 +470,7 @@ async function loadDashboardOperationalDataUncached(
 
   const summary: DashboardSummaryCards = {
     activeEmployees,
-    contractsExpiringWithin30Days,
+    contractsExpiring,
     payrollsInDraft,
     leaveRequestsPending,
     documentsGeneratedThisMonth,
@@ -496,7 +495,7 @@ async function loadDashboardOperationalDataUncached(
 
   const contractExpiries: ContractExpiryRow[] = expiringContracts.map((e) => {
     const end = e.contractEndDate!;
-    const daysRemaining = Math.max(0, daysBetweenUtc(todayStart, end));
+    const daysRemaining = daysBetweenUtc(todayStart, end);
     return {
       employeeId: e.id,
       employeeName: `${e.firstName} ${e.lastName}`.trim(),
@@ -714,7 +713,7 @@ async function loadDashboardOperationalDataUncached(
     documentsMissingCount,
     documentsMissingEmployees,
     openPayrollCorrections: correctionsOpen,
-    expiringContractsTotal: contractsExpiringWithin30Days,
+    expiringContractsTotal: contractsExpiring,
     expiringResidencePermits: permitRows.length,
     expiredResidencePermits,
     expiringEmployeeDocuments,

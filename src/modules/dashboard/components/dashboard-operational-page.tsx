@@ -167,7 +167,7 @@ export function DashboardOperationalPage(props: {
             contractExpiries={data.contractExpiries}
             atkDeadline={atkDeadline}
             pendingLeaveTotal={data.summary.leaveRequestsPending}
-            expiringContractsTotal={data.summary.contractsExpiringWithin30Days}
+            expiringContractsTotal={data.summary.contractsExpiring}
           />
           <DashboardTodayPanel today={data.today} contractor={data.contractor} />
         </div>

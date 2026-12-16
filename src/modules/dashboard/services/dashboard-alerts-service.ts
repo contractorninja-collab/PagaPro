@@ -53,10 +53,16 @@ export function buildOperationalAlerts(input: AlertBuilderInput): OperationalAle
   if (input.expiringContractsTotal > 0) {
     alerts.push({
       id: "contracts-expiring",
-      severity: input.contractExpiries.some((c) => c.urgency === "7") ? "critical" : "warning",
-      title: `${input.expiringContractsTotal} kontrata në skadencë (30 ditë)`,
-      detail: "Rishikoni listën dhe planifikoni rinovimin.",
-      href: "#contracts-expiry",
+      severity: input.contractExpiries.some((c) => c.urgency === "expired" || c.urgency === "7")
+        ? "critical"
+        : "warning",
+      title:
+        input.expiringContractsTotal === 1
+          ? "1 kontratë në skadencë (60 ditë)"
+          : `${input.expiringContractsTotal} kontrata në skadencë (60 ditë)`,
+      detail: "Përfshin edhe kontratat që kanë skaduar. Rinovoni me aneks ose mbyllni marrëdhënien e punës.",
+      // The full list — Paneli shows only the most urgent handful.
+      href: "/punonjesit?kontrata=skadon",
       actionLabel: "Shiko kontratat",
     });
   }

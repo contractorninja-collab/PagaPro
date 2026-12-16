@@ -10,7 +10,7 @@ const basePayload: Pick<
   filters: { year: 2026, month: 6, departmentId: null },
   summary: {
     activeEmployees: 3,
-    contractsExpiringWithin30Days: 0,
+    contractsExpiring: 0,
     payrollsInDraft: 0,
     leaveRequestsPending: 0,
     documentsGeneratedThisMonth: 0,
@@ -157,5 +157,42 @@ describe("buildOperationalAlerts residence permits (Shtetas i huaj)", () => {
     expect(alert?.title).toBe("1 leje qëndrimi e skaduar");
     // critical sorts first
     expect(alerts[0]?.id).toBe("residence-permits-expiring");
+  });
+});
+
+describe("buildOperationalAlerts contract expiry", () => {
+  const row = (urgency: "expired" | "7" | "14" | "30" | "60", daysRemaining: number) => ({
+    employeeId: `e-${urgency}`,
+    employeeName: "Arta Krasniqi",
+    jobTitle: null,
+    contractTerm: "FIXED_TERM" as const,
+    endDateIso: "2027-03-11T00:00:00.000Z",
+    daysRemaining,
+    urgency,
+  });
+
+  it("uses the 60-day window and links to the full list", () => {
+    const alerts = buildOperationalAlerts({
+      ...basePayload,
+      ...alertExtras,
+      expiringContractsTotal: 2,
+      contractExpiries: [row("60", 45), row("30", 20)],
+    });
+    const alert = alerts.find((a) => a.id === "contracts-expiring");
+    expect(alert?.title).toBe("2 kontrata në skadencë (60 ditë)");
+    expect(alert?.severity).toBe("warning");
+    expect(alert?.href).toBe("/punonjesit?kontrata=skadon");
+  });
+
+  it("is critical when a contract has already ended", () => {
+    const alerts = buildOperationalAlerts({
+      ...basePayload,
+      ...alertExtras,
+      expiringContractsTotal: 1,
+      contractExpiries: [row("expired", -3)],
+    });
+    const alert = alerts.find((a) => a.id === "contracts-expiring");
+    expect(alert?.title).toBe("1 kontratë në skadencë (60 ditë)");
+    expect(alert?.severity).toBe("critical");
   });
 });
