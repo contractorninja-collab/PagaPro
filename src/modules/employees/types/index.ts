@@ -55,6 +55,7 @@ export interface LeaverCaseDto {
   terminationDate: string;
   documentId: string | null;
   documentTitle: string | null;
+  documentHasPdf: boolean;
 }
 export type LeaverCaseMap = Record<string, LeaverCaseDto>;
 
