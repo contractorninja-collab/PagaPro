@@ -58,6 +58,8 @@ export interface DocumentsDashboardClientProps {
   counts: DocumentRegisterCounts;
   page: { page: number; pageCount: number; total: number; pageSize: number };
   filtersActive: boolean;
+  /** Platform admins only: the template-health banner links to Shabllonet. */
+  canManageTemplates: boolean;
   templateSummary: {
     total: number;
     ready: number;
@@ -189,7 +191,7 @@ export function DocumentsDashboardClient(props: DocumentsDashboardClientProps) {
   return (
     <div className="-mx-4 md:-mx-6">
       {/* Template health — only shown when something actually needs attention. */}
-      {templateNeedsAttention ? (
+      {templateNeedsAttention && props.canManageTemplates ? (
         <Link
           href="/dokumentet/templates"
           className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-tone-warning-border bg-tone-warning-bg px-4 py-1.5 text-[12.5px] transition-colors hover:brightness-[0.98] md:px-6"

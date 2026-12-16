@@ -295,7 +295,7 @@ export async function finalizeDocumentGeneration(
 
   if (category === "CONTRACT" && isGeneratedContractStub(templateDocxBuffer)) {
     throw new Error(
-      "Shablloni i kontratës është vetëm stub testues, jo kontrata reale. Zëvendësoni DOCX-in te templates/contracts ose ngarkoni kontratën reale te Shabllonet.",
+      "Shablloni i kontratës është vetëm stub testues, jo kontrata reale. Kontaktoni ekipin e PagaPRO për të ngarkuar kontratën reale.",
     );
   }
 

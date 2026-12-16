@@ -113,7 +113,6 @@ export function buildPaletteCommands(can: PaletteAbilities): PaletteCommand[] {
       : []),
     { id: "pg-payroll", group: "Faqet", label: "Pagat", href: "/pagat", keywords: "payroll rroga" },
     { id: "pg-documents", group: "Faqet", label: "Dokumentet", href: "/dokumentet", keywords: "kontratat" },
-    { id: "pg-templates", group: "Faqet", label: "Shabllonet", hint: "Dokumentet", href: "/dokumentet/templates", keywords: "template modele" },
     { id: "pg-leave", group: "Faqet", label: "Pushimet", href: "/pushimet?shiko=kerkesat", keywords: "leje kerkesat" },
     { id: "pg-leave-cal", group: "Faqet", label: "Kalendari i pushimeve", hint: "Pushimet", href: "/pushimet?shiko=kalendari", keywords: "kush mungon" },
     { id: "pg-leave-bal", group: "Faqet", label: "Bilancet e pushimeve", hint: "Pushimet", href: "/pushimet?shiko=bilancet", keywords: "ditet e mbetura" },

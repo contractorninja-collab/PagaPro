@@ -134,7 +134,7 @@ export async function uploadDocumentTemplateVersionAction(
     needsMapping: boolean;
   }>
 > {
-  const auth = await requireCapability("documents.write");
+  const auth = await requireCapability("templates.manage");
   if (!auth.ok) {
     return { ok: false, error: auth.error };
   }
@@ -285,7 +285,7 @@ export async function uploadDocumentTemplateVersionAction(
 export async function publishDocumentTemplateVersionAction(
   raw: unknown,
 ): Promise<DocumentModuleActionResult> {
-  const auth = await requireCapability("documents.write");
+  const auth = await requireCapability("templates.manage");
   if (!auth.ok) {
     return { ok: false, error: auth.error };
   }
@@ -343,7 +343,7 @@ export async function publishDocumentTemplateVersionAction(
 export async function saveTemplateMappingAction(
   raw: unknown,
 ): Promise<DocumentModuleActionResult> {
-  const auth = await requireCapability("documents.write");
+  const auth = await requireCapability("templates.manage");
   if (!auth.ok) {
     return { ok: false, error: auth.error };
   }
@@ -545,7 +545,7 @@ export async function renderDocumentLivePreviewAction(
 export async function setDocumentTemplateActiveAction(
   raw: unknown,
 ): Promise<DocumentModuleActionResult> {
-  const auth = await requireCapability("documents.write");
+  const auth = await requireCapability("templates.manage");
   if (!auth.ok) {
     return { ok: false, error: auth.error };
   }
@@ -567,7 +567,7 @@ export async function setDocumentTemplateActiveAction(
 export async function updateDocumentTemplateTerminationKeyAction(
   raw: unknown,
 ): Promise<DocumentModuleActionResult> {
-  const auth = await requireCapability("documents.write");
+  const auth = await requireCapability("templates.manage");
   if (!auth.ok) {
     return { ok: false, error: auth.error };
   }
@@ -1079,7 +1079,7 @@ export async function generateContractDocumentsAction(
   if (!template) {
     return {
       ok: false,
-      error: `Shablloni "${parsed.data.templateSubtype === "AFAT_I_CAKTUAR" ? "Kontrate me Afat te Caktuar" : "Kontrate me Afat te Pacaktuar"}" nuk u gjet. Ekzekutoni seed ose ngarkoni shabllonin te Shabllonet.`,
+      error: `Shablloni "${parsed.data.templateSubtype === "AFAT_I_CAKTUAR" ? "Kontrate me Afat te Caktuar" : "Kontrate me Afat te Pacaktuar"}" nuk u gjet. Kontaktoni ekipin e PagaPRO për ta shtuar.`,
     };
   }
 

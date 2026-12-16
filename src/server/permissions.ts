@@ -54,7 +54,13 @@ export type Capability =
   /** See salary amounts at all (tier ≠ NONE). Derived from membership.salaryAccess, not the role. */
   | "salaries.view"
   /** See aggregates and whole-company money artifacts (tier = FULL). */
-  | "salaries.full";
+  | "salaries.full"
+  /**
+   * Shabllonet: upload, map, publish and switch document templates. Held by
+   * no company role — the PagaPRO team sets templates up for each client and
+   * enters the company as platform admin to do it (`can` lets them through).
+   */
+  | "templates.manage";
 
 /**
  * Agreed with the product owner:
@@ -148,6 +154,7 @@ export const ALL_CAPABILITIES: readonly Capability[] = [
   "company.settings",
   "salaries.view",
   "salaries.full",
+  "templates.manage",
 ];
 
 /**
@@ -166,6 +173,7 @@ const CAPABILITY_DENIAL_SQ: Record<Capability, string> = {
   "company.settings": "Nuk keni leje të ndryshoni konfigurimet e kompanisë.",
   "salaries.view": "Nuk keni leje të shihni shumat e pagave.",
   "salaries.full": "Nuk keni leje të shihni totalet dhe eksportet e pagave.",
+  "templates.manage": "Nuk keni leje të ndryshoni shabllonet — i menaxhon ekipi i PagaPRO. Na kontaktoni për të shtuar ose ndryshuar një shabllon.",
 };
 
 export function capabilityDeniedMessage(capability: Capability): string {

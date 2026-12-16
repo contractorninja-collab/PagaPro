@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { AppSubBar } from "@/components/layout/app-sub-bar";
 import { cn } from "@/lib/utils";
 import { DOCUMENT_CATEGORY_LABELS } from "@/modules/documents/components/document-labels";
@@ -19,6 +19,7 @@ export default async function TemplateDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const context = await requireCompanyContextPage();
+  if (!can(permissionSubjectOf(context), "templates.manage")) redirect("/dokumentet");
   const { companyId } = context;
   const canWriteDocuments = can(permissionSubjectOf(context), "documents.write");
 

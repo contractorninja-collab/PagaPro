@@ -65,6 +65,8 @@ export default async function DokumentetPage({
   const { companyId } = context;
   // A server component cannot use the client hook, so it asks the same matrix.
   const subject = permissionSubjectOf(context);
+  // Shabllonet are set up by the PagaPRO team; clients never see them.
+  const canManageTemplates = can(subject, "templates.manage");
   const canWriteDocuments = can(subject, "documents.write");
   // Same pair the payslip download route asks for: a slip prints the salary
   // and the decrypted bank account.
@@ -271,14 +273,20 @@ export default async function DokumentetPage({
     <>
       <AppSubBar
         title="Dokumentet"
-        description={`${counts.total} dokumente në regjistër · ${templateSummary.ready} shabllone gati`}
+        description={
+          canManageTemplates
+            ? `${counts.total} dokumente në regjistër · ${templateSummary.ready} shabllone gati`
+            : `${counts.total} dokumente në regjistër`
+        }
         flush
         tabs={<SubNavTabs label="Llojet e dokumenteve" tabs={categoryTabs} />}
         actions={
           <>
-            <Button variant="secondary" asChild>
-              <Link href="/dokumentet/templates">Shabllonet</Link>
-            </Button>
+            {canManageTemplates ? (
+              <Button variant="secondary" asChild>
+                <Link href="/dokumentet/templates">Shabllonet</Link>
+              </Button>
+            ) : null}
             <WarningIssueTrigger>
               <WarningIssuePanel
                 employees={employees.map((e) => ({
@@ -337,6 +345,7 @@ export default async function DokumentetPage({
           }}
           filtersActive={filtersActive}
           templateSummary={templateSummary}
+          canManageTemplates={canManageTemplates}
           filtersSlot={
             <DocumentsListFilters
               key="document-filters"

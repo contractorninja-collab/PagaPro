@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { TemplateMappingClient } from "@/modules/documents/components/template-mapping-client";
 import {
   getDocumentTemplateDetail,
@@ -6,7 +6,8 @@ import {
 } from "@/modules/documents/services/document-queries";
 import type { DetectedBlankField } from "@/modules/documents/types/template-mapping";
 import { parseMappingJson } from "@/modules/documents/validators/document-template-validator";
-import { requireCompanyContextPage } from "@/server/company-context";
+import { permissionSubjectOf, requireCompanyContextPage } from "@/server/company-context";
+import { can } from "@/server/permissions";
 
 export default async function TemplateMappingPage({
   params,
@@ -15,7 +16,9 @@ export default async function TemplateMappingPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { companyId } = await requireCompanyContextPage();
+  const context = await requireCompanyContextPage();
+  if (!can(permissionSubjectOf(context), "templates.manage")) redirect("/dokumentet");
+  const { companyId } = context;
 
   const { id } = await params;
   const sp = await searchParams;
