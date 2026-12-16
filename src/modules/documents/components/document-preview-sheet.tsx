@@ -12,11 +12,17 @@ import type { ArtifactRow } from "@/modules/documents/components/documents-dashb
  * route already supports `?inline=1` (used elsewhere in the app), so this is
  * just an <iframe> against it rather than a raw metadata dump.
  */
+/** What the sheet needs — any screen can open it, not only the register. */
+export type PreviewArtifact = Pick<
+  ArtifactRow,
+  "id" | "title" | "documentCategory" | "employeeLabel" | "hasPdf"
+>;
+
 export function DocumentPreviewSheet({
   artifact,
   onOpenChange,
 }: {
-  artifact: ArtifactRow | null;
+  artifact: PreviewArtifact | null;
   onOpenChange: (open: boolean) => void;
 }) {
   return (

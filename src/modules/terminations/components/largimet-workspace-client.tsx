@@ -21,6 +21,10 @@ import { StatusPill, type StatusTone } from "@/components/patterns/status-pill";
 import { StepCircle, type StepCircleState } from "@/components/patterns/step-circle";
 import { cn } from "@/lib/utils";
 import {
+  DocumentPreviewSheet,
+  type PreviewArtifact,
+} from "@/modules/documents/components/document-preview-sheet";
+import {
   approveTerminationAction,
   cancelTerminationAction,
   completeTerminationAction,
@@ -86,7 +90,12 @@ export interface TerminationCaseDetail {
     };
     approvedBy: { displayName: string | null; email: string } | null;
     finalPayroll: { id: string; year: number; month: number; status: string } | null;
-    generatedDocument: { id: string; displayFilename: string } | null;
+    generatedDocument: {
+      id: string;
+      title: string;
+      displayFilename: string;
+      generatedPdfStorageKey: string | null;
+    } | null;
   };
   payrollEntry: { id: string; status: string; netPay: string | null; grossSalary: string | null } | null;
   timeline: Array<{ id: string; title: string; body: string | null; occurredAt: string }>;
@@ -398,6 +407,7 @@ function CaseView({ detail }: { detail: TerminationCaseDetail }) {
   const [pending, startTransition] = useTransition();
   const [docError, setDocError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<null | "complete" | "cancel">(null);
+  const [preview, setPreview] = useState<PreviewArtifact | null>(null);
   const canWriteEmployees = useCan("employees.write");
   const canWriteDocuments = useCan("documents.write");
   const canPreparePayroll = useCan("payroll.prepare");
@@ -650,9 +660,22 @@ function CaseView({ detail }: { detail: TerminationCaseDetail }) {
                     Rigjenero
                   </button>
                 ) : null}
-                <Link href={`/dokumentet/${t.generatedDocument.id}`} className={BTN}>
+                <button
+                  type="button"
+                  className={BTN}
+                  onClick={() =>
+                    t.generatedDocument &&
+                    setPreview({
+                      id: t.generatedDocument.id,
+                      title: t.generatedDocument.title,
+                      documentCategory: "TERMINATION",
+                      employeeLabel: name,
+                      hasPdf: Boolean(t.generatedDocument.generatedPdfStorageKey),
+                    })
+                  }
+                >
                   Hap dokumentin
-                </Link>
+                </button>
               </div>
             ) : !closed ? (
               <button
@@ -878,6 +901,7 @@ function CaseView({ detail }: { detail: TerminationCaseDetail }) {
           ) : null}
         </DialogContent>
       </Dialog>
+      <DocumentPreviewSheet artifact={preview} onOpenChange={(o) => !o && setPreview(null)} />
     </div>
   );
 }

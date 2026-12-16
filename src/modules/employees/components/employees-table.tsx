@@ -4,7 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { MoreHorizontal } from "lucide-react";
+import { FileText, MoreHorizontal } from "lucide-react";
+import {
+  DocumentPreviewSheet,
+  type PreviewArtifact,
+} from "@/modules/documents/components/document-preview-sheet";
 import { Button } from "@/components/ui/button";
 import { useCan } from "@/components/layout/capability-provider";
 import {
@@ -87,28 +91,43 @@ function leaveDateOf(row: EmployeeListRowDto, c: LeaverCaseDto | undefined): str
   return c?.terminationDate ?? row.terminationDate;
 }
 
-function LeaverFile({ c }: { c: LeaverCaseDto | undefined }) {
+/**
+ * Every departure opens its case in Largimet — one place, whether or not a
+ * decision was generated. The decision itself is a preview (the PDF), never the
+ * document's technical page with its placeholder values.
+ */
+function LeaverFile({
+  c,
+  onPreview,
+}: {
+  c: LeaverCaseDto | undefined;
+  onPreview: (c: LeaverCaseDto) => void;
+}) {
   if (!c) return <span className="text-ink-400">Regjistruar pa dosje</span>;
-  if (c.documentId) {
-    return (
-      <Link
-        href={`/dokumentet/${c.documentId}`}
-        onClick={(e) => e.stopPropagation()}
-        className="block max-w-[220px] truncate font-medium text-brand-blue hover:underline"
-        title={c.documentTitle ?? undefined}
-      >
-        {c.documentTitle ?? "Dokumenti"}
-      </Link>
-    );
-  }
   return (
-    <Link
-      href={`/largimet?rasti=${c.terminationId}`}
-      onClick={(e) => e.stopPropagation()}
-      className="font-medium text-brand-blue hover:underline"
-    >
-      Shiko rastin
-    </Link>
+    <span className="inline-flex items-center gap-2">
+      <Link
+        href={`/largimet?rasti=${c.terminationId}`}
+        onClick={(e) => e.stopPropagation()}
+        className="font-medium text-brand-blue hover:underline"
+      >
+        Shiko rastin
+      </Link>
+      {c.documentId ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onPreview(c);
+          }}
+          className="inline-flex h-6 w-6 items-center justify-center rounded-btn text-ink-500 transition-colors hover:bg-fill hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30"
+          title={`Shiko vendimin${c.documentTitle ? ` — ${c.documentTitle}` : ""}`}
+          aria-label="Shiko vendimin për largim"
+        >
+          <FileText className="h-3.5 w-3.5" aria-hidden />
+        </button>
+      ) : null}
+    </span>
   );
 }
 
@@ -305,6 +324,7 @@ export function EmployeesTable(props: {
   } = props;
   const contractors = view === "contractors";
   const leavers = view === "leavers";
+  const [preview, setPreview] = useState<PreviewArtifact | null>(null);
   const showHours = contractors && hoursById !== undefined;
   const noun = (n: number) =>
     contractors
@@ -486,7 +506,18 @@ export function EmployeesTable(props: {
                           </td>
                           <td className={cn(TD, "text-ink-700")}>{c?.typeLabel ?? "—"}</td>
                           <td className={TD}>
-                            <LeaverFile c={c} />
+                            <LeaverFile
+                              c={c}
+                              onPreview={(lc) =>
+                                setPreview({
+                                  id: lc.documentId!,
+                                  title: lc.documentTitle ?? "Vendimi për largim",
+                                  documentCategory: "TERMINATION",
+                                  employeeLabel: `${row.firstName} ${row.lastName}`,
+                                  hasPdf: lc.documentHasPdf,
+                                })
+                              }
+                            />
                           </td>
                         </>
                       );
@@ -584,6 +615,7 @@ export function EmployeesTable(props: {
         ))}
         <li className="list-none">{footer}</li>
       </ul>
+      <DocumentPreviewSheet artifact={preview} onOpenChange={(o) => !o && setPreview(null)} />
     </>
   );
 }

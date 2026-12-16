@@ -39,7 +39,7 @@ export async function getLeaverCases(companyId: string, employeeIds: string[]): 
       employeeId: true,
       type: true,
       terminationDate: true,
-      generatedDocument: { select: { id: true, title: true } },
+      generatedDocument: { select: { id: true, title: true, generatedPdfStorageKey: true } },
     },
   });
   const out: LeaverCaseMap = {};
@@ -52,6 +52,7 @@ export async function getLeaverCases(companyId: string, employeeIds: string[]): 
       terminationDate: r.terminationDate.toISOString(),
       documentId: r.generatedDocument?.id ?? null,
       documentTitle: r.generatedDocument?.title ?? null,
+      documentHasPdf: Boolean(r.generatedDocument?.generatedPdfStorageKey),
     };
   }
   return out;
