@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import type { Capability } from "@/server/permissions";
 import {
   LayoutDashboard,
   Settings2,
@@ -19,6 +20,8 @@ export interface NavSubItem {
   action?: true;
   /** Starts a new group (separator above). */
   separatorBefore?: true;
+  /** Shown only to users who hold it (e.g. a "create" shortcut). */
+  capability?: Capability;
 }
 
 /** Albanian navigation labels — workforce modules */
@@ -114,41 +117,43 @@ export const SIDEBAR_MODULES: SidebarModule[] = [
     label: "Dokumentet",
     icon: FileText,
     children: [
+      // The register's own tabs already filter by kind, so the menu starts
+      // tasks instead: each entry opens the composer with the kind chosen.
       {
-        href: "/dokumentet",
-        label: "Të gjitha dokumentet",
-        description: "Regjistri i plotë",
+        href: "/dokumentet?category=CONTRACT#dokument-i-ri",
+        capability: "documents.write",
+        label: "Kontratë pune",
+        description: "Kontratë e re ose aneks",
       },
       {
-        href: "/dokumentet?documentCategory=CONTRACT",
-        label: "Kontrata",
-        description: "Kontratat e punës dhe aneksat",
-      },
-      {
-        href: "/dokumentet?documentCategory=LEAVE",
-        label: "Pushime",
-        description: "Vendimet për pushim",
-      },
-      {
-        href: "/dokumentet?documentCategory=TERMINATION",
-        label: "Ndërprerje",
-        description: "Vendimet për largim",
-      },
-      {
-        href: "/dokumentet?documentCategory=WARNING",
+        href: "/dokumentet?category=WARNING#dokument-i-ri",
+        capability: "documents.write",
         label: "Vërejtje",
-        description: "Vërejtjet disiplinore",
+        description: "Vërejtje disiplinore për një punonjës",
       },
+      {
+        href: "/dokumentet?category=LEAVE#dokument-i-ri",
+        capability: "documents.write",
+        label: "Vendim pushimi",
+        description: "Për një kërkesë të miratuar",
+      },
+      {
+        href: "/dokumentet?category=TERMINATION#dokument-i-ri",
+        capability: "documents.write",
+        label: "Ndërprerje",
+        description: "Vendim për largim nga puna",
+      },
+      // Payslips are produced by Pagat, not the composer: a destination.
       {
         href: "/dokumentet?documentCategory=PAYROLL",
-        label: "Paga",
+        label: "Fletëpagesat",
         description: "Fletëpagesat sipas punonjësit",
+        separatorBefore: true,
       },
       {
-        href: "/dokumentet/generate",
-        label: "Krijo dokument",
-        action: true,
-        separatorBefore: true,
+        href: "/dokumentet",
+        label: "Regjistri i dokumenteve",
+        description: "Të gjitha dokumentet e krijuara",
       },
     ],
   },

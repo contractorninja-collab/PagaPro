@@ -38,8 +38,10 @@ function ComposerDisclosure({
       if (window.location.hash === COMPOSER_HASH) reveal();
     };
     const onClick = (event: MouseEvent) => {
-      const anchor = (event.target as Element | null)?.closest?.(`a[href="${COMPOSER_HASH}"]`);
-      if (anchor) reveal();
+      // Also the menu's "/dokumentet?category=…#dokument-i-ri" links, once the
+      // panel is already mounted for that kind (no remount, no hashchange).
+      const anchor = (event.target as Element | null)?.closest?.(`a[href$="${COMPOSER_HASH}"]`);
+      if (anchor instanceof HTMLAnchorElement && anchor.pathname === window.location.pathname) reveal();
     };
     window.addEventListener("hashchange", onHash);
     window.addEventListener(OPEN_EVENT, reveal);

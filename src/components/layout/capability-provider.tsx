@@ -47,6 +47,12 @@ export function useCan(capability: Capability): boolean {
   return held?.has(capability) ?? false;
 }
 
+/** For lists filtered by capability (one hook call, many checks). */
+export function useCanCheck(): (capability: Capability) => boolean {
+  const held = useContext(CapabilityContext);
+  return (capability) => held?.has(capability) ?? false;
+}
+
 /**
  * For controls that stay visible but inert — inline row actions, where hiding
  * would make rows change shape depending on who is looking. Spread onto a
