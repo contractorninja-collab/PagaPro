@@ -1,3 +1,4 @@
+import type { AtkFocus } from "../helpers/payroll-period-alerts";
 import type {
   ContractTermType,
   EmploymentStatus,
@@ -18,7 +19,8 @@ export interface DashboardFilters {
 
 export interface DashboardSummaryCards {
   activeEmployees: number;
-  contractsExpiringWithin30Days: number;
+  /** Ending within 60 days or already ended (expiringContractsWhere). */
+  contractsExpiring: number;
   payrollsInDraft: number;
   leaveRequestsPending: number;
   documentsGeneratedThisMonth: number;
@@ -49,8 +51,9 @@ export interface ContractExpiryRow {
   /** The employee's contract term — the thing that actually expires. */
   contractTerm: ContractTermType;
   endDateIso: string;
+  /** Negative once the contract has ended. */
   daysRemaining: number;
-  urgency: "7" | "14" | "30";
+  urgency: "expired" | "7" | "14" | "30" | "60";
 }
 
 export interface LeavePendingRow {
@@ -157,4 +160,6 @@ export interface DashboardOperationalPayload {
   /** Cost trend plus the month-over-month / year-to-date comparisons. */
   /** Null when the viewer may not see aggregates. */
   costMetrics: DashboardCostMetrics | null;
+  /** The ATK declaration that matters today (previous month until it is filed). */
+  atk: AtkFocus | null;
 }
