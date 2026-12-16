@@ -1,3 +1,4 @@
+import type { AtkFocus } from "../helpers/payroll-period-alerts";
 import type {
   ContractTermType,
   EmploymentStatus,
@@ -159,4 +160,6 @@ export interface DashboardOperationalPayload {
   /** Cost trend plus the month-over-month / year-to-date comparisons. */
   /** Null when the viewer may not see aggregates. */
   costMetrics: DashboardCostMetrics | null;
+  /** The ATK declaration that matters today (previous month until it is filed). */
+  atk: AtkFocus | null;
 }

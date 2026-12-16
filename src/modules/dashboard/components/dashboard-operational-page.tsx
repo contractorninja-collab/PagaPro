@@ -57,28 +57,37 @@ function albanianDateEyebrow(now: Date): string {
 }
 
 /**
- * ATK monthly declaration is due on the 15th of the month following the
- * filtered payroll period — presentation-side derivation, shown while upcoming.
+ * The ATK declaration for a month is due on the 15th of the next month, so the
+ * card follows the calendar, not the month on screen: 1–15 December shows
+ * November's declaration; after it is marked filed, December's (15 January).
+ * An unfiled one past its 15th stays, as overdue. See `atkFocus`.
  */
 function buildAtkDeadline(data: DashboardOperationalPayload, now: Date): AtkDeadlineItem | null {
-  const { year, month } = data.filters;
-  const dueDate = new Date(Date.UTC(year, month, 15)); // month is 1-based → index = following month
-  const daysLeft = daysBetweenUtc(now, dueDate);
-  if (daysLeft < 0 || daysLeft > 45) return null;
+  const atk = data.atk;
+  if (!atk) return null;
+  const due = new Date(atk.dueIso);
+  const daysLeft = daysBetweenUtc(now, due);
+  const period = payrollMonthLabel(atk.year, atk.month);
+  const dueLabel = `15 ${payrollMonthNameSq(due.getUTCMonth() + 1)}`;
+  const href = atk.payrollId ? `/pagat/${atk.payrollId}` : "/pagat";
 
-  const dueMonth = month === 12 ? 1 : month + 1;
+  if (atk.overdue) {
+    const late = -daysLeft;
+    return {
+      title: `Deklarata ATK për ${period} ka kaluar afatin`,
+      detail: `Afati ishte ${dueLabel} (${late === 1 ? "1 ditë më parë" : `${late} ditë më parë`}). Dorëzojeni dhe shënojeni si të deklaruar te Pagat.`,
+      severity: "critical",
+      href,
+    };
+  }
+
   const remaining =
-    daysLeft === 0
-      ? "Sot është dita e fundit"
-      : daysLeft === 1
-        ? "1 ditë e mbetur"
-        : `${daysLeft} ditë të mbetura`;
-
+    daysLeft === 0 ? "Sot është dita e fundit" : daysLeft === 1 ? "1 ditë e mbetur" : `${daysLeft} ditë të mbetura`;
   return {
-    title: `Deklarata ATK skadon më 15 ${payrollMonthNameSq(dueMonth)}`,
-    detail: `${remaining} për dorëzimin mujor · periudha ${payrollMonthLabel(year, month)}`,
+    title: `Deklarata ATK për ${period} skadon më ${dueLabel}`,
+    detail: `${remaining} për deklarimin dhe pagesën e tatimit dhe kontributeve.`,
     severity: daysLeft <= 3 ? "critical" : daysLeft <= 7 ? "warning" : "info",
-    href: data.payroll.payrollId ? `/pagat/${data.payroll.payrollId}` : "/pagat",
+    href,
   };
 }
 

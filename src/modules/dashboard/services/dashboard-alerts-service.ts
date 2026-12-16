@@ -1,4 +1,5 @@
 import { payrollMonthLabel } from "@/modules/payroll/helpers/month-label";
+import { payrollPeriodAlerts } from "../helpers/payroll-period-alerts";
 import type { DashboardOperationalPayload, DocumentsMissingEmployeeRef, OperationalAlert } from "../types/dashboard-types";
 import { missingDocsHref } from "./dashboard-missing-docs-routing";
 /**
@@ -31,6 +32,13 @@ export type AlertBuilderInput = Pick<
   expiredEmployeeDocuments: number;
   payrollRowExists: boolean;
   registerPdfGenerated: boolean;
+  /**
+   * The month before the viewed one: does its payroll exist, and has the
+   * company run payroll before it (so a missing one is really overdue)?
+   */
+  previousPayroll?: { exists: boolean; expected: boolean };
+  /** Injected for tests; defaults to the current time. */
+  now?: Date;
 };
 
 export function buildOperationalAlerts(input: AlertBuilderInput): OperationalAlert[] {
@@ -39,16 +47,20 @@ export function buildOperationalAlerts(input: AlertBuilderInput): OperationalAle
   const payrollHref = input.payroll.payrollId ? `/pagat/${input.payroll.payrollId}` : "/pagat";
   const status = input.payroll.status;
 
-  if (!input.payrollRowExists) {
-    alerts.push({
-      id: "payroll-missing",
-      severity: "warning",
-      title: `Nuk ka payroll për ${periodLabel}`,
-      detail: "Krijoni payroll-in për periudhën e zgjedhur.",
-      href: "/pagat",
-      actionLabel: "Krijo payroll-in",
-    });
-  }
+  // Calendar-aware: a heads-up 3 days before the month ends, "overdue" only
+  // once the month is over — never "missing" on the 1st (see helper).
+  const { year, month } = input.filters;
+  const prevYear = month === 1 ? year - 1 : year;
+  const prevMonth = month === 1 ? 12 : month - 1;
+  alerts.push(
+    ...payrollPeriodAlerts({
+      today: input.now ?? new Date(),
+      viewed: { year, month, exists: input.payrollRowExists },
+      previous: input.previousPayroll
+        ? { year: prevYear, month: prevMonth, ...input.previousPayroll }
+        : undefined,
+    }),
+  );
 
   if (input.expiringContractsTotal > 0) {
     alerts.push({

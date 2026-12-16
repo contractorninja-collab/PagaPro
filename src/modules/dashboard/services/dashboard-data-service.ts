@@ -18,6 +18,7 @@ import type {
 } from "../types/dashboard-types";
 import { daysBetweenUtc, endOfUtcDay, startOfUtcDay, utcMonthWindow } from "../helpers/dashboard-time";
 import { expiringContractsWhere } from "@/modules/employees/services/contract-expiry-count";
+import { loadPayrollCalendarState } from "./payroll-calendar-state";
 import { buildOperationalAlerts } from "./dashboard-alerts-service";
 import {
   canonicalActivityOperation,
@@ -630,7 +631,7 @@ async function loadDashboardOperationalDataUncached(
     : [];
   const latestContractor = contractorPeriods[0] ?? null;
 
-  const payloadWithoutAlerts: Omit<DashboardOperationalPayload, "alerts"> = {
+  const payloadWithoutAlerts: Omit<DashboardOperationalPayload, "alerts" | "atk"> = {
     filters,
     summary,
     payroll,
@@ -706,8 +707,11 @@ async function loadDashboardOperationalDataUncached(
     }),
   ]);
 
+  const calendar = await loadPayrollCalendarState(companyId);
+
   const alerts = buildOperationalAlerts({
     ...payloadWithoutAlerts,
+    previousPayroll: calendar.previousPayroll,
     payrollSettingsPresent: settingsRow != null,
     belowMinimumEmployees: belowMin,
     documentsMissingCount,
@@ -722,5 +726,5 @@ async function loadDashboardOperationalDataUncached(
     registerPdfGenerated,
   });
 
-  return { ...payloadWithoutAlerts, alerts };
+  return { ...payloadWithoutAlerts, alerts, atk: calendar.atk };
 }
