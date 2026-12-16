@@ -29,7 +29,8 @@ const DASHBOARD_ACTIONS = [
   {
     href: "/dokumentet/templates",
     label: "Ngarko template",
-    capability: "documents.write" as Capability,
+    // Only the PagaPRO team (platform admins) manages Shabllonet.
+    capability: "templates.manage" as Capability,
     icon: FileText,
   },
   {
@@ -48,6 +49,7 @@ function ActionsMenu(props: { trigger: ReactNode; align?: "start" | "end"; side?
     "employees.write": useCan("employees.write"),
     "documents.write": useCan("documents.write"),
     "leave.write": useCan("leave.write"),
+    "templates.manage": useCan("templates.manage"),
   } as Partial<Record<Capability, boolean>>;
   const actions = DASHBOARD_ACTIONS.filter((a) => held[a.capability]);
   if (actions.length === 0) return null;

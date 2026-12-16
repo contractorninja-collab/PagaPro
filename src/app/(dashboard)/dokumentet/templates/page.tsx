@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { TemplatesLibraryClient } from "@/modules/documents/components/templates-library-client";
 import { listDocumentTemplatesWithVersions } from "@/modules/documents/services/document-queries";
-import { requireCompanyContextPage } from "@/server/company-context";
+import { redirect } from "next/navigation";
+import { permissionSubjectOf, requireCompanyContextPage } from "@/server/company-context";
+import { can } from "@/server/permissions";
 
 export const metadata: Metadata = {
   title: "Shabllonet — Dokumentet",
@@ -14,7 +16,10 @@ function placeholderCountFromJson(value: unknown): number {
 }
 
 export default async function DokumentetTemplatesPage() {
-  const { companyId } = await requireCompanyContextPage();
+  const context = await requireCompanyContextPage();
+  // Shabllonet are set up by the PagaPRO team (platform admins), not clients.
+  if (!can(permissionSubjectOf(context), "templates.manage")) redirect("/dokumentet");
+  const { companyId } = context;
 
   let templates;
   try {

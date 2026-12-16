@@ -80,6 +80,14 @@ describe("company role capabilities", () => {
     expect(allowed).toEqual(["OWNER", "ADMIN"]);
   });
 
+  it("keeps Shabllonet to the PagaPRO team: no company role manages templates", () => {
+    for (const role of ["OWNER", "ADMIN", "HR_MANAGER", "ACCOUNTANT", "READ_ONLY"] as const) {
+      expect(can(member(role), "templates.manage")).toBe(false);
+    }
+    expect(can({ role: null, isPlatformAdmin: true, salaryAccess: "FULL" }, "templates.manage")).toBe(true);
+    expect(can({ role: "OWNER", isPlatformAdmin: true, salaryAccess: "FULL" }, "templates.manage")).toBe(true);
+  });
+
   it("lets a platform admin through even with no membership", () => {
     for (const capability of ALL_CAPABILITIES) {
       expect(can({ role: null, isPlatformAdmin: true, salaryAccess: "FULL" }, capability)).toBe(true);

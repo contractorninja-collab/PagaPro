@@ -145,12 +145,6 @@ export const SIDEBAR_MODULES: SidebarModule[] = [
         description: "Fletëpagesat sipas punonjësit",
       },
       {
-        href: "/dokumentet/templates",
-        label: "Shabllonet",
-        description: "Modelet e kompanisë",
-        separatorBefore: true,
-      },
-      {
         href: "/dokumentet/generate",
         label: "Krijo dokument",
         action: true,

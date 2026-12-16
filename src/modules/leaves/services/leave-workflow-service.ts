@@ -466,7 +466,7 @@ export async function approveLeaveRequest(params: {
         leaveId: lr.id,
         eventType: "LEAVE_DOCUMENT_SKIPPED",
         title: "Dokumenti i pushimit nuk u gjenerua",
-        body: "Kompania nuk ka asnjë shabllon pushimi. Shtoni një te Dokumentet → Shabllonet.",
+        body: "Kompania nuk ka asnjë shabllon pushimi. Kontaktoni ekipin e PagaPRO për ta shtuar.",
         severity: TimelineEventSeverity.WARNING,
       });
     }

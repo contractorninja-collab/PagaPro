@@ -363,10 +363,8 @@ export function DocumentComposer(props: {
 
         {templates.length === 0 ? (
           <p className="rounded-btn border border-line bg-fill-faint px-3 py-2 text-[13px] text-ink-700">
-            Nuk ka shabllon të gatshëm për «{DOCUMENT_CATEGORY_LABELS[category]}».{" "}
-            <Link href="/dokumentet/templates" className="font-semibold text-brand-blue hover:underline">
-              Ngarko ose mapo një shabllon
-            </Link>
+            Nuk ka shabllon të gatshëm për «{DOCUMENT_CATEGORY_LABELS[category]}». Kontaktoni ekipin e
+            PagaPRO për ta shtuar.
           </p>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
