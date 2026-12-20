@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,9 @@ export interface AtkFilingDialogProps {
   declaredSummary: string | null;
   paidOn: string | null;
   paidSummary: string | null;
+  /** Trigger text; defaults to "Shëno" / "Ndrysho". */
+  triggerLabel?: ReactNode;
+  triggerClassName?: string;
 }
 
 /**
@@ -87,13 +90,23 @@ export function AtkFilingDialog(props: AtkFilingDialogProps) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button
-          variant="secondary"
-          size="sm"
-          aria-label={`${anything ? "Ndrysho" : "Shëno"} deklarimin ATK — ${props.monthLabel}`}
-        >
-          {anything ? "Ndrysho" : "Shëno"}
-        </Button>
+        {props.triggerLabel ? (
+          <button
+            type="button"
+            className={props.triggerClassName}
+            aria-label={`Shëno deklarimin ATK — ${props.monthLabel}`}
+          >
+            {props.triggerLabel}
+          </button>
+        ) : (
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-label={`${anything ? "Ndrysho" : "Shëno"} deklarimin ATK — ${props.monthLabel}`}
+          >
+            {anything ? "Ndrysho" : "Shëno"}
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="max-w-[440px]">
         <DialogHeader>

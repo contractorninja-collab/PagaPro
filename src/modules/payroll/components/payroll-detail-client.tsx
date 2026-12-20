@@ -168,7 +168,12 @@ function WorkflowButton({ action }: { action: WorkflowAction }) {
   );
 }
 
-export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
+export function PayrollDetailClient(props: {
+  data: PayrollDetailDto;
+  initialTab?: "atk";
+  /** Arrived from the "Deklaro" task: point at the ATK download. */
+  highlightAtkDownload?: boolean;
+}) {
   const { data } = props;
   const router = useRouter();
   const { payroll } = data;
@@ -190,7 +195,7 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
     hasActiveExport: latestAtkExport !== undefined,
   });
 
-  const [tab, setTab] = useState("spreadsheet");
+  const [tab, setTab] = useState<string>(props.initialTab ?? "spreadsheet");
 
   async function exec(label: string, p: Promise<PayrollActionResult<unknown>>) {
     try {
@@ -531,6 +536,7 @@ export function PayrollDetailClient(props: { data: PayrollDetailDto }) {
 
           <TabsContent value="atk" className="mt-4">
             <PayrollAtkTab
+              highlight={props.highlightAtkDownload ?? false}
               status={payroll.status}
               exports={data.atkExports}
               canGenerate={canPreparePayroll && canGenerateAtk}

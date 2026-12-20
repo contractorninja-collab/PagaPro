@@ -1,5 +1,6 @@
 import type { DashboardFilters, DashboardOperationalPayload } from "@/modules/dashboard/types/dashboard-types";
 import { buildAtkDeadline } from "@/modules/dashboard/helpers/atk-deadline";
+import { kosovoTodayIso } from "@/modules/payroll/atk/atk-overview";
 import { applyTaskStates, buildDailyTasks, countDoneToday } from "../rules/build-daily-tasks";
 import type { DailyTasksView } from "../types";
 import { loadTaskSignals } from "./task-signals-service";
@@ -38,7 +39,7 @@ export async function loadDailyTasksView(input: {
     leavePending: data.leavePending,
     pendingLeaveTotal: data.summary.leaveRequestsPending,
     expiringContractsTotal: data.summary.contractsExpiring,
-    atk: data.atk && atkItem ? { focus: data.atk, ...atkItem } : null,
+    atk: data.atk && atkItem ? { focus: data.atk, ...atkItem, todayIso: kosovoTodayIso(now) } : null,
     signals,
   });
 
