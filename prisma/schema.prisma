@@ -511,6 +511,7 @@ model Company {
   leaveAccrualLedgerEntries   LeaveAccrualLedger[]
   payrollAtkExports           PayrollATKExport[]
   payrollAtkFilings           PayrollAtkFiling[]
+  dailyTaskStates             DailyTaskState[]
   generatedReports            GeneratedReport[]
   reportExportLogs            ReportExportLog[]
 
@@ -719,6 +720,8 @@ model User {
   payrollAtkExportsGenerated PayrollATKExport[]       @relation("PayrollAtkExportGeneratedBy")
   payrollAtkDeclarationsRecorded PayrollAtkFiling[] @relation("PayrollAtkDeclaredBy")
   payrollAtkPaymentsRecorded     PayrollAtkFiling[] @relation("PayrollAtkPaidBy")
+  dailyTasksDismissed            DailyTaskState[] @relation("DailyTaskDismissedBy")
+  dailyTasksUpdated              DailyTaskState[] @relation("DailyTaskUpdatedBy")
   auditActors       AuditLog[]              @relation("AuditActor")
   documentTemplateVersionsUploaded DocumentTemplateVersion[] @relation("DocumentTemplateVersionUploadedBy")
   documentArtifactsCreated DocumentGenerationArtifact[] @relation("DocumentArtifactCreatedBy")
@@ -2837,4 +2840,36 @@ model EmployeeDocument {
   @@index([companyId, createdAt])
   @@index([supersedesId])
   @@map("employee_documents")
+}
+
+/// "Sot për ty" — what the user did with a computed task. Tasks themselves are
+/// derived from live data on every Paneli load; this row only remembers when a
+/// task was first seen, when it went away (data fixed → resolved), and whether
+/// someone snoozed or dismissed it.
+model DailyTaskState {
+  id String @id @default(cuid())
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  /// Stable key built by the task rules, e.g. "iban-missing" or "probation:<employeeId>:2027-01-15".
+  taskKey String @db.VarChar(200)
+
+  firstSeenAt  DateTime  @default(now())
+  resolvedAt   DateTime?
+  snoozedUntil DateTime?
+
+  dismissedAt   DateTime?
+  dismissReason String?   @db.VarChar(300)
+  dismissedById String?
+  dismissedBy   User?     @relation("DailyTaskDismissedBy", fields: [dismissedById], references: [id], onDelete: SetNull)
+
+  updatedById String?
+  updatedBy   User?   @relation("DailyTaskUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  updatedAt DateTime @updatedAt
+
+  @@unique([companyId, taskKey])
+  @@index([companyId, resolvedAt])
+  @@map("daily_task_states")
 }

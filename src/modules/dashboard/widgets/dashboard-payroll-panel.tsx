@@ -7,7 +7,7 @@ import { MaskedAmount } from "@/modules/employees/components/salary-visibility";
 import { payrollMonthLabel } from "@/modules/payroll/helpers/month-label";
 import type { DashboardPayrollSlice } from "../types/dashboard-types";
 import type { DashboardCostMetrics } from "../services/dashboard-metrics-service";
-import type { AtkDeadlineItem } from "./dashboard-action-center";
+import type { AtkDeadlineItem } from "../helpers/atk-deadline";
 import { payrollPromptCopy } from "../helpers/payroll-period-alerts";
 import { PayrollHeroFoldToggle } from "./payroll-hero-fold";
 import { PAYROLL_STATUS_LABELS_SQ } from "../helpers/dashboard-labels";
