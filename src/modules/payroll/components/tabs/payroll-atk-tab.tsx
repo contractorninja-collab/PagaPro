@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { Download, Info, Lock } from "lucide-react";
 import type { PayrollPeriodStatus } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
@@ -7,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { useCan } from "@/components/layout/capability-provider";
 import type { PayrollDetailDto } from "@/modules/payroll/services/payroll-period-service";
 import { CARD, CARD_TITLE } from "@/modules/payroll/components/payroll-card";
+import { formatSqDateTime } from "@/modules/employees/components/employees-labels";
 import {
   isAtkStatusEligible,
   isPayrollFrozen,
@@ -21,6 +23,8 @@ import {
  * the same URL, which read as two different artifacts.
  */
 export function PayrollAtkTab(props: {
+  /** Arrived from the "Deklaro" task: the next click softly blinks. */
+  highlight?: boolean;
   status: PayrollPeriodStatus;
   exports: PayrollDetailDto["atkExports"];
   canGenerate: boolean;
@@ -37,6 +41,11 @@ export function PayrollAtkTab(props: {
   const previous = props.exports.filter((x) => x.id !== active?.id);
   const statusEligible = isAtkStatusEligible(props.status);
   const frozen = isPayrollFrozen(props.status);
+  const target = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (props.highlight) target.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [props.highlight]);
+  const blink = props.highlight ? "animate-soft-blink rounded-btn" : undefined;
 
   return (
     <div className="space-y-4">
@@ -71,13 +80,13 @@ export function PayrollAtkTab(props: {
                   <Badge variant="success">Aktiv</Badge>
                 </div>
                 <p className="mt-0.5 text-xs text-ink-500 [font-variant-numeric:tabular-nums]">
-                  {new Date(active.generatedAt).toLocaleString("sq-XK")}
+                  {formatSqDateTime(active.generatedAt)}
                   {active.generatedByLabel ? ` · ${active.generatedByLabel}` : ""} ·{" "}
                   <span className="font-mono">{active.snapshotHashPrefix}</span>
                 </p>
               </div>
-              <div className="flex shrink-0 gap-1.5">
-                <Button asChild size="sm">
+              <div ref={target} className="flex shrink-0 gap-1.5">
+                <Button asChild size="sm" className={blink}>
                   <a href={active.downloadUrl} target="_blank" rel="noreferrer">
                     <Download className="h-3.5 w-3.5" aria-hidden />
                     Shkarko
@@ -102,7 +111,13 @@ export function PayrollAtkTab(props: {
           )}
 
           {props.canGenerate && canSeeMoneyDocs ? (
-            <Button type="button" size="sm" disabled={props.pending} onClick={props.onGenerate}>
+            <Button
+              type="button"
+              size="sm"
+              disabled={props.pending}
+              onClick={props.onGenerate}
+              className={!active ? blink : undefined}
+            >
               {props.pending ? "Duke punuar…" : active ? "Rigjenero eksportin" : "Gjenero eksportin ATK"}
             </Button>
           ) : null}
@@ -110,6 +125,15 @@ export function PayrollAtkTab(props: {
             <p className="text-xs text-ink-400">Rigjenerimi arkivon automatikisht eksportin aktual.</p>
           ) : null}
         </div>
+        {props.highlight ? (
+          <p className="border-t border-line px-5 py-3 text-[12px] text-ink-500">
+            {active
+              ? "Shkarkoni dokumentin dhe dorëzojeni në EDI të ATK-së. Pastaj kthehuni te Paneli dhe shtypni «Kryer»."
+              : !statusEligible
+                ? "Dokumenti ATK del pasi paga të miratohet. Përfundoni pagën, pastaj gjenerojeni dhe shkarkojeni këtu."
+                : "Gjeneroni dokumentin ATK, shkarkojeni dhe dorëzojeni në EDI. Pastaj kthehuni te Paneli dhe shtypni «Kryer»."}
+          </p>
+        ) : null}
       </section>
 
       {previous.length > 0 ? (
@@ -133,7 +157,7 @@ export function PayrollAtkTab(props: {
                     className="border-b border-fill transition-colors last:border-0 hover:bg-fill-faint"
                   >
                     <td className="whitespace-nowrap px-5 py-2.5 text-[13px] text-ink-500 [font-variant-numeric:tabular-nums]">
-                      {new Date(row.generatedAt).toLocaleString("sq-XK")}
+                      {formatSqDateTime(row.generatedAt)}
                     </td>
                     <td className="px-3 py-2.5 text-[13px] text-ink-700">{row.generatedByLabel ?? "—"}</td>
                     <td className="px-3 py-2.5 font-mono text-xs text-ink-700">{row.snapshotHashPrefix}</td>

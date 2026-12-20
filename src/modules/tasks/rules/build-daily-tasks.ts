@@ -95,7 +95,16 @@ export interface BuildDailyTasksInput {
   /** Real totals — the row slices are capped, so an aggregate alert may still be needed. */
   pendingLeaveTotal: number;
   expiringContractsTotal: number;
-  atk: { focus: AtkFocus; title: string; detail: string; severity: TaskSeverity; href: string } | null;
+  atk: {
+    focus: AtkFocus;
+    title: string;
+    detail: string;
+    severity: TaskSeverity;
+    href: string;
+    actionLabel?: string;
+    /** Today in Kosovo, YYYY-MM-DD — the filing dialog's max date. */
+    todayIso?: string;
+  } | null;
   signals: TaskSignals;
 }
 
@@ -169,9 +178,19 @@ export function buildDailyTasks(input: BuildDailyTasksInput): DailyTask[] {
       dueIso: focus.dueIso.slice(0, 10),
       section: days <= 3 ? "today" : sectionFor(days, input.atk.severity),
       href: input.atk.href,
-      actionLabel: "Deklaro",
+      actionLabel: input.atk.actionLabel ?? "Deklaro",
       minutes: 15,
       dismissible: false,
+      ...(focus.payrollId && input.atk.todayIso
+        ? {
+            atkFiling: {
+              payrollId: focus.payrollId,
+              monthLabel: payrollMonthLabel(focus.year, focus.month),
+              minDate: `${ym(focus.year, focus.month)}-01`,
+              todayIso: input.atk.todayIso,
+            },
+          }
+        : {}),
     });
   }
 

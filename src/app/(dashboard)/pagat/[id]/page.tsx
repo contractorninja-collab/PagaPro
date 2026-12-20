@@ -23,11 +23,18 @@ export async function generateMetadata({
   }
 }
 
-export default async function PayrollDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PayrollDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string; deklaro?: string }>;
+}) {
   const context = await requireCompanyContextPage();
   const { companyId } = context;
 
   const { id } = await params;
+  const query = await searchParams;
   let data;
   try {
     data = await getPayrollDetailDto(companyId, id, { salaryAccess: context.salaryAccess });
@@ -45,5 +52,13 @@ export default async function PayrollDetailPage({ params }: { params: Promise<{ 
   }
   if (!data) notFound();
 
-  return <PayrollDetailClient data={data} />;
+  // From the Paneli "Deklaro" task: open on the ATK tab with the download highlighted.
+  const declare = query.deklaro === "1";
+  return (
+    <PayrollDetailClient
+      data={data}
+      initialTab={query.tab === "atk" || declare ? "atk" : undefined}
+      highlightAtkDownload={declare}
+    />
+  );
 }

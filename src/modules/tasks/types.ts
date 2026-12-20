@@ -65,6 +65,8 @@ export interface DailyTask {
   /** Leave requests get the inline Mirato / Refuzo buttons. */
   leaveId?: string;
   leaveEmployeeId?: string;
+  /** ATK declaration task with a payroll: "Kryer" opens the filing dialog. */
+  atkFiling?: { payrollId: string; monthLabel: string; minDate: string; todayIso: string };
   /** Some tasks only go away when the data is fixed; those can be snoozed, not dismissed. */
   dismissible: boolean;
 }

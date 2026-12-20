@@ -103,9 +103,15 @@ const config: Config = {
           from: { opacity: "0" },
           to: { opacity: "1" },
         },
+        /** A soft halo that says "click here" without shouting. */
+        "soft-blink": {
+          "0%, 100%": { boxShadow: "0 0 0 0 rgb(37 99 235 / 0)" },
+          "50%": { boxShadow: "0 0 0 5px rgb(37 99 235 / 0.28)" },
+        },
       },
       animation: {
         "fade-in": "fade-in 0.2s ease-out",
+        "soft-blink": "soft-blink 1.4s ease-in-out 6",
       },
     },
   },

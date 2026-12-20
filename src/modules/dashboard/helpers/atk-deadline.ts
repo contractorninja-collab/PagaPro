@@ -8,6 +8,8 @@ export interface AtkDeadlineItem {
   detail: string;
   severity: "critical" | "warning" | "info";
   href: string;
+  /** "Deklaro" when the month has a payroll; "Krijo pagën" when it does not. */
+  actionLabel: string;
 }
 
 /**
@@ -23,15 +25,21 @@ export function buildAtkDeadline(data: Pick<DashboardOperationalPayload, "atk">,
   const daysLeft = daysBetweenUtc(now, due);
   const period = payrollMonthLabel(atk.year, atk.month);
   const dueLabel = `15 ${payrollMonthNameSq(due.getUTCMonth() + 1)}`;
-  const href = atk.payrollId ? `/pagat/${atk.payrollId}` : "/pagat";
+  // Straight to the payroll's ATK tab, where the download is highlighted.
+  const href = atk.payrollId ? `/pagat/${atk.payrollId}?tab=atk&deklaro=1` : "/pagat";
+  const actionLabel = atk.payrollId ? "Deklaro" : "Krijo pagën";
+  const steps = atk.payrollId
+    ? "Shkarkoni dokumentin ATK, dorëzojeni dhe shënojeni si të deklaruar."
+    : `Nuk ka pagë për ${period}. Krijojeni para deklarimit.`;
 
   if (atk.overdue) {
     const late = -daysLeft;
     return {
       title: `Deklarata ATK për ${period} ka kaluar afatin`,
-      detail: `Afati ishte ${dueLabel} (${late === 1 ? "1 ditë më parë" : `${late} ditë më parë`}). Dorëzojeni dhe shënojeni si të deklaruar te Pagat.`,
+      detail: `Afati ishte ${dueLabel} (${late === 1 ? "1 ditë më parë" : `${late} ditë më parë`}). ${steps}`,
       severity: "critical",
       href,
+      actionLabel,
     };
   }
 
@@ -39,9 +47,10 @@ export function buildAtkDeadline(data: Pick<DashboardOperationalPayload, "atk">,
     daysLeft === 0 ? "Sot është dita e fundit" : daysLeft === 1 ? "1 ditë e mbetur" : `${daysLeft} ditë të mbetura`;
   return {
     title: `Deklarata ATK për ${period} skadon më ${dueLabel}`,
-    detail: `${remaining} për deklarimin dhe pagesën e tatimit dhe kontributeve.`,
+    detail: `${remaining}. ${steps}`,
     severity: daysLeft <= 3 ? "critical" : daysLeft <= 7 ? "warning" : "info",
     href,
+    actionLabel,
   };
 }
 

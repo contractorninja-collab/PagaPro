@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCan } from "@/components/layout/capability-provider";
+import { AtkFilingDialog } from "@/modules/payroll/components/atk-filing-dialog";
 import { cn } from "@/lib/utils";
 import { approveLeaveRequestAction } from "@/modules/leaves/actions/leave-actions";
 import { LeaveRejectDialog } from "@/modules/leaves/components/leave-reject-dialog";
@@ -176,6 +177,7 @@ export function DailyTasksPanel({ view, canAct }: { view: DailyTasksView | null;
   const [dismissing, setDismissing] = useState<DailyTask | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const canUpload = useCan("documents.write");
+  const canRecordAtk = useCan("payroll.prepare");
   const canSeeSensitive = useCan("documents.sensitive");
   /** Local overrides, so a row moves the moment the server says yes. */
   const [itemStatus, setItemStatus] = useState<Record<string, SubtaskStatus | "done">>({});
@@ -357,6 +359,7 @@ export function DailyTasksPanel({ view, canAct }: { view: DailyTasksView | null;
                   now={now}
                   busy={busyKey === task.key}
                   canAct={canAct}
+                  canRecordAtk={canAct && canRecordAtk}
                   canWriteLeave={canWriteLeave}
                   itemsOpen={openItems[task.key] ?? false}
                   onToggleItems={() => setOpenItems((p) => ({ ...p, [task.key]: !p[task.key] }))}
@@ -439,6 +442,7 @@ function TaskRow(props: {
   onApprove: () => void;
   onReject: () => void;
   subtasks: SubtaskHandlers;
+  canRecordAtk: boolean;
 }) {
   const { task, now } = props;
   const Icon = KIND_ICONS[task.kind];
@@ -544,6 +548,26 @@ function TaskRow(props: {
               {task.actionLabel}
             </Link>
           )}
+          {task.atkFiling && props.canRecordAtk ? (
+            <AtkFilingDialog
+              payrollId={task.atkFiling.payrollId}
+              monthLabel={task.atkFiling.monthLabel}
+              today={task.atkFiling.todayIso}
+              minDate={task.atkFiling.minDate}
+              declaredOn={null}
+              declaredReference={null}
+              declaredSummary={null}
+              paidOn={null}
+              paidSummary={null}
+              triggerLabel={
+                <>
+                  <Check className="mr-1 h-3.5 w-3.5" aria-hidden />
+                  Kryer
+                </>
+              }
+              triggerClassName={BTN_APPROVE}
+            />
+          ) : null}
           {props.canAct ? (
             <DropdownMenu>
               <DropdownMenuTrigger
