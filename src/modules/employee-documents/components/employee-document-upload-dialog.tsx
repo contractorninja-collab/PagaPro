@@ -272,7 +272,7 @@ export function EmployeeDocumentUploadDialog({
               <Button type="button" variant="secondary" className="h-11 md:h-9" asChild>
                 <label htmlFor="ed-file" className="cursor-pointer">
                   <Paperclip aria-hidden />
-                  Zgjidh skedarin
+                  Zgjidh dokumentin
                 </label>
               </Button>
             </div>
@@ -294,7 +294,7 @@ export function EmployeeDocumentUploadDialog({
               onChange={(e) => stageFile(e.target.files?.[0] ?? null)}
             />
             <p className="truncate text-[12px] text-ink-500" aria-live="polite">
-              {file ? `${file.name} · ${Math.max(1, Math.round(file.size / 1024))} KB` : "Asnjë skedar i zgjedhur."}
+              {file ? `${file.name} · ${Math.max(1, Math.round(file.size / 1024))} KB` : "Asnjë dokument i zgjedhur."}
             </p>
           </div>
 
