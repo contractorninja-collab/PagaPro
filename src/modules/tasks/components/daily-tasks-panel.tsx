@@ -8,6 +8,7 @@ import {
   AlarmClock,
   Banknote,
   CalendarDays,
+  Camera,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -37,8 +38,22 @@ import { useCan } from "@/components/layout/capability-provider";
 import { cn } from "@/lib/utils";
 import { approveLeaveRequestAction } from "@/modules/leaves/actions/leave-actions";
 import { LeaveRejectDialog } from "@/modules/leaves/components/leave-reject-dialog";
-import { dismissTaskAction, snoozeTaskAction } from "../actions/task-actions";
-import type { DailyTask, DailyTasksView, TaskKind, TaskSection, TaskSeverity } from "../types";
+import {
+  completeSubtaskAction,
+  dismissTaskAction,
+  snoozeTaskAction,
+  startSubtaskAction,
+} from "../actions/task-actions";
+import { EmployeeDocumentUploadDialog } from "@/modules/employee-documents/components/employee-document-upload-dialog";
+import type {
+  DailyTask,
+  DailyTasksView,
+  SubtaskStatus,
+  TaskItem,
+  TaskKind,
+  TaskSection,
+  TaskSeverity,
+} from "../types";
 
 function ymd(iso: string): [number, number, number] {
   const [y = 1970, m = 1, d = 1] = iso.slice(0, 10).split("-").map(Number);
@@ -160,6 +175,19 @@ export function DailyTasksPanel({ view, canAct }: { view: DailyTasksView | null;
   const [rejectId, setRejectId] = useState<string | null>(null);
   const [dismissing, setDismissing] = useState<DailyTask | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const canUpload = useCan("documents.write");
+  const canSeeSensitive = useCan("documents.sensitive");
+  /** Local overrides, so a row moves the moment the server says yes. */
+  const [itemStatus, setItemStatus] = useState<Record<string, SubtaskStatus | "done">>({});
+  const [goneItems, setGoneItems] = useState<Set<string>>(new Set());
+  const [busyItem, setBusyItem] = useState<string | null>(null);
+  const [upload, setUpload] = useState<{
+    employeeId: string;
+    name: string;
+    itemKey: string;
+    type: "ID_CARD" | "MEDICAL_CERTIFICATE";
+    nonce: number;
+  } | null>(null);
   const now = new Date();
 
   if (!view) {
@@ -215,6 +243,38 @@ export function DailyTasksPanel({ view, canAct }: { view: DailyTasksView | null;
       router.refresh();
     } finally {
       setBusyKey(null);
+    }
+  }
+
+  function startUpload(item: TaskItem) {
+    if (!item.uploadType) return;
+    const type = item.uploadType;
+    setUpload((prev) => ({
+      employeeId: item.id,
+      name: item.label,
+      itemKey: item.itemKey,
+      type,
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
+  }
+
+  async function completeItem(item: TaskItem) {
+    if (busyItem) return;
+    setBusyItem(item.itemKey);
+    try {
+      const r = await completeSubtaskAction({ taskKey: item.itemKey });
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      setItemStatus((p) => ({ ...p, [item.itemKey]: "done" }));
+      // Show the tick for a moment, then take the name off the list.
+      window.setTimeout(() => {
+        setGoneItems((p) => new Set(p).add(item.itemKey));
+        router.refresh();
+      }, 900);
+    } finally {
+      setBusyItem(null);
     }
   }
 
@@ -304,6 +364,17 @@ export function DailyTasksPanel({ view, canAct }: { view: DailyTasksView | null;
                   onDismiss={() => setDismissing(task)}
                   onApprove={() => void approveLeave(task)}
                   onReject={() => task.leaveId && setRejectId(task.leaveId)}
+                  subtasks={{
+                    status: (i) => itemStatus[i.itemKey] ?? i.status,
+                    gone: goneItems,
+                    busyItem,
+                    canUpload: (i) =>
+                      canUpload && (i.uploadType !== "MEDICAL_CERTIFICATE" || canSeeSensitive),
+                    canComplete: canAct,
+                    onUpload: startUpload,
+                    onComplete: (i) => void completeItem(i),
+                    openItems: () => setOpenItems((p) => ({ ...p, [task.key]: true })),
+                  }}
                 />
               ))}
             </ul>
@@ -325,6 +396,24 @@ export function DailyTasksPanel({ view, canAct }: { view: DailyTasksView | null;
         onOpenChange={(o) => !o && setRejectId(null)}
         onRejected={() => router.refresh()}
       />
+      {upload ? (
+        <EmployeeDocumentUploadDialog
+          employeeId={upload.employeeId}
+          subjectName={upload.name}
+          canSeeSensitive={canSeeSensitive}
+          hideTrigger
+          request={{ type: upload.type, nonce: upload.nonce }}
+          onUploaded={async () => {
+            const key = upload.itemKey;
+            const r = await startSubtaskAction({ taskKey: key });
+            if (!r.ok) {
+              toast.error(r.error);
+              return;
+            }
+            setItemStatus((p) => ({ ...p, [key]: "in-progress" }));
+          }}
+        />
+      ) : null}
       <DismissDialog
         task={dismissing}
         onClose={() => setDismissing(null)}
@@ -349,12 +438,15 @@ function TaskRow(props: {
   onDismiss: () => void;
   onApprove: () => void;
   onReject: () => void;
+  subtasks: SubtaskHandlers;
 }) {
   const { task, now } = props;
   const Icon = KIND_ICONS[task.kind];
   const chip = dueChip(task.dueIso, now);
   const isLeave = task.kind === "leave" && task.leaveId;
-  const items = task.items ?? [];
+  const items = (task.items ?? []).filter((i) => !props.subtasks.gone.has(i.itemKey));
+  const single = items.length === 1 ? items[0] : undefined;
+  const singleCanUpload = single?.uploadType != null && props.subtasks.canUpload(single);
 
   return (
     <li className="px-4 py-2.5">
@@ -430,7 +522,24 @@ function TaskRow(props: {
                 {task.actionLabel}
               </Link>
             )
-          ) : (
+          ) : items.length > 1 ? (
+            // Grouped task: the work happens person by person in the list.
+            <button
+              type="button"
+              onClick={props.itemsOpen ? props.onToggleItems : props.subtasks.openItems}
+              className={task.section === "today" ? BTN_PRIMARY : BTN_SECONDARY}
+            >
+              {props.itemsOpen ? "Mbyll listën" : "Fillo"}
+            </button>
+          ) : single && singleCanUpload && props.subtasks.status(single) === "todo" ? (
+            <button
+              type="button"
+              onClick={() => props.subtasks.onUpload(single)}
+              className={task.section === "today" ? BTN_PRIMARY : BTN_SECONDARY}
+            >
+              {task.actionLabel}
+            </button>
+          ) : single && single.uploadType && props.subtasks.status(single) !== "todo" ? null : (
             <Link href={task.href} className={task.section === "today" ? BTN_PRIMARY : BTN_SECONDARY}>
               {task.actionLabel}
             </Link>
@@ -462,18 +571,150 @@ function TaskRow(props: {
       </div>
 
       {items.length > 1 && props.itemsOpen ? (
-        <ul className="ml-[38px] mt-2 space-y-1 border-l border-line pl-3">
-          {items.map((item) => (
-            <li key={item.id} className="flex items-baseline justify-between gap-3 text-[12.5px]">
-              <Link href={item.href} className="truncate font-medium text-ink-900 hover:text-brand-blue hover:underline">
-                {item.label}
-              </Link>
-              {item.hint ? <span className="flex-none text-[11.5px] text-ink-400">{item.hint}</span> : null}
-            </li>
-          ))}
-        </ul>
+        <SubtaskList items={items} handlers={props.subtasks} />
+      ) : single && single.uploadType && props.subtasks.status(single) !== "todo" ? (
+        <SubtaskList items={items} handlers={props.subtasks} />
       ) : null}
     </li>
+  );
+}
+
+interface SubtaskHandlers {
+  status: (item: TaskItem) => SubtaskStatus | "done";
+  gone: Set<string>;
+  busyItem: string | null;
+  canUpload: (item: TaskItem) => boolean;
+  canComplete: boolean;
+  onUpload: (item: TaskItem) => void;
+  onComplete: (item: TaskItem) => void;
+  openItems: () => void;
+}
+
+const STATUS_LABEL: Record<SubtaskStatus | "done", string> = {
+  todo: "Për t'u bërë",
+  "in-progress": "Në progres",
+  done: "Kryer",
+};
+
+/** ○ to do · ◐ in progress · ✓ done — the same three marks everywhere. */
+function StatusMark({ status }: { status: SubtaskStatus | "done" }) {
+  if (status === "done") {
+    return <CheckCircle2 className="h-[18px] w-[18px] flex-none text-tone-success-fg" aria-hidden />;
+  }
+  if (status === "in-progress") {
+    return (
+      <svg viewBox="0 0 18 18" className="h-[18px] w-[18px] flex-none text-brand-blue" aria-hidden>
+        <circle cx="9" cy="9" r="7.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M9 3.5 A5.5 5.5 0 0 1 9 14.5 Z" fill="currentColor" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 18 18" className="h-[18px] w-[18px] flex-none text-ink-300" aria-hidden>
+      <circle cx="9" cy="9" r="7.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function SubtaskList({ items, handlers }: { items: TaskItem[]; handlers: SubtaskHandlers }) {
+  const counts = { todo: 0, "in-progress": 0, done: 0 };
+  for (const i of items) counts[handlers.status(i)] += 1;
+  const isUpload = items.some((i) => i.uploadType);
+
+  return (
+    <div className="ml-0 mt-2.5 overflow-hidden rounded-lg border border-line sm:ml-[38px]">
+      {isUpload ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line-soft bg-fill-faint px-3 py-1.5 text-[11.5px] text-ink-500">
+          <span className="inline-flex items-center gap-1.5">
+            <StatusMark status="todo" />
+            {STATUS_LABEL.todo} <span className="tabular-nums text-ink-400">{counts.todo}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <StatusMark status="in-progress" />
+            {STATUS_LABEL["in-progress"]}{" "}
+            <span className="tabular-nums text-ink-400">{counts["in-progress"]}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <StatusMark status="done" />
+            {STATUS_LABEL.done}
+          </span>
+        </div>
+      ) : null}
+      <ul className="divide-y divide-line-soft">
+        {items.map((item) => {
+          const status = handlers.status(item);
+          const busy = handlers.busyItem === item.itemKey;
+          return (
+            <li
+              key={item.itemKey}
+              className={cn(
+                "flex min-h-12 items-center gap-2.5 px-3 py-1.5 transition-colors sm:min-h-10",
+                status === "done" && "bg-tone-success-bg/50",
+              )}
+            >
+              <StatusMark status={status} />
+              <span className="sr-only">{STATUS_LABEL[status]}:</span>
+              <div className="min-w-0 flex-1">
+                <Link
+                  href={`/punonjesit/${item.id}`}
+                  className={cn(
+                    "block truncate text-[13px] font-medium hover:underline",
+                    status === "done" ? "text-ink-400 line-through" : "text-ink-900",
+                  )}
+                >
+                  {item.label}
+                </Link>
+                {status === "in-progress" ? (
+                  <p className="text-[11.5px] text-brand-blue">Skedari u ngarkua. Kontrollojeni dhe shënojeni «Kryer».</p>
+                ) : item.hint ? (
+                  <p className="text-[11.5px] text-ink-400">{item.hint}</p>
+                ) : null}
+              </div>
+              {status === "done" ? (
+                <span className="flex-none text-[12px] font-medium text-tone-success-fg">Kryer</span>
+              ) : item.uploadType ? (
+                status === "todo" ? (
+                  handlers.canUpload(item) ? (
+                    <button type="button" className={BTN_SECONDARY} onClick={() => handlers.onUpload(item)}>
+                      <Camera className="mr-1 h-3.5 w-3.5" aria-hidden />
+                      Ngarko
+                    </button>
+                  ) : (
+                    <Link href={item.href} className={BTN_SECONDARY}>
+                      Hap profilin
+                    </Link>
+                  )
+                ) : (
+                  <div className="flex flex-none items-center gap-1.5">
+                    <Link
+                      href={`/punonjesit/${item.id}`}
+                      className="hidden text-[12px] font-medium text-brand-blue hover:underline sm:inline"
+                    >
+                      Shiko
+                    </Link>
+                    {handlers.canComplete ? (
+                      <button
+                        type="button"
+                        className={BTN_APPROVE}
+                        disabled={busy}
+                        onClick={() => handlers.onComplete(item)}
+                      >
+                        <Check className="mr-1 h-3.5 w-3.5" aria-hidden />
+                        Kryer
+                      </button>
+                    ) : null}
+                  </div>
+                )
+              ) : (
+                <Link href={item.href} className={BTN_SECONDARY}>
+                  {item.actionLabel ?? "Hap"}
+                </Link>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 

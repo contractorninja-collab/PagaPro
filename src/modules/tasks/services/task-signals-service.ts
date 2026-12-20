@@ -1,7 +1,8 @@
 import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import { probationEndIso, PROBATION_LEAD_DAYS, PROBATION_TRAIL_DAYS } from "../rules/build-daily-tasks";
-import type { TaskSignals } from "../types";
+import type { SubtaskStatus, TaskEmployeeRef, TaskSignals } from "../types";
+import { subtaskKey, UPLOAD_SUBTASK_GROUPS } from "../rules/subtasks";
 import {
   companyRequiresMedicalCertificate,
   FINAL_CONTRACT_ARTIFACT,
@@ -43,7 +44,18 @@ export const loadTaskSignals = cache(
     const floorYear = Math.floor(floorIdx / 12);
     const floorMonth = (floorIdx % 12) + 1;
 
-    const requireMedical = await companyRequiresMedicalCertificate(companyId);
+    const [requireMedical, openSubtasks] = await Promise.all([
+      companyRequiresMedicalCertificate(companyId),
+      // Uploads started from a task and not yet confirmed with "Kryer".
+      prisma.dailyTaskState.findMany({
+        where: {
+          companyId,
+          dismissedAt: null,
+          OR: UPLOAD_SUBTASK_GROUPS.map((g) => ({ taskKey: { startsWith: subtaskKey(g, "") } })),
+        },
+        select: { taskKey: true },
+      }),
+    ]);
     const [noContract, missingIban, salaryPending, probation, unpaid, missingIdentity, missingMedical] =
       await Promise.all([
       // "Done" = a final generated contract exists (the user's rule for now).
@@ -121,6 +133,37 @@ export const loadTaskSignals = cache(
         : Promise.resolve([]),
     ]);
 
+    // People whose file is in but who have not been ticked off yet stay on the
+    // list as "in progress"; the rest of the list is still to do.
+    const withProgress = async (
+      group: (typeof UPLOAD_SUBTASK_GROUPS)[number],
+      missing: Array<{ id: string; firstName: string; lastName: string }>,
+      enabled: boolean,
+    ): Promise<Array<TaskEmployeeRef & { status: SubtaskStatus }>> => {
+      if (!enabled) return [];
+      const prefix = subtaskKey(group, "");
+      const missingIds = new Set(missing.map((e) => e.id));
+      const startedIds = openSubtasks
+        .filter((r) => r.taskKey.startsWith(prefix))
+        .map((r) => r.taskKey.slice(prefix.length))
+        .filter((id) => !missingIds.has(id));
+      const started = startedIds.length
+        ? await prisma.employee.findMany({
+            where: { ...active, id: { in: startedIds } },
+            select: { id: true, firstName: true, lastName: true },
+            orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+          })
+        : [];
+      return [
+        ...started.map((e) => ({ employeeId: e.id, name: fullName(e), status: "in-progress" as const })),
+        ...missing.map((e) => ({ employeeId: e.id, name: fullName(e), status: "todo" as const })),
+      ];
+    };
+    const [identityItems, medicalItems] = await Promise.all([
+      withProgress("id-missing", missingIdentity, true),
+      withProgress("medical-missing", missingMedical, requireMedical),
+    ]);
+
     const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
     const probationEnding = probation
       .map((e) => {
@@ -141,8 +184,8 @@ export const loadTaskSignals = cache(
       })),
       missingIban: missingIban.map((e) => ({ employeeId: e.id, name: fullName(e) })),
       salaryPending: salaryPending.map((e) => ({ employeeId: e.id, name: fullName(e) })),
-      missingIdentity: missingIdentity.map((e) => ({ employeeId: e.id, name: fullName(e) })),
-      missingMedical: missingMedical.map((e) => ({ employeeId: e.id, name: fullName(e) })),
+      missingIdentity: identityItems,
+      missingMedical: medicalItems,
       probationEnding,
       atkUnpaid: unpaid
         .map((f) => f.payroll)

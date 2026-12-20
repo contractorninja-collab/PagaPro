@@ -225,8 +225,8 @@ describe("buildDailyTasks", () => {
         signals: {
           ...NO_SIGNALS,
           missingIdentity: [
-            { employeeId: "a", name: "Ardit Hoxha" },
-            { employeeId: "b", name: "Besa Gashi" },
+            { employeeId: "a", name: "Ardit Hoxha", status: "todo" },
+            { employeeId: "b", name: "Besa Gashi", status: "todo" },
           ],
         },
       }),
@@ -243,9 +243,46 @@ describe("buildDailyTasks", () => {
     ]);
   });
 
+  it("keeps uploaded people on the list as in progress until they are ticked off", () => {
+    const [t] = buildDailyTasks(
+      input({
+        signals: {
+          ...NO_SIGNALS,
+          missingIdentity: [
+            { employeeId: "a", name: "Ardit Hoxha", status: "in-progress" },
+            { employeeId: "b", name: "Besa Gashi", status: "todo" },
+            { employeeId: "c", name: "Dua Berisha", status: "todo" },
+          ],
+        },
+      }),
+    );
+    expect(t?.title).toBe("2 punonjës pa letërnjoftim në dosje");
+    expect(t?.detail.startsWith("1 e ngarkuar pret konfirmimin «Kryer».")).toBe(true);
+    expect(t?.items?.map((i) => [i.itemKey, i.status, i.uploadType])).toEqual([
+      ["id-missing:item:a", "in-progress", "ID_CARD"],
+      ["id-missing:item:b", "todo", "ID_CARD"],
+      ["id-missing:item:c", "todo", "ID_CARD"],
+    ]);
+  });
+
+  it("says what is waiting when every upload is in but not confirmed", () => {
+    const [t] = buildDailyTasks(
+      input({
+        signals: {
+          ...NO_SIGNALS,
+          missingIdentity: [
+            { employeeId: "a", name: "Ardit Hoxha", status: "in-progress" },
+            { employeeId: "b", name: "Besa Gashi", status: "in-progress" },
+          ],
+        },
+      }),
+    );
+    expect(t?.title).toBe("2 letërnjoftime presin konfirmimin");
+  });
+
   it("names the one employee without a medical certificate", () => {
     const [t] = buildDailyTasks(
-      input({ signals: { ...NO_SIGNALS, missingMedical: [{ employeeId: "a", name: "Ardit Hoxha" }] } }),
+      input({ signals: { ...NO_SIGNALS, missingMedical: [{ employeeId: "a", name: "Ardit Hoxha", status: "todo" }] } }),
     );
     expect(t).toMatchObject({
       key: "medical-missing",
@@ -357,5 +394,16 @@ describe("probationEndIso", () => {
     expect(probationEndIso("2026-06-15", 6)).toBe("2026-12-15");
     expect(probationEndIso("2026-08-31", 6)).toBe("2027-02-28");
     expect(probationEndIso("2026-11-30", 3)).toBe("2027-02-28");
+  });
+});
+
+describe("upload subtask keys", () => {
+  it("round-trips the employee id and rejects other keys", async () => {
+    const { parseUploadSubtaskKey, subtaskKey } = await import("../rules/subtasks");
+    expect(parseUploadSubtaskKey(subtaskKey("id-missing", "cmx1"))).toEqual({ group: "id-missing", employeeId: "cmx1" });
+    expect(parseUploadSubtaskKey("medical-missing:item:e9")).toEqual({ group: "medical-missing", employeeId: "e9" });
+    expect(parseUploadSubtaskKey("iban-missing:item:e9")).toBeNull();
+    expect(parseUploadSubtaskKey("id-missing:item:")).toBeNull();
+    expect(parseUploadSubtaskKey("alert:x")).toBeNull();
   });
 });
