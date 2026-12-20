@@ -49,7 +49,8 @@ import { TerminateEmployeeDialog } from "@/modules/employees/components/terminat
 const TH =
   "sticky top-[89px] z-[5] h-8 whitespace-nowrap border-b border-line bg-fill-faint px-3 text-left align-middle text-[11.5px] font-medium text-ink-500 first:pl-4 last:pr-4 md:first:pl-6 md:last:pr-6";
 const TD = "h-[34px] whitespace-nowrap px-3 align-middle text-[13px] first:pl-4 last:pr-4 md:first:pl-6 md:last:pr-6";
-
+const ROSTER_TEXT = "whitespace-normal py-1 leading-4 [overflow-wrap:anywhere]";
+const ROSTER_DETAIL = "block text-[11.5px] font-normal leading-[13px] text-ink-500";
 
 /** Which column set the list shows — the tab decides. */
 export type EmployeesListView = "default" | "contractors" | "leavers";
@@ -326,6 +327,7 @@ export function EmployeesTable(props: {
   } = props;
   const contractors = view === "contractors";
   const leavers = view === "leavers";
+  const roster = view === "default";
   const [preview, setPreview] = useState<PreviewArtifact | null>(null);
   const showHours = contractors && hoursById !== undefined;
   const noun = (n: number) =>
@@ -338,7 +340,7 @@ export function EmployeesTable(props: {
 
   useEffect(() => {
     if (!highlightId) return;
-    // The table (desktop) and the cards (phone) both render; scroll to the one shown.
+    // The specialized views render a separate phone list; scroll to the visible row.
     const visible = Array.from(
       document.querySelectorAll<HTMLElement>(`[data-employee-row="${CSS.escape(highlightId)}"]`),
     ).find((el) => el.offsetParent !== null);
@@ -407,14 +409,23 @@ export function EmployeesTable(props: {
 
   return (
     <>
-      <div className="hidden md:block">
-        <div className="overflow-x-auto md:overflow-visible">
-          <table className="w-full min-w-[860px] border-separate border-spacing-0">
+      <div className={roster ? undefined : "hidden md:block"}>
+        <div
+          className={cn("overflow-x-auto md:overflow-visible", roster && "max-md:max-h-[65dvh] max-md:overflow-auto")}
+          role={roster ? "region" : undefined}
+          aria-label={roster ? "Lista e punonjësve" : undefined}
+          tabIndex={roster ? 0 : undefined}
+        >
+          <table className={cn("w-full border-separate border-spacing-0", roster ? "min-w-[660px] md:min-w-0" : "min-w-[860px]")}>
             <thead>
               <tr>
-                <th className={TH}>Emri</th>
-                <th className={TH}>Pozita</th>
-                <th className={TH}>Departamenti</th>
+                <th scope="col" className={cn(TH, roster && "w-[27%] max-md:left-0 max-md:top-0 max-md:z-[6] max-md:w-[144px] max-md:border-r")}>
+                  Emri
+                </th>
+                <th scope="col" className={cn(TH, roster && "w-[30%] max-md:top-0")}>
+                  {roster ? "Pozita dhe departamenti" : "Pozita"}
+                </th>
+                {roster ? null : <th scope="col" className={TH}>Departamenti</th>}
                 {contractors ? (
                   <>
                     <th className={TH}>Baza</th>
@@ -433,14 +444,13 @@ export function EmployeesTable(props: {
                   </>
                 ) : (
                   <>
-                    <th className={TH}>Lloji</th>
-                    <th className={cn(TH, "text-right")}>Paga bruto</th>
-                    <th className={TH}>{showContractEnd ? "Kontrata deri" : "Punësuar"}</th>
-                    <th className={TH}>Statusi</th>
+                    <th scope="col" className={cn(TH, "max-md:top-0")}>Statusi</th>
+                    <th scope="col" className={cn(TH, "text-right max-md:top-0")}>Paga bruto</th>
+                    <th scope="col" className={cn(TH, "max-md:top-0")}>{showContractEnd ? "Kontrata deri" : "Punësuar"}</th>
                   </>
                 )}
                 {leavers ? null : (
-                  <th className={cn(TH, "w-10")}>
+                  <th scope="col" className={cn(TH, "w-10", roster && "max-md:right-0 max-md:top-0 max-md:z-[6] max-md:border-l")}>
                     <span className="sr-only">Veprime</span>
                   </th>
                 )}
@@ -458,18 +468,39 @@ export function EmployeesTable(props: {
                       "bg-tone-info-bg shadow-[inset_3px_0_0_theme(colors.brand.blue.DEFAULT)] hover:bg-tone-info-bg",
                   )}
                 >
-                  <td className={TD}>
+                  <td className={cn(
+                    TD,
+                    roster && ROSTER_TEXT,
+                    roster && "h-[38px] max-md:sticky max-md:left-0 max-md:z-[1] max-md:h-11 max-md:border-r max-md:bg-white max-md:group-hover:bg-fill-faint",
+                    roster && row.id === highlightId && "max-md:bg-tone-info-bg max-md:group-hover:bg-tone-info-bg",
+                  )}>
                     <Link
                       href={`/punonjesit/${row.id}`}
                       onClick={(e) => e.stopPropagation()}
-                      className="font-medium text-ink-900 hover:text-brand-blue hover:underline"
+                      className={cn("text-ink-900 hover:text-brand-blue hover:underline", roster ? "block font-semibold" : "font-medium")}
                     >
                       {row.firstName} {row.lastName}
                     </Link>
-                    <span className="ml-2 text-[11.5px] tabular-nums text-ink-400">{row.personalId}</span>
+                    {roster ? (
+                      <span className={cn(ROSTER_DETAIL, "tabular-nums")}>
+                        {row.personalId ? `•••• ${row.personalId.slice(-4)}` : "—"}
+                        {row.employmentType === "CONTRACTOR" && row.status !== "ACTIVE" ? " · Kontraktor" : null}
+                      </span>
+                    ) : (
+                      <span className="ml-2 text-[11.5px] tabular-nums text-ink-400">{row.personalId}</span>
+                    )}
                   </td>
-                  <td className={cn(TD, "max-w-[220px] truncate text-ink-700")}>{row.jobTitle ?? "—"}</td>
-                  <td className={cn(TD, "text-ink-500")}>{row.departmentName ?? "—"}</td>
+                  {roster ? (
+                    <td className={cn(TD, ROSTER_TEXT, "text-ink-700")}>
+                      {row.jobTitle ?? "—"}
+                      <span className={ROSTER_DETAIL}>{row.departmentName ?? "—"}</span>
+                    </td>
+                  ) : (
+                    <>
+                      <td className={cn(TD, "max-w-[220px] truncate text-ink-700")}>{row.jobTitle ?? "—"}</td>
+                      <td className={cn(TD, "text-ink-500")}>{row.departmentName ?? "—"}</td>
+                    </>
+                  )}
                   {contractors ? (
                     <>
                       <td className={cn(TD, "text-ink-700")}>{isHourly(row) ? "Orare" : "Mujore"}</td>
@@ -526,36 +557,41 @@ export function EmployeesTable(props: {
                     })()
                   ) : (
                     <>
-                  <td className={cn(TD, "text-ink-500")}>
-                    {row.employmentType === "CONTRACTOR" ? "Kontraktor" : "Punonjës"}
-                  </td>
-                  <td className={cn(TD, "text-right tabular-nums text-ink-900")}>
-                    {row.salaryPending ? (
-                      <span
-                        className="text-[12px] font-medium text-tone-warning-fg"
-                        title="Profili u krijua pa pagë — Financa duhet ta plotësojë."
-                      >
-                        Paga mungon
-                      </span>
-                    ) : (
-                      <MaskedAmount value={formatEur(row.baseSalaryMonthly)} />
-                    )}
-                  </td>
-                  <td className={cn(TD, "tabular-nums text-ink-500")}>
-                    {showContractEnd ? (
-                      <ContractEnd endIso={row.contractEndDate} todayIso={todayIso} />
-                    ) : (
-                      formatSqDate(row.hireDate)
-                    )}
-                  </td>
-                  <td className={TD}>
-                    <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} />
-                  </td>
+                      <td className={TD}>
+                        <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} />
+                      </td>
+                      <td className={cn(TD, "text-right font-semibold tabular-nums text-ink-900")}>
+                        {row.salaryPending ? (
+                          <span
+                            className="text-[12px] font-medium text-tone-warning-fg"
+                            title="Profili u krijua pa pagë — Financa duhet ta plotësojë."
+                          >
+                            Paga mungon
+                          </span>
+                        ) : (
+                          <MaskedAmount value={formatEur(row.baseSalaryMonthly)} />
+                        )}
+                      </td>
+                      <td className={cn(TD, "tabular-nums text-ink-500")}>
+                        {showContractEnd ? (
+                          <ContractEnd endIso={row.contractEndDate} todayIso={todayIso} />
+                        ) : (
+                          formatSqDate(row.hireDate)
+                        )}
+                      </td>
                     </>
                   )}
                   {leavers ? null : (
-                    <td className={cn(TD, "w-10 text-right")} onClick={(e) => e.stopPropagation()}>
-                      <span className="inline-flex opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                    <td
+                      className={cn(
+                        TD,
+                        "w-10 text-right",
+                        roster && "max-md:sticky max-md:right-0 max-md:z-[1] max-md:border-l max-md:bg-white max-md:group-hover:bg-fill-faint",
+                        roster && row.id === highlightId && "max-md:bg-tone-info-bg max-md:group-hover:bg-tone-info-bg",
+                      )}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <span className={cn("inline-flex", !roster && "opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100")}>
                         <RowActions row={row} onEdit={onEdit} onRefresh={() => router.refresh()} />
                       </span>
                     </td>
@@ -568,65 +604,53 @@ export function EmployeesTable(props: {
         {footer}
       </div>
 
-      <ul className="divide-y divide-line-soft md:hidden">
-        {rows.map((row) => (
-          <li
-            key={row.id}
-            data-employee-row={row.id}
-            className={cn("flex items-center gap-3 px-4 py-2.5", row.id === highlightId && "bg-tone-info-bg")}
-          >
-            <EmployeeAvatar row={row} />
-            <Link href={`/punonjesit/${row.id}`} className="min-w-0 flex-1">
-              <span className="block truncate text-[13.5px] font-medium text-ink-900">
-                {row.firstName} {row.lastName}
-              </span>
-              <span className="block truncate text-[12px] text-ink-500">
-                {[row.jobTitle, row.departmentName].filter(Boolean).join(" · ") || "—"}
-              </span>
-            </Link>
-            {leavers ? (
-              <div className="flex shrink-0 flex-col items-end gap-0.5 text-[12px] tabular-nums">
-                <span className="text-ink-900">
-                  {(() => {
-                    const left = leaveDateOf(row, leaverCases[row.id]);
-                    return left ? formatSqDate(left) : "—";
-                  })()}
+      {roster ? null : (
+        <ul className="divide-y divide-line-soft md:hidden">
+          {rows.map((row) => (
+            <li
+              key={row.id}
+              data-employee-row={row.id}
+              className={cn("flex items-center gap-3 px-4 py-2.5", row.id === highlightId && "bg-tone-info-bg")}
+            >
+              <EmployeeAvatar row={row} />
+              <Link href={`/punonjesit/${row.id}`} className="min-w-0 flex-1">
+                <span className="block truncate text-[13.5px] font-medium text-ink-900">
+                  {row.firstName} {row.lastName}
                 </span>
-                <span className="text-ink-500">{leaverCases[row.id]?.typeLabel ?? "Pa dosje"}</span>
-              </div>
-            ) : (
-              <div className="flex shrink-0 flex-col items-end gap-0.5">
-                <span className="text-[12.5px] tabular-nums text-ink-900">
-                  {contractors ? (
+                <span className="block truncate text-[12px] text-ink-500">
+                  {[row.jobTitle, row.departmentName].filter(Boolean).join(" · ") || "—"}
+                </span>
+              </Link>
+              {leavers ? (
+                <div className="flex shrink-0 flex-col items-end gap-0.5 text-[12px] tabular-nums">
+                  <span className="text-ink-900">
+                    {(() => {
+                      const left = leaveDateOf(row, leaverCases[row.id]);
+                      return left ? formatSqDate(left) : "—";
+                    })()}
+                  </span>
+                  <span className="text-ink-500">{leaverCases[row.id]?.typeLabel ?? "Pa dosje"}</span>
+                </div>
+              ) : (
+                <div className="flex shrink-0 flex-col items-end gap-0.5">
+                  <span className="text-[12.5px] tabular-nums text-ink-900">
                     <ContractorRate row={row} />
-                  ) : row.salaryPending ? (
-                    <span className="text-tone-warning-fg">Paga mungon</span>
-                  ) : (
-                    <MaskedAmount value={formatEur(row.baseSalaryMonthly)} />
-                  )}
-                </span>
-                {contractors ? (
-                  row.status !== "ACTIVE" ? (
+                  </span>
+                  {row.status !== "ACTIVE" ? (
                     <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} />
                   ) : row.contractEndDate ? (
                     <span className="text-[11.5px]">
                       <ContractEnd endIso={row.contractEndDate} todayIso={todayIso} />
                     </span>
-                  ) : null
-                ) : showContractEnd && row.contractEndDate ? (
-                  <span className="text-[11.5px]">
-                    <ContractEnd endIso={row.contractEndDate} todayIso={todayIso} />
-                  </span>
-                ) : (
-                  <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} />
-                )}
-              </div>
-            )}
-            {leavers ? null : <RowActions row={row} onEdit={onEdit} onRefresh={() => router.refresh()} />}
-          </li>
-        ))}
-        <li className="list-none">{footer}</li>
-      </ul>
+                  ) : null}
+                </div>
+              )}
+              {leavers ? null : <RowActions row={row} onEdit={onEdit} onRefresh={() => router.refresh()} />}
+            </li>
+          ))}
+          <li className="list-none">{footer}</li>
+        </ul>
+      )}
       <DocumentPreviewSheet artifact={preview} onOpenChange={(o) => !o && setPreview(null)} />
     </>
   );
