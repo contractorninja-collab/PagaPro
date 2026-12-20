@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { atkFocus, payrollPeriodAlerts } from "../../helpers/payroll-period-alerts";
+import { atkFocus, payrollPeriodAlerts, payrollPromptCopy } from "../../helpers/payroll-period-alerts";
 
 const d = (iso: string) => new Date(`${iso}T09:00:00.000Z`);
 const dec = { year: 2026, month: 12 };
@@ -8,16 +8,18 @@ const nov = { year: 2026, month: 11 };
 describe("payrollPeriodAlerts", () => {
   it("says nothing on 1 December about December's payroll", () => {
     expect(payrollPeriodAlerts({ today: d("2026-12-01"), viewed: { ...dec, exists: false } })).toEqual([]);
-    expect(payrollPeriodAlerts({ today: d("2026-12-27"), viewed: { ...dec, exists: false } })).toEqual([]);
+    expect(payrollPeriodAlerts({ today: d("2026-12-29"), viewed: { ...dec, exists: false } })).toEqual([]);
   });
 
-  it("gives a heads-up from 3 days before the month ends", () => {
-    const [a] = payrollPeriodAlerts({ today: d("2026-12-28"), viewed: { ...dec, exists: false } });
+  it("reminds to pay salaries from 1 day before the month ends", () => {
+    const [a] = payrollPeriodAlerts({ today: d("2026-12-30"), viewed: { ...dec, exists: false } });
     expect(a?.id).toBe("payroll-upcoming");
-    expect(a?.title).toBe("Periudha e pagave po afrohet: Dhjetor 2026");
-    expect(a?.detail).toBe("Muaji mbyllet më 31 Dhjetor (3 ditë). Krijoni payroll-in që pagat të jenë gati.");
+    expect(a?.title).toBe("Pagat për Dhjetor 2026 duhen paguar");
+    expect(a?.detail).toBe("Muaji mbyllet nesër (31 Dhjetor). Krijoni payroll-in dhe paguani pagat.");
     const [last] = payrollPeriodAlerts({ today: d("2026-12-31"), viewed: { ...dec, exists: false } });
-    expect(last?.detail).toBe("Muaji mbyllet sot. Krijoni payroll-in që pagat të jenë gati.");
+    expect(last?.detail).toBe("Muaji mbyllet sot. Krijoni payroll-in dhe paguani pagat.");
+    const [feb] = payrollPeriodAlerts({ today: d("2027-02-27"), viewed: { year: 2027, month: 2, exists: false } });
+    expect(feb?.detail).toBe("Muaji mbyllet nesër (28 Shkurt). Krijoni payroll-in dhe paguani pagat.");
   });
 
   it("is silent once the payroll exists", () => {
@@ -31,8 +33,10 @@ describe("payrollPeriodAlerts", () => {
       previous: { ...nov, exists: false, expected: true },
     });
     expect(a?.id).toBe("payroll-previous-missing");
-    expect(a?.title).toBe("Pagat për Nëntor 2026 nuk janë krijuar");
-    expect(a?.detail).toBe("Deklarata në ATK skadon më 15 Dhjetor (10 ditë).");
+    expect(a?.title).toBe("Pagat për Nëntor 2026 duhen paguar");
+    expect(a?.detail).toBe(
+      "Muaji ka mbaruar dhe payroll-i ende nuk është krijuar. Deklarata në ATK skadon më 15 Dhjetor (10 ditë).",
+    );
     expect(a?.severity).toBe("warning");
 
     const [late] = payrollPeriodAlerts({
@@ -86,5 +90,30 @@ describe("atkFocus", () => {
   it("a company with no earlier payroll looks ahead to this month", () => {
     const f = atkFocus({ today: d("2026-12-10"), previous: row(nov, null), current: row(dec, null), previousExpected: false });
     expect(f).toMatchObject({ year: 2026, month: 12 });
+  });
+});
+
+describe("payrollPromptCopy (Paneli box without a payroll)", () => {
+  it("stays calm mid-month and never mentions another month's ATK deadline", () => {
+    expect(payrollPromptCopy(2026, 12, d("2026-12-20"))).toEqual({
+      title: "Pagat për Dhjetor 2026",
+      detail: "Payroll-i krijohet në fund të muajit. Do t'ju kujtojmë më 30 Dhjetor.",
+      urgent: false,
+    });
+  });
+
+  it("asks to pay salaries the day before the month ends", () => {
+    expect(payrollPromptCopy(2026, 12, d("2026-12-30"))).toMatchObject({
+      title: "Pagat për Dhjetor 2026 duhen paguar",
+      urgent: true,
+    });
+  });
+
+  it("keeps asking after the month has ended", () => {
+    expect(payrollPromptCopy(2026, 12, d("2027-01-04"))).toMatchObject({
+      title: "Pagat për Dhjetor 2026 duhen paguar",
+      detail: "Muaji ka mbaruar dhe payroll-i ende nuk është krijuar.",
+      urgent: true,
+    });
   });
 });
