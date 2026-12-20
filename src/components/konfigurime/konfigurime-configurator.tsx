@@ -20,6 +20,7 @@ import { LeaveMonthlyAccrualPanel } from "@/components/konfigurime/leave-monthly
 import { KonfigurimePageSkeleton } from "@/components/konfigurime/konfigurime-skeleton";
 import { SetupWizardCard } from "@/components/konfigurime/setup/setup-wizard-card";
 import { CompanyReadinessBar } from "@/components/konfigurime/setup/company-readiness-bar";
+import { LegalValuesCard } from "@/components/konfigurime/legal-values-card";
 import { companyReadiness } from "@/modules/konfigurime/setup/company-readiness";
 import { DepartmentsSettingsPanel } from "@/modules/departments/components/departments-settings-panel";
 import { RestDaysPanel } from "@/components/konfigurime/rest-days-panel";
@@ -866,67 +867,14 @@ export function KonfigurimeConfigurator({
           </TabsContent>
 
           <TabsContent className="mt-0" value="pagat">
-            <Card>
+            <LegalValuesCard />
+            <Card className="mt-3">
               <CardHeader>
-                <CardTitle>Paracaktimet e pagave</CardTitle>
-                <CardDescription>
-                  Vlerat ruhen në databazë dhe sinkronizohen me grupin aktiv të parametrave të pagës kur ekziston.
-                </CardDescription>
+                <CardTitle>Rregullat e kompanisë</CardTitle>
+                <CardDescription>Orari i punës që përdoret për orët, orët shtesë dhe pagën për orë.</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className={fieldGrid}>
-                  <FormField inline label="Paga minimale aktuale" hint="Euro." error={fieldErrors["configuration.minimumSalaryCurrent"]}>
-                    <div className="relative">
-                      <Input
-                        id="pay-min-current"
-                        className={cn(
-                          "pr-10 tabular-nums",
-                          fieldErrors["configuration.minimumSalaryCurrent"] && "border-destructive ring-1 ring-destructive/35",
-                        )}
-                        aria-invalid={Boolean(fieldErrors["configuration.minimumSalaryCurrent"]) || undefined}
-                        value={cfg.minimumSalaryCurrent ?? ""}
-                        onChange={(e) => {
-                          clearFieldErrorKey("configuration.minimumSalaryCurrent");
-                          setCfg((c) => ({ ...c, minimumSalaryCurrent: e.target.value || null }));
-                        }}
-                        inputMode="decimal"
-                        disabled={locked}
-                      />
-                      <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[12.5px] text-ink-400">
-                        €
-                      </span>
-                    </div>
-                  </FormField>
-                  {/* "Paga minimale nga 1 Korrik" u hoq nga UI (2026-08): €500 është
-                      aktive që nga 1 korriku dhe jetohet te "Paga minimale aktuale".
-                      Vlera e ruajtur në databazë vazhdon të dërgohet e paprekur. */}
-                  <FormField
-                      inline
-                    label="Përqindja e Trustit"
-                    hint="E njëjta për punonjës dhe punëdhënës (% në bruto; p.sh. 5 për 5% secili)."
-                    error={fieldErrors["configuration.trustContributionPercent"]}
-                  >
-                    <div className="relative">
-                      <Input
-                        id="trust-rate"
-                        className={cn(
-                          "pr-8 tabular-nums",
-                          fieldErrors["configuration.trustContributionPercent"] && "border-destructive ring-1 ring-destructive/35",
-                        )}
-                        aria-invalid={Boolean(fieldErrors["configuration.trustContributionPercent"]) || undefined}
-                        value={cfg.trustContributionPercent ?? ""}
-                        onChange={(e) => {
-                          clearFieldErrorKey("configuration.trustContributionPercent");
-                          setCfg((c) => ({ ...c, trustContributionPercent: e.target.value || null }));
-                        }}
-                        inputMode="decimal"
-                        disabled={locked}
-                      />
-                      <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[12.5px] text-ink-400">
-                        %
-                      </span>
-                    </div>
-                  </FormField>
                   <FormField inline label="Orët standarde javore" error={fieldErrors["configuration.standardWeeklyHours"]}>
                     <Input
                       id="weekly-hours"

@@ -1,3 +1,4 @@
+import { kosovoLegalValuesOn } from "@/modules/payroll/calculation/legislation/kosovo-legal-values";
 import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import type { DashboardOperationalPayload } from "../types/dashboard-types";
@@ -121,7 +122,7 @@ export const countOperationalAlerts = cache(async (companyId: string): Promise<n
             employmentType: "EMPLOYEE",
             exemptFromMinimumSalary: false,
             status: { not: "TERMINATED" },
-            baseSalaryMonthly: { lt: settingsRow.minimumSalaryMonthly },
+            baseSalaryMonthly: { lt: kosovoLegalValuesOn(new Date()).minimumMonthlyGross },
             // Pending profiles have no salary yet; flagging them as below-minimum
             // would fire a permanent critical alert on every blind new hire.
             salaryPending: false,

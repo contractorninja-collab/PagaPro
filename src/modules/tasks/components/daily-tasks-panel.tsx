@@ -327,7 +327,7 @@ export function DailyTasksPanel({ view, canAct }: { view: DailyTasksView | null;
           <CheckCircle2 className="mt-0.5 h-5 w-5 flex-none text-tone-success-fg" aria-hidden />
           <div>
             <p className="text-[13.5px] font-medium text-ink-900">
-              {ringDone > 0 ? "Mbaruat për sot. Punë e mirë." : "Sot jeni në rregull."}
+              Nuk ka detyra për momentin.
             </p>
             <p className="text-[12px] text-ink-500">
               {ringDone > 0
