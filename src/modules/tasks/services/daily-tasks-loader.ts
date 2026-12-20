@@ -39,7 +39,8 @@ export async function loadDailyTasksView(input: {
     leavePending: data.leavePending,
     pendingLeaveTotal: data.summary.leaveRequestsPending,
     expiringContractsTotal: data.summary.contractsExpiring,
-    atk: data.atk && atkItem ? { focus: data.atk, ...atkItem, todayIso: kosovoTodayIso(now) } : null,
+    atk: data.atk && atkItem ? { focus: data.atk, ...atkItem } : null,
+    todayIso: kosovoTodayIso(now),
     signals,
   });
 

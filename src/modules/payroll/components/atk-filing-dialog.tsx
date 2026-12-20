@@ -38,6 +38,12 @@ export interface AtkFilingDialogProps {
   /** Trigger text; defaults to "Shëno" / "Ndrysho". */
   triggerLabel?: ReactNode;
   triggerClassName?: string;
+  /**
+   * From a Paneli task: only the half that task is about. "declare" adds an
+   * "also paid" box (most small companies file and pay the same day). The
+   * dialog closes on success. Omitted (ATK page): both halves, stays open.
+   */
+  mode?: "declare" | "pay";
 }
 
 /**
@@ -56,6 +62,9 @@ export function AtkFilingDialog(props: AtkFilingDialogProps) {
     {},
   );
   const anything = Boolean(props.declaredOn || props.paidOn);
+  const [alsoPaid, setAlsoPaid] = useState(false);
+  const showDeclared = props.mode !== "pay";
+  const showPaid = props.mode !== "declare";
 
   function run(kind: "declared" | "paid", action: "record" | "clear") {
     setErrors((e) => ({ ...e, [kind]: undefined }));
@@ -76,13 +85,32 @@ export function AtkFilingDialog(props: AtkFilingDialogProps) {
         }));
         return;
       }
+      // "Edhe e paguar": the payment goes in on the same date, right after.
+      const withPayment = action === "record" && kind === "declared" && props.mode === "declare" && alsoPaid;
+      if (withPayment) {
+        const paid = await recordAtkFilingAction({
+          payrollId: props.payrollId,
+          kind: "paid",
+          date: declaredOn,
+          reference: null,
+        });
+        if (!paid.ok) {
+          toast.error(`Deklarata u shënua, por pagesa jo: ${paid.fieldErrors?.date ?? paid.error}`);
+          if (props.mode) setOpen(false);
+          router.refresh();
+          return;
+        }
+      }
       toast.success(
         action === "clear"
           ? "Shënimi u hoq."
-          : kind === "declared"
-            ? `Deklarata për ${props.monthLabel} u shënua.`
-            : `Pagesa për ${props.monthLabel} u shënua.`,
+          : withPayment
+            ? `Deklarata dhe pagesa për ${props.monthLabel} u shënuan.`
+            : kind === "declared"
+              ? `Deklarata për ${props.monthLabel} u shënua.`
+              : `Pagesa për ${props.monthLabel} u shënua.`,
       );
+      if (props.mode) setOpen(false);
       router.refresh();
     });
   }
@@ -94,7 +122,7 @@ export function AtkFilingDialog(props: AtkFilingDialogProps) {
           <button
             type="button"
             className={props.triggerClassName}
-            aria-label={`Shëno deklarimin ATK — ${props.monthLabel}`}
+            aria-label={`${props.mode === "pay" ? "Shëno pagesën ATK" : "Shëno deklarimin ATK"} — ${props.monthLabel}`}
           >
             {props.triggerLabel}
           </button>
@@ -117,6 +145,7 @@ export function AtkFilingDialog(props: AtkFilingDialogProps) {
           </DialogDescription>
         </DialogHeader>
 
+        {showDeclared ? (
         <section className="space-y-2 border-t border-line pt-3">
           <div className="flex items-baseline justify-between gap-2">
             <h3 className="text-[13px] font-semibold text-ink-900">
@@ -165,6 +194,22 @@ export function AtkFilingDialog(props: AtkFilingDialogProps) {
               {errors.declared}
             </p>
           ) : null}
+          {props.mode === "declare" ? (
+            <label className="flex items-start gap-2 rounded-lg border border-line bg-fill-faint px-3 py-2 text-[13px] text-ink-900">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 accent-brand-blue"
+                checked={alsoPaid}
+                onChange={(e) => setAlsoPaid(e.target.checked)}
+              />
+              <span>
+                Edhe e paguar
+                <span className="block text-[12px] text-ink-500">
+                  Tatimi dhe trusti u paguan në të njëjtën datë.
+                </span>
+              </span>
+            </label>
+          ) : null}
           <div className="flex items-center justify-end gap-2">
             {props.declaredOn ? (
               <Button
@@ -183,11 +228,17 @@ export function AtkFilingDialog(props: AtkFilingDialogProps) {
               disabled={pending || !declaredOn}
               onClick={() => run("declared", "record")}
             >
-              {props.declaredOn ? "Ruaj ndryshimin" : "Shëno si të deklaruar"}
+              {props.declaredOn
+                ? "Ruaj ndryshimin"
+                : alsoPaid && props.mode === "declare"
+                  ? "Shëno deklarimin dhe pagesën"
+                  : "Shëno si të deklaruar"}
             </Button>
           </div>
         </section>
+        ) : null}
 
+        {showPaid ? (
         <section className="space-y-2 border-t border-line pt-3">
           <div className="flex items-baseline justify-between gap-2">
             <h3 className="text-[13px] font-semibold text-ink-900">
@@ -240,6 +291,7 @@ export function AtkFilingDialog(props: AtkFilingDialogProps) {
             </Button>
           </div>
         </section>
+        ) : null}
       </DialogContent>
     </Dialog>
   );

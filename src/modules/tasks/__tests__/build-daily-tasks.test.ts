@@ -135,8 +135,46 @@ describe("buildDailyTasks", () => {
       title: "Paguani tatimin dhe kontributet për Nëntor 2026",
       severity: "critical",
       section: "today",
-      href: "/pagat/atk",
+      href: "/pagat/atk?viti=2026",
     });
+  });
+
+  it("puts the amount owed and the inline payment dialog on the ATK payment task", () => {
+    const [t] = buildDailyTasks(
+      input({
+        todayIso: "2026-12-20",
+        signals: {
+          ...NO_SIGNALS,
+          atkUnpaid: [
+            { year: 2026, month: 11, payrollId: "p11", dueIso: "2026-12-15", pit: "744.90", pension: "1242.00" },
+          ],
+        },
+      }),
+    );
+    expect(t?.amountLine).toBe(
+      "Për t'u paguar: 1986,90\u00a0€ (tatimi 744,90\u00a0€ + trusti 1242,00\u00a0€)",
+    );
+    expect(t?.atkFiling).toEqual({
+      mode: "pay",
+      payrollId: "p11",
+      monthLabel: "Nëntor 2026",
+      minDate: "2026-11-01",
+      todayIso: "2026-12-20",
+    });
+  });
+
+  it("offers the declare dialog on the ATK declaration task only when the month has a payroll", () => {
+    const atk = (payrollId: string | null) => ({
+      focus: { year: 2026, month: 11, dueIso: "2026-12-15T00:00:00.000Z", payrollId, overdue: true },
+      title: "t",
+      detail: "d",
+      severity: "critical" as const,
+      href: "/pagat",
+    });
+    const [withPayroll] = buildDailyTasks(input({ todayIso: "2026-12-20", atk: atk("p11") }));
+    expect(withPayroll?.atkFiling?.mode).toBe("declare");
+    const [without] = buildDailyTasks(input({ todayIso: "2026-12-20", atk: atk(null) }));
+    expect(without?.atkFiling).toBeUndefined();
   });
 
   it("says an unpaid ATK period is late after the 15th", () => {
