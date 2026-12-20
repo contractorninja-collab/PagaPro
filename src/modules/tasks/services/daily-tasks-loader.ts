@@ -1,0 +1,52 @@
+import type { DashboardFilters, DashboardOperationalPayload } from "@/modules/dashboard/types/dashboard-types";
+import { buildAtkDeadline } from "@/modules/dashboard/helpers/atk-deadline";
+import { applyTaskStates, buildDailyTasks, countDoneToday } from "../rules/build-daily-tasks";
+import type { DailyTasksView } from "../types";
+import { loadTaskSignals } from "./task-signals-service";
+import { loadTaskStates, reconcileTaskStates } from "./task-state-service";
+
+/** The unfiltered Paneli (this month, every department) is the only complete list. */
+export function isTrackedView(filters: DashboardFilters, now: Date): boolean {
+  return (
+    filters.departmentId == null &&
+    filters.year === now.getUTCFullYear() &&
+    filters.month === now.getUTCMonth() + 1
+  );
+}
+
+/**
+ * "Sot për ty" for one company: computed tasks, minus what is snoozed or
+ * dismissed, plus today's progress. Writes task states only for the
+ * unfiltered view — a filtered list is partial, and reconciling it would
+ * mark everything outside the filter as done.
+ */
+export async function loadDailyTasksView(input: {
+  companyId: string;
+  data: DashboardOperationalPayload;
+  now?: Date;
+}): Promise<DailyTasksView> {
+  const now = input.now ?? new Date();
+  const { data } = input;
+  const tracked = isTrackedView(data.filters, now);
+  const signals = await loadTaskSignals(input.companyId, now);
+  const atkItem = buildAtkDeadline(data, now);
+
+  const tasks = buildDailyTasks({
+    today: now,
+    alerts: data.alerts,
+    contractExpiries: data.contractExpiries,
+    leavePending: data.leavePending,
+    pendingLeaveTotal: data.summary.leaveRequestsPending,
+    expiringContractsTotal: data.summary.contractsExpiring,
+    atk: data.atk && atkItem ? { focus: data.atk, ...atkItem } : null,
+    signals,
+  });
+
+  const keys = tasks.map((t) => t.key);
+  const states = tracked
+    ? await reconcileTaskStates(input.companyId, keys, now)
+    : await loadTaskStates(input.companyId, keys);
+  const { visible, snoozedCount } = applyTaskStates(tasks, states, now);
+
+  return { tasks: visible, snoozedCount, doneToday: countDoneToday(states, now), tracked };
+}

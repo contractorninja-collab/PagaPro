@@ -7,7 +7,8 @@ import { MaskedAmount } from "@/modules/employees/components/salary-visibility";
 import { payrollMonthLabel } from "@/modules/payroll/helpers/month-label";
 import type { DashboardPayrollSlice } from "../types/dashboard-types";
 import type { DashboardCostMetrics } from "../services/dashboard-metrics-service";
-import type { AtkDeadlineItem } from "./dashboard-action-center";
+import type { AtkDeadlineItem } from "../helpers/atk-deadline";
+import { payrollPromptCopy } from "../helpers/payroll-period-alerts";
 import { PayrollHeroFoldToggle } from "./payroll-hero-fold";
 import { PAYROLL_STATUS_LABELS_SQ } from "../helpers/dashboard-labels";
 
@@ -109,12 +110,13 @@ function shortDate(iso: string | null): string | null {
 export function DashboardPayrollPrompt({
   year,
   month,
-  atkDeadline,
 }: {
   year: number;
   month: number;
+  /** Kept for callers; the ATK deadline has its own card. */
   atkDeadline?: AtkDeadlineItem | null;
 }) {
+  const copy = payrollPromptCopy(year, month, new Date());
   return (
     <section
       aria-labelledby="dashboard-payroll-prompt-title"
@@ -122,15 +124,13 @@ export function DashboardPayrollPrompt({
     >
       <div className="min-w-0">
         <h2 id="dashboard-payroll-prompt-title" className="text-[13px] font-semibold text-ink-900">
-          Ende s&apos;ka payroll për {payrollMonthLabel(year, month)}
+          {copy.title}
         </h2>
-        <p className="text-[12px] text-ink-500">
-          {atkDeadline
-            ? atkDeadline.detail
-            : "Krijoni ciklin kur të jeni gati — deri atëherë nuk ka çfarë të raportohet."}
+        <p className={cn("text-[12px]", copy.urgent ? "text-tone-warning-fg" : "text-ink-500")}>
+          {copy.detail}
         </p>
       </div>
-      <Link href="/pagat" className={BTN_PRIMARY}>
+      <Link href="/pagat" className={copy.urgent ? BTN_PRIMARY : BTN_SECONDARY}>
         Krijo payroll
         <ArrowRight className="h-3.5 w-3.5" aria-hidden />
       </Link>

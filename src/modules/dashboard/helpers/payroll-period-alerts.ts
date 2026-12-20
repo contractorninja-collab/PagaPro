@@ -2,8 +2,8 @@ import { payrollMonthLabel, payrollMonthNameSq } from "@/modules/payroll/helpers
 import type { OperationalAlert } from "../types/dashboard-types";
 import { daysBetweenUtc } from "./dashboard-time";
 
-/** Days before a month ends when the "period is coming up" heads-up starts. */
-export const PAYROLL_HEADS_UP_DAYS = 3;
+/** Days before a month ends when the "salaries are due" reminder starts. */
+export const PAYROLL_HEADS_UP_DAYS = 1;
 /** The overdue reminder turns critical this many days before the ATK deadline. */
 const ATK_CRITICAL_DAYS = 3;
 
@@ -35,13 +35,14 @@ function overdueAlert(id: string, p: PayrollPeriodState, today: Date): Operation
   return {
     id,
     severity: daysLeft <= ATK_CRITICAL_DAYS ? "critical" : "warning",
-    title: `Pagat për ${payrollMonthLabel(p.year, p.month)} nuk janë krijuar`,
-    detail:
+    title: `Pagat për ${payrollMonthLabel(p.year, p.month)} duhen paguar`,
+    detail: `Muaji ka mbaruar dhe payroll-i ende nuk është krijuar. ${
       daysLeft > 0
         ? `Deklarata në ATK skadon më ${dueLabel} (${daysLeft === 1 ? "1 ditë" : `${daysLeft} ditë`}).`
         : daysLeft === 0
           ? "Deklarata në ATK skadon sot."
-          : `Afati i deklaratës në ATK (${dueLabel}) ka kaluar.`,
+          : `Afati i deklaratës në ATK (${dueLabel}) ka kaluar.`
+    }`,
     href: "/pagat",
     actionLabel: "Krijo payroll-in",
   };
@@ -52,10 +53,11 @@ function overdueAlert(id: string, p: PayrollPeriodState, today: Date): Operation
  *
  * A month's payroll is run at its end, so on 1 December "no payroll for
  * December" is not a problem yet. The timeline for a period:
- * - until 3 days before the month ends: nothing;
- * - the last 3 days: "the payroll period is coming up" (heads-up);
- * - after the month has ended, still not created: overdue, critical in the
- *   3 days before the ATK deadline (15th of the next month) and after it.
+ * - until 1 day before the month ends: nothing;
+ * - the day before and the last day: "salaries for <month> are due";
+ * - after the month has ended, still not created: the same reminder, with the
+ *   ATK deadline (15th of the next month); critical in the 3 days before it
+ *   and after it.
  *
  * `viewed` is the period the dashboard shows (the current month by default).
  * `previous` is the month before it — checked only while viewing the current
@@ -87,11 +89,11 @@ export function payrollPeriodAlerts(input: {
         alerts.push({
           id: "payroll-upcoming",
           severity: "warning",
-          title: `Periudha e pagave po afrohet: ${payrollMonthLabel(viewed.year, viewed.month)}`,
+          title: `Pagat për ${payrollMonthLabel(viewed.year, viewed.month)} duhen paguar`,
           detail:
             daysToEnd === 0
-              ? "Muaji mbyllet sot. Krijoni payroll-in që pagat të jenë gati."
-              : `Muaji mbyllet më ${endLabel} (${daysToEnd === 1 ? "1 ditë" : `${daysToEnd} ditë`}). Krijoni payroll-in që pagat të jenë gati.`,
+              ? "Muaji mbyllet sot. Krijoni payroll-in dhe paguani pagat."
+              : `Muaji mbyllet nesër (${endLabel}). Krijoni payroll-in dhe paguani pagat.`,
           href: "/pagat",
           actionLabel: "Krijo payroll-in",
         });
@@ -154,5 +156,48 @@ export function atkFocus(input: {
     dueIso: atkDueDate(current.year, current.month).toISOString(),
     payrollId: current.payrollId,
     overdue: false,
+  };
+}
+
+/**
+ * The Paneli box shown while the viewed month has no payroll. It speaks about
+ * that month only — never another month's ATK deadline (the ATK card does
+ * that) — and stays calm until the reminder window opens.
+ */
+export function payrollPromptCopy(year: number, month: number, today: Date): {
+  title: string;
+  detail: string;
+  urgent: boolean;
+} {
+  const label = payrollMonthLabel(year, month);
+  const current = monthIndex(today.getUTCFullYear(), today.getUTCMonth() + 1);
+  const idx = monthIndex(year, month);
+  if (idx > current) {
+    return { title: `Pagat për ${label}`, detail: "Ky muaj nuk ka filluar ende.", urgent: false };
+  }
+  if (idx < current) {
+    return {
+      title: `Pagat për ${label} duhen paguar`,
+      detail: "Muaji ka mbaruar dhe payroll-i ende nuk është krijuar.",
+      urgent: true,
+    };
+  }
+  const end = lastDayOf(year, month);
+  const daysToEnd = daysBetweenUtc(today, end);
+  if (daysToEnd <= PAYROLL_HEADS_UP_DAYS) {
+    return {
+      title: `Pagat për ${label} duhen paguar`,
+      detail:
+        daysToEnd === 0
+          ? "Muaji mbyllet sot. Krijoni payroll-in dhe paguani pagat."
+          : "Muaji mbyllet nesër. Krijoni payroll-in dhe paguani pagat.",
+      urgent: true,
+    };
+  }
+  const remindOn = new Date(end.getTime() - PAYROLL_HEADS_UP_DAYS * 86_400_000);
+  return {
+    title: `Pagat për ${label}`,
+    detail: `Payroll-i krijohet në fund të muajit. Do t'ju kujtojmë më ${remindOn.getUTCDate()} ${payrollMonthNameSq(month)}.`,
+    urgent: false,
   };
 }

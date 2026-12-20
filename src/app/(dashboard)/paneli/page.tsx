@@ -8,6 +8,7 @@ import { listDepartmentsForCompany } from "@/modules/employees/services/employee
 import { requireCompanyContextPage } from "@/server/company-context";
 import { prisma } from "@/lib/prisma";
 import { redactDashboardPayload } from "@/server/salary-redaction";
+import { loadDailyTasksView } from "@/modules/tasks/services/daily-tasks-loader";
 
 export const metadata: Metadata = {
   title: "Paneli",
@@ -34,6 +35,11 @@ export default async function PaneliPage({ searchParams }: Props) {
     ]);
     // The loader is viewer-free (and request-cached); the viewer's tier is
     // applied here, at the page seam.
+    // The task list must never take Paneli down with it.
+    const tasks = await loadDailyTasksView({ companyId, data: rawData }).catch((err) => {
+      console.error("[pagapro] PaneliPage: tasks failed", err);
+      return null;
+    });
     const data = redactDashboardPayload(rawData, { salaryAccess: context.salaryAccess }, {
       anyConfidential: confidentialCount > 0,
     });
@@ -43,6 +49,8 @@ export default async function PaneliPage({ searchParams }: Props) {
         departments={departments}
         userDisplayName={user.displayName}
         payrollHeroCollapsed={payrollHeroCollapsed}
+        tasks={tasks}
+        canActOnTasks={context.role !== "READ_ONLY"}
       />
     );
   } catch (err) {
