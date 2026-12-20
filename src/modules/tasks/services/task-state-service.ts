@@ -91,7 +91,9 @@ export async function loadTaskStates(
 export type TaskStateMutation =
   | { kind: "snooze"; until: Date }
   | { kind: "dismiss"; reason: string | null }
-  | { kind: "restore" };
+  | { kind: "restore" }
+  /** A subtask's file was uploaded: (re)open it as in progress. */
+  | { kind: "start" };
 
 /** Upsert, so acting on a task the reconcile has not stored yet still works. */
 export async function updateTaskState(
@@ -111,13 +113,22 @@ export async function updateTaskState(
             dismissedById: actorUserId,
             updatedById: actorUserId,
           }
-        : {
-            snoozedUntil: null,
-            dismissedAt: null,
-            dismissReason: null,
-            dismissedById: null,
-            updatedById: actorUserId,
-          };
+        : mutation.kind === "start"
+          ? {
+              resolvedAt: null,
+              snoozedUntil: null,
+              dismissedAt: null,
+              dismissReason: null,
+              dismissedById: null,
+              updatedById: actorUserId,
+            }
+          : {
+              snoozedUntil: null,
+              dismissedAt: null,
+              dismissReason: null,
+              dismissedById: null,
+              updatedById: actorUserId,
+            };
 
   await prisma.dailyTaskState.upsert({
     where: { companyId_taskKey: { companyId, taskKey } },

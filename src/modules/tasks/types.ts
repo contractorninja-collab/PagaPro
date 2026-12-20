@@ -24,12 +24,26 @@ export type TaskKind =
   | "probation"
   | "alert";
 
+/**
+ * A person inside a grouped task. "todo" until the file is uploaded; an
+ * upload makes it "in-progress" until the user confirms with "Kryer", which
+ * takes the name off the list.
+ */
+export type SubtaskStatus = "todo" | "in-progress";
+
 export interface TaskItem {
   id: string;
   label: string;
   href: string;
   /** Extra line under the name, e.g. the hire date. */
   hint?: string;
+  status: SubtaskStatus;
+  /** DailyTaskState key of this subtask, e.g. "id-missing:item:<employeeId>". */
+  itemKey: string;
+  /** Upload subtasks: the type the inline upload opens with. */
+  uploadType?: "ID_CARD" | "MEDICAL_CERTIFICATE";
+  /** Link subtasks (IBAN, salary, contract): the button text. */
+  actionLabel?: string;
 }
 
 export interface DailyTask {
@@ -65,10 +79,10 @@ export interface TaskSignals {
   noContract: Array<TaskEmployeeRef & { hireDateIso: string }>;
   missingIban: TaskEmployeeRef[];
   salaryPending: TaskEmployeeRef[];
-  /** No valid letërnjoftim or passport in the dossier. */
-  missingIdentity: TaskEmployeeRef[];
-  /** No valid medical certificate — only filled when the company requires one. */
-  missingMedical: TaskEmployeeRef[];
+  /** No valid letërnjoftim or passport (todo), or uploaded but not yet confirmed (in-progress). */
+  missingIdentity: Array<TaskEmployeeRef & { status: SubtaskStatus }>;
+  /** Same, for the medical certificate — only filled when the company requires one. */
+  missingMedical: Array<TaskEmployeeRef & { status: SubtaskStatus }>;
   probationEnding: Array<TaskEmployeeRef & { endIso: string }>;
   atkUnpaid: Array<{ year: number; month: number; payrollId: string; dueIso: string }>;
 }

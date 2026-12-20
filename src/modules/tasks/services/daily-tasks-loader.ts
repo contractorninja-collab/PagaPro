@@ -42,7 +42,11 @@ export async function loadDailyTasksView(input: {
     signals,
   });
 
-  const keys = tasks.map((t) => t.key);
+  // In-progress subtasks are open too, so reconcile keeps them until "Kryer".
+  const keys = tasks.flatMap((t) => [
+    t.key,
+    ...(t.items ?? []).filter((i) => i.status === "in-progress").map((i) => i.itemKey),
+  ]);
   const states = tracked
     ? await reconcileTaskStates(input.companyId, keys, now)
     : await loadTaskStates(input.companyId, keys);

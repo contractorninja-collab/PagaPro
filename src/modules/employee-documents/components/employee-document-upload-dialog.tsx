@@ -43,6 +43,9 @@ export function EmployeeDocumentUploadDialog({
   canSeeSensitive,
   request,
   onOpenChange,
+  hideTrigger = false,
+  onUploaded,
+  subjectName,
 }: {
   employeeId: string;
   /** Sensitive folders are not offered to viewers who could then not see their own upload. */
@@ -53,6 +56,12 @@ export function EmployeeDocumentUploadDialog({
    */
   request?: { type: EmployeeDocumentType; nonce: number } | null;
   onOpenChange?: (open: boolean) => void;
+  /** Opened only through `request` (e.g. from a "Sot për ty" row). */
+  hideTrigger?: boolean;
+  /** Runs after a successful upload, before the page refreshes. */
+  onUploaded?: (info: { documentId: string | undefined }) => Promise<void> | void;
+  /** Whose dossier, shown in the title when the dialog opens away from the profile. */
+  subjectName?: string;
 }) {
   const router = useRouter();
   const types = DOCUMENT_TYPE_ORDER.filter((t) => {
@@ -175,9 +184,13 @@ export function EmployeeDocumentUploadDialog({
       return;
     }
     toast.success(`${DOCUMENT_TYPE_LABELS[docType]} u ruajt në dosje.`);
-    setOpen(false);
-    reset();
-    router.refresh();
+    try {
+      await onUploaded?.({ documentId: r.data?.documentId });
+    } finally {
+      setOpen(false);
+      reset();
+      router.refresh();
+    }
   }
 
   const showExpiry = DOCUMENT_TYPES_WITH_EXPIRY.has(docType) || docType === "OTHER";
@@ -190,14 +203,16 @@ export function EmployeeDocumentUploadDialog({
         if (!o) reset();
       }}
     >
-      <DialogTrigger asChild>
-        <Button type="button" size="sm">
-          Ngarko dokument
-        </Button>
-      </DialogTrigger>
+      {hideTrigger ? null : (
+        <DialogTrigger asChild>
+          <Button type="button" size="sm">
+            Ngarko dokument
+          </Button>
+        </DialogTrigger>
+      )}
       <DialogContent className="max-h-[92dvh] max-w-md overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Ngarko dokument në dosje</DialogTitle>
+          <DialogTitle>{subjectName ? `Dosja e ${subjectName}` : "Ngarko dokument në dosje"}</DialogTitle>
           <DialogDescription>
             PDF, JPG, PNG, WEBP ose DOCX, deri në 10 MB. Në telefon mund ta fotografoni direkt.
           </DialogDescription>

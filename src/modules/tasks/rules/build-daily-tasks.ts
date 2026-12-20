@@ -12,6 +12,7 @@ import type {
   TaskSignals,
   TaskStateRow,
 } from "../types";
+import { subtaskKey, type UploadSubtaskGroup } from "./subtasks";
 
 /**
  * Pure: turns what Paneli already knows, plus the task signals, into the
@@ -262,6 +263,9 @@ export function buildDailyTasks(input: BuildDailyTasksInput): DailyTask[] {
         label: e.name,
         href: `/dokumentet?category=CONTRACT&employeeId=${encodeURIComponent(e.employeeId)}#dokument-i-ri`,
         hint: `Punësuar më ${dayLabel(e.hireDateIso)}`,
+        status: "todo" as const,
+        itemKey: subtaskKey("no-contract", e.employeeId),
+        actionLabel: "Krijo",
       })),
       dismissible: false,
     });
@@ -281,7 +285,14 @@ export function buildDailyTasks(input: BuildDailyTasksInput): DailyTask[] {
       href: n === 1 ? `/punonjesit/${list[0]?.employeeId ?? ""}` : "/punonjesit",
       actionLabel: "Shto IBAN",
       minutes: 2 * n,
-      items: list.map((e) => ({ id: e.employeeId, label: e.name, href: `/punonjesit/${e.employeeId}` })),
+      items: list.map((e) => ({
+        id: e.employeeId,
+        label: e.name,
+        href: `/punonjesit/${e.employeeId}`,
+        status: "todo" as const,
+        itemKey: subtaskKey("iban-missing", e.employeeId),
+        actionLabel: "Shto IBAN",
+      })),
       dismissible: false,
     });
   }
@@ -300,31 +311,62 @@ export function buildDailyTasks(input: BuildDailyTasksInput): DailyTask[] {
       href: n === 1 ? `/punonjesit/${list[0]?.employeeId ?? ""}` : "/punonjesit",
       actionLabel: "Vendos pagën",
       minutes: 2 * n,
-      items: list.map((e) => ({ id: e.employeeId, label: e.name, href: `/punonjesit/${e.employeeId}` })),
+      items: list.map((e) => ({
+        id: e.employeeId,
+        label: e.name,
+        href: `/punonjesit/${e.employeeId}`,
+        status: "todo" as const,
+        itemKey: subtaskKey("salary-missing", e.employeeId),
+        actionLabel: "Vendos pagën",
+      })),
       dismissible: false,
     });
   }
 
   // 6b — the dossier: identity for everyone, a medical certificate where the company asks.
   const uploadTask = (
-    key: "id-missing" | "medical-missing",
+    key: UploadSubtaskGroup,
     list: TaskSignals["missingIdentity"],
-    copy: { one: (name: string) => string; many: (n: number) => string; detail: string; action: string; type: string },
+    copy: {
+      one: (name: string) => string;
+      many: (n: number) => string;
+      waiting: (n: number) => string;
+      detail: string;
+      action: string;
+      type: "ID_CARD" | "MEDICAL_CERTIFICATE";
+    },
   ) => {
-    const n = list.length;
-    const uploadHref = (id: string) => `/punonjesit/${id}?ngarko=${copy.type}`;
+    const todo = list.filter((e) => e.status === "todo");
+    const inProgress = list.length - todo.length;
+    const n = todo.length;
+    const title =
+      n === 0
+        ? copy.waiting(inProgress)
+        : n === 1
+          ? copy.one(todo[0]?.name ?? "")
+          : copy.many(n);
     tasks.push({
       key,
       kind: key,
-      title: n === 1 ? copy.one(list[0]?.name ?? "") : copy.many(n),
-      detail: copy.detail,
+      title,
+      detail:
+        inProgress > 0
+          ? `${inProgress === 1 ? "1 e ngarkuar pret" : `${inProgress} të ngarkuara presin`} konfirmimin «Kryer». ${copy.detail}`
+          : copy.detail,
       severity: "warning",
       dueIso: null,
       section: "week",
-      href: n === 1 ? uploadHref(list[0]?.employeeId ?? "") : "/punonjesit",
+      href: `/punonjesit/${list[0]?.employeeId ?? ""}?ngarko=${copy.type}`,
       actionLabel: copy.action,
-      minutes: 2 * n,
-      items: list.map((e) => ({ id: e.employeeId, label: e.name, href: uploadHref(e.employeeId) })),
+      minutes: 2 * n + inProgress,
+      items: list.map((e) => ({
+        id: e.employeeId,
+        label: e.name,
+        href: `/punonjesit/${e.employeeId}?ngarko=${copy.type}`,
+        status: e.status,
+        itemKey: subtaskKey(key, e.employeeId),
+        uploadType: copy.type,
+      })),
       dismissible: false,
     });
   };
@@ -333,7 +375,8 @@ export function buildDailyTasks(input: BuildDailyTasksInput): DailyTask[] {
     uploadTask("id-missing", signals.missingIdentity, {
       one: (name) => `${name} nuk ka letërnjoftim në dosje`,
       many: (n) => `${n} punonjës pa letërnjoftim në dosje`,
-      detail: "Fotografojeni letërnjoftimin ose pasaportën dhe ruajeni në dosje. Në telefon zgjat një minutë.",
+      waiting: (n) => (n === 1 ? "1 letërnjoftim pret konfirmimin" : `${n} letërnjoftime presin konfirmimin`),
+      detail: "Fotografojeni letërnjoftimin ose pasaportën dhe ruajeni këtu.",
       action: "Ngarko letërnjoftimin",
       type: "ID_CARD",
     });
@@ -343,6 +386,7 @@ export function buildDailyTasks(input: BuildDailyTasksInput): DailyTask[] {
     uploadTask("medical-missing", signals.missingMedical, {
       one: (name) => `${name} nuk ka vërtetim mjekësor`,
       many: (n) => `${n} punonjës pa vërtetim mjekësor`,
+      waiting: (n) => (n === 1 ? "1 vërtetim mjekësor pret konfirmimin" : `${n} vërtetime mjekësore presin konfirmimin`),
       detail: "Kompania e kërkon vërtetimin mjekësor për çdo punonjës.",
       action: "Ngarko vërtetimin",
       type: "MEDICAL_CERTIFICATE",
