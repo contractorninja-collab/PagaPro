@@ -21,11 +21,13 @@ describe("the minimum wage has one source", () => {
     expect(src).not.toMatch(/minimumMonthlyWage:\s*"\d/);
   });
 
-  it("is what the settings service falls back to when Konfigurimet is unset", () => {
+  it("is what the settings service reads, from the dated legal table", () => {
     const src = readFileSync("src/modules/payroll/services/payroll-settings-service.ts", "utf8");
-    // Both the read path and the sync path.
-    expect(src.match(/\?\? KOSOVO_MINIMUM_MONTHLY_GROSS/g) ?? []).toHaveLength(2);
-    // No stray literal fallback for either minimum field.
+    // The payroll month's row, and today's row for the settings mirror.
+    expect(src).toContain("kosovoLegalValuesOn(anchor)");
+    expect(src).toContain("kosovoLegalValuesOn(now)");
+    // No company figure and no stray literal for either minimum field.
+    expect(src).not.toMatch(/cfg\??\.minimumSalary/);
     expect(src).not.toMatch(/minimumSalary\w*\s*(\?\?|\?\.toString\(\)\s*\?\?)\s*"\d/);
   });
 

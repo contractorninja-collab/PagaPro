@@ -8,11 +8,10 @@
  * opened Konfigurimet therefore had its "below minimum wage" warnings measured
  * against a figure nobody had chosen.
  *
- * This is a *default*, not a rule: each company may set its own figure in
- * Konfigurimet, and a payroll period that has been locked keeps the snapshot it
- * was calculated against. Changing this value only affects companies that never
- * set one, and only from the next calculation.
+ * Payroll reads the dated table in kosovo-legal-values (the row in force for
+ * the payroll month); this is its latest row, for the engine's no-snapshot
+ * default and for provisioning. A test keeps the two equal.
  *
- * When the law changes, this line changes.
+ * When the law changes, add a row there and change this line.
  */
 export const KOSOVO_MINIMUM_MONTHLY_GROSS = "500";

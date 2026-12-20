@@ -7,7 +7,8 @@ import {
   type RedactedPayrollDetail,
   type SalaryViewer,
 } from "@/server/salary-redaction";
-import { calendarDaysInMonth } from "@/modules/payroll/helpers/payroll-anchor";
+import { calendarDaysInMonth, payrollAnchorDateUtc } from "@/modules/payroll/helpers/payroll-anchor";
+import { kosovoLegalValuesOn } from "@/modules/payroll/calculation/legislation/kosovo-legal-values";
 import { payrollMonthLabel } from "@/modules/payroll/helpers/month-label";
 import { decimalToPlain } from "@/modules/payroll/helpers/money-format";
 import { loadPayrollLegislationContext, resolvePayrollParameterSetIdForMonth } from "@/modules/payroll/services/payroll-settings-service";
@@ -357,6 +358,9 @@ async function getPayrollDetailRaw(companyId: string, payrollId: string) {
   const sumPensionEmployer = payroll.entries.reduce((a, e) => a.plus(e.pensionEmployer), new Prisma.Decimal(0));
 
   const settings = await prisma.payrollSettings.findUnique({ where: { companyId } });
+  // The statutory values in force for this payroll's month (they change on the
+  // 1st, so the anchor mode cannot pick a different row).
+  const legal = kosovoLegalValuesOn(payrollAnchorDateUtc(payroll.year, payroll.month, "PERIOD_END"));
   const wt = await resolvePayrollMonthWorkingTime(companyId, payroll.year, payroll.month);
 
   // A non-empty inclusion list restricts the payroll to those employees; an empty
@@ -403,12 +407,11 @@ async function getPayrollDetailRaw(companyId: string, payrollId: string) {
     },
     operationalSettings: settings
       ? {
-          minimumSalaryMonthly: settings.minimumSalaryMonthly.toString(),
-          minimumSalaryScheduledAmount: settings.minimumSalaryScheduledAmount?.toString() ?? null,
-          minimumSalaryScheduledEffectiveFrom:
-            settings.minimumSalaryScheduledEffectiveFrom?.toISOString() ?? null,
-          pensionEmployeePercent: settings.pensionEmployeePercent.toString(),
-          pensionEmployerPercent: settings.pensionEmployerPercent.toString(),
+          minimumSalaryMonthly: legal.minimumMonthlyGross,
+          minimumSalaryScheduledAmount: null,
+          minimumSalaryScheduledEffectiveFrom: null,
+          pensionEmployeePercent: legal.pensionEmployeeRate,
+          pensionEmployerPercent: legal.pensionEmployerRate,
           overtimeMultiplier: settings.overtimeMultiplier.toString(),
           weekendMultiplier: settings.weekendMultiplier.toString(),
           holidayMultiplier: settings.holidayMultiplier.toString(),

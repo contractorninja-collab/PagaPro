@@ -336,7 +336,6 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
     // null, and a nullable column accepts null, so "500€" would save silently
     // and still tick the step green off the raw string. Catch it here.
     for (const [value, label] of [
-      [effectiveParameters.minimumSalaryCurrent, "Paga minimale"],
       [effectiveParameters.standardWeeklyHours, "Orët javore"],
       [effectiveParameters.workingDaysPerWeek, "Ditët e punës në javë"],
       [effectiveParameters.annualLeaveDaysDefault, "Pushimi vjetor"],
@@ -619,21 +618,6 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
                   {step.id === "parametrat" ? (
                     <div className="space-y-3">
                       <div className="grid gap-3 md:grid-cols-2">
-                        <span>
-                          <Label className="mb-1 block text-[11.5px] font-medium text-ink-500" htmlFor="setup-min">Paga minimale (€)</Label>
-                          <Input
-                            id="setup-min"
-                            inputMode="decimal"
-                            value={props.cfg.minimumSalaryCurrent ?? ""}
-                            disabled={settingsLocked}
-                            onChange={(e) =>
-                              props.onPatchConfiguration((s) => ({
-                                ...s,
-                                minimumSalaryCurrent: e.target.value,
-                              }))
-                            }
-                          />
-                        </span>
                         <span>
                           <Label className="mb-1 block text-[11.5px] font-medium text-ink-500" htmlFor="setup-weekly">Orët standarde javore</Label>
                           <Input

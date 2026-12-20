@@ -104,10 +104,10 @@ export function deriveSetupSteps(facts: SetupFacts): SetupStep[] {
     {
       id: "parametrat",
       label: "Parametrat bazë",
-      hint: "Paga minimale, orët javore dhe pushimi vjetor.",
+      hint: "Orët javore, ditët e punës dhe pushimi vjetor. Paga minimale dhe Trusti vijnë nga ligji.",
       optional: false,
       done:
-        filled(facts.savedMinimumSalaryCurrent) &&
+        // The minimum wage is PagaPRO's (kosovo-legal-values), not a step.
         filled(facts.savedStandardWeeklyHours) &&
         filled(facts.savedWorkingDaysPerWeek) &&
         filled(facts.savedAnnualLeaveDaysDefault),

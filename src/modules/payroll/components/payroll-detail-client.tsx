@@ -476,13 +476,7 @@ export function PayrollDetailClient(props: {
               Parametrat e llogaritjes
             </summary>
             <div className="grid gap-x-6 gap-y-1.5 border-t border-line-soft px-4 py-3 text-[12px] leading-relaxed text-ink-500 sm:grid-cols-2 md:px-6 lg:grid-cols-4">
-              <p>Minimalja (bazë): €{data.operationalSettings.minimumSalaryMonthly}</p>
-              <p>
-                Minimalja e planifikuar:{" "}
-                {data.operationalSettings.minimumSalaryScheduledAmount
-                  ? `€${data.operationalSettings.minimumSalaryScheduledAmount}`
-                  : "—"}
-              </p>
+              <p>Paga minimale ligjore: €{data.operationalSettings.minimumSalaryMonthly}</p>
               <p>Pensioni pun.: {(Number(data.operationalSettings.pensionEmployeePercent) * 100).toFixed(2)}%</p>
               <p>Pensioni për.: {(Number(data.operationalSettings.pensionEmployerPercent) * 100).toFixed(2)}%</p>
               <p>Orët javore (konfigurim kompanie): {data.operationalSettings.standardWeeklyHours}h</p>

@@ -61,11 +61,9 @@ export function companyReadiness(src: ReadinessSource): ReadinessCheck[] {
       : `${signer.fullName || "Personi i zgjedhur"} nuk është më punonjës aktiv. Zgjidhni dikë tjetër.`;
 
   const c = src.configuration;
-  const payroll = missing([
-    [filled(c.minimumSalaryCurrent), "paga minimale"],
-    [filled(c.trustContributionPercent), "përqindja e Trustit"],
-    [filled(c.standardWeeklyHours), "orët javore"],
-  ]);
+  // Minimum wage and Trust are PagaPRO's (kosovo-legal-values); only the
+  // company's own working week is checked here.
+  const payroll = missing([[filled(c.standardWeeklyHours), "orët javore"]]);
   const leave = missing([
     [filled(c.annualLeaveDaysDefault), "ditët vjetore"],
     [filled(c.workingDaysPerWeek), "ditët e punës në javë"],
@@ -79,7 +77,7 @@ export function companyReadiness(src: ReadinessSource): ReadinessCheck[] {
     { id: "kompania", label: "Të dhënat e kompanisë", ok: company == null, hint: company, tab: "kompania", optional: false },
     { id: "autorizuari", label: "Personi i autorizuar", ok: signerActive, hint: signerHint, tab: "autorizuari", optional: false },
     { id: "pozitat", label: "Pozitat e punës", ok: hasJobTitle, hint: hasJobTitle ? null : "Krijoni të paktën një pozitë.", tab: "pozitat", optional: false },
-    { id: "pagat", label: "Parametrat e pagës", ok: payroll == null, hint: payroll, tab: "pagat", optional: false },
+    { id: "pagat", label: "Orari i punës", ok: payroll == null, hint: payroll, tab: "pagat", optional: false },
     { id: "pushimet", label: "Politika e pushimeve", ok: leave == null, hint: leave, tab: "pushimet", optional: false },
     {
       id: "festat",

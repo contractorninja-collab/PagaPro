@@ -1,5 +1,8 @@
 import type { Prisma } from "@prisma/client";
-import { KOSOVO_MINIMUM_MONTHLY_GROSS } from "@/modules/payroll/calculation/legislation/minimum-wage";
+import {
+  kosovoLegalValuesOn,
+  nextKosovoLegalChange,
+} from "@/modules/payroll/calculation/legislation/kosovo-legal-values";
 import { Prisma as PrismaNs } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { KonfigurimePayloadValidated } from "@/modules/konfigurime/validation/konfigurime-schemas";
@@ -21,8 +24,17 @@ const BOOTSTRAP_OVERTIME_WEEKLY_THRESHOLD_HOURS = new PrismaNs.Decimal("40");
 const BOOTSTRAP_OVERTIME_WEEKLY_WARNING_CAP_HOURS = new PrismaNs.Decimal("8");
 const BOOTSTRAP_NIGHT_PERIOD_DESCRIPTION = "22:00 - 06:00";
 
-function defaultJulyFirstUtc(referenceYear: number): Date {
-  return new Date(Date.UTC(referenceYear, 6, 1, 0, 0, 0, 0));
+/** Today's statutory row (and the next scheduled one), shaped for the settings mirror columns. */
+function legalMirror(now: Date) {
+  const current = kosovoLegalValuesOn(now);
+  const next = nextKosovoLegalChange(now);
+  return {
+    minCurrent: current.minimumMonthlyGross,
+    minNext: next?.minimumMonthlyGross ?? current.minimumMonthlyGross,
+    nextFrom: next ? new Date(`${next.effectiveFrom}T00:00:00.000Z`) : null,
+    pensionEmp: new PrismaNs.Decimal(current.pensionEmployeeRate),
+    pensionEr: new PrismaNs.Decimal(current.pensionEmployerRate),
+  };
 }
 
 export function resolveEffectiveMinimumMonthly(params: {
@@ -72,22 +84,14 @@ export async function syncPayrollSettingsFromKonfigurime(
     orderBy: { effectiveFrom: "desc" },
   });
 
-  const minCurrent = cfg.minimumSalaryCurrent ?? KOSOVO_MINIMUM_MONTHLY_GROSS;
-  // No scheduled step any more: a company either sets its own figure or takes
-  // the statutory one. The column stays for records that already carry a value.
-  const minJuly = cfg.minimumSalaryFromJuly1 ?? minCurrent;
+  // Statutory values are PagaPRO's (kosovo-legal-values); these columns only
+  // mirror today's row for screens that read the settings row.
+  const legal = legalMirror(now);
+  const minCurrent = legal.minCurrent;
+  const minJuly = legal.minNext;
   const standardWeekly = cfg.standardWeeklyHours ?? "40";
-
-  let pensionEmp = new PrismaNs.Decimal("0.05");
-  let pensionEr = new PrismaNs.Decimal("0.05");
-  if (cfg.trustContributionPercent != null) {
-    const rate = new PrismaNs.Decimal(cfg.trustContributionPercent).div(new PrismaNs.Decimal("100"));
-    pensionEmp = rate;
-    pensionEr = rate;
-  } else if (active) {
-    pensionEmp = active.pensionEmployeeRate;
-    pensionEr = active.pensionEmployerRate;
-  }
+  const pensionEmp = legal.pensionEmp;
+  const pensionEr = legal.pensionEr;
 
   let overtimeMul = new PrismaNs.Decimal("1.3");
   let weekendMul = new PrismaNs.Decimal("1.5");
@@ -106,8 +110,7 @@ export async function syncPayrollSettingsFromKonfigurime(
     if (nw) nightMul = new PrismaNs.Decimal(nw);
   }
 
-  const refYear = now.getUTCFullYear();
-  const scheduledFrom = defaultJulyFirstUtc(refYear);
+  const scheduledFrom = legal.nextFrom;
 
   const standardWeeklyDec = new PrismaNs.Decimal(standardWeekly);
 
@@ -160,20 +163,12 @@ export async function ensurePayrollSettingsRow(companyId: string): Promise<void>
     orderBy: { effectiveFrom: "desc" },
   });
 
-  const minCurrent = cfg?.minimumSalaryCurrent?.toString() ?? KOSOVO_MINIMUM_MONTHLY_GROSS;
-  const minJuly = cfg?.minimumSalaryFromJuly1?.toString() ?? minCurrent;
+  const legal = legalMirror(now);
+  const minCurrent = legal.minCurrent;
+  const minJuly = legal.minNext;
   const weekly = cfg?.standardWeeklyHours?.toString() ?? "40";
-
-  let pensionEmp = new PrismaNs.Decimal("0.05");
-  let pensionEr = new PrismaNs.Decimal("0.05");
-  if (cfg?.trustContributionPercent != null) {
-    const rate = cfg.trustContributionPercent.div(new PrismaNs.Decimal("100"));
-    pensionEmp = rate;
-    pensionEr = rate;
-  } else if (active) {
-    pensionEmp = active.pensionEmployeeRate;
-    pensionEr = active.pensionEmployerRate;
-  }
+  const pensionEmp = legal.pensionEmp;
+  const pensionEr = legal.pensionEr;
 
   let overtimeMul = new PrismaNs.Decimal("1.3");
   let weekendMul = new PrismaNs.Decimal("1.5");
@@ -192,14 +187,12 @@ export async function ensurePayrollSettingsRow(companyId: string): Promise<void>
     if (nw) nightMul = new PrismaNs.Decimal(nw);
   }
 
-  const refYear = now.getUTCFullYear();
-
   await prisma.payrollSettings.create({
     data: {
       companyId,
       minimumSalaryMonthly: new PrismaNs.Decimal(minCurrent),
       minimumSalaryScheduledAmount: new PrismaNs.Decimal(minJuly),
-      minimumSalaryScheduledEffectiveFrom: defaultJulyFirstUtc(refYear),
+      minimumSalaryScheduledEffectiveFrom: legal.nextFrom,
       pensionEmployeePercent: pensionEmp,
       pensionEmployerPercent: pensionEr,
       overtimeMultiplier: overtimeMul,
@@ -300,11 +293,16 @@ export async function loadPayrollLegislationContext(
 
   const monthlyHoursFromWeekly = settingsRow.standardWeeklyHours.mul(new PrismaNs.Decimal("52")).div(new PrismaNs.Decimal("12"));
 
+  // Statutory values come from PagaPRO's dated table for the payroll month,
+  // not from the company row: the minimum steps (425 € → 500 € in July 2026)
+  // land on the right months, and a law change needs no per-company edit.
+  const legal = kosovoLegalValuesOn(anchor);
+
   const parameterInput: PayrollParameterSetRowInput = {
     id: parameterSet.id,
-    minimumMonthlyWage: parameterSet.minimumMonthlyWage.toString(),
-    pensionEmployeeRate: settingsRow.pensionEmployeePercent.toString(),
-    pensionEmployerRate: settingsRow.pensionEmployerPercent.toString(),
+    minimumMonthlyWage: legal.minimumMonthlyGross,
+    pensionEmployeeRate: legal.pensionEmployeeRate,
+    pensionEmployerRate: legal.pensionEmployerRate,
     premiumRules: premiumRulesFromMultipliers({
       overtimeMultiplier: settingsRow.overtimeMultiplier,
       weekendMultiplier: settingsRow.weekendMultiplier,
@@ -315,12 +313,7 @@ export async function loadPayrollLegislationContext(
     secondaryEmployerPitBase: parameterSet.secondaryEmployerPitBase ?? null,
   };
 
-  const effectiveMinimum = resolveEffectiveMinimumMonthly({
-    anchorDateUtc: anchor,
-    baselineMinimum: settingsRow.minimumSalaryMonthly.toString(),
-    scheduledMinimum: settingsRow.minimumSalaryScheduledAmount?.toString() ?? null,
-    scheduledEffectiveFromUtc: settingsRow.minimumSalaryScheduledEffectiveFrom,
-  });
+  const effectiveMinimum = legal.minimumMonthlyGross;
 
   const snapshot = mapPayrollParameterSetToLegislationSnapshot({
     rulesVersion: RULES_VERSION,

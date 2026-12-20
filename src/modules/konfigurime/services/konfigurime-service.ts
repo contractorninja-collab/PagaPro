@@ -1,5 +1,9 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import {
+  kosovoLegalValuesOn,
+  ratePercent,
+} from "@/modules/payroll/calculation/legislation/kosovo-legal-values";
 import type { KonfigurimePayloadValidated } from "@/modules/konfigurime/validation/konfigurime-schemas";
 import type { CompanyHolidayDto } from "@/modules/payroll/services/company-holiday-service";
 import {
@@ -219,15 +223,13 @@ function normalizeWebsite(v: string | null | undefined): string | null {
 }
 
 function configurationPrimitives(payload: KonfigurimePayloadValidated["configuration"]) {
+  // Statutory values are PagaPRO's, whatever the payload says: these columns
+  // mirror today's row of kosovo-legal-values.
+  const legal = kosovoLegalValuesOn(new Date());
   return {
-    minimumSalaryCurrent:
-      payload.minimumSalaryCurrent != null ? new Prisma.Decimal(payload.minimumSalaryCurrent) : null,
-    minimumSalaryFromJuly1:
-      payload.minimumSalaryFromJuly1 != null ? new Prisma.Decimal(payload.minimumSalaryFromJuly1) : null,
-    trustContributionPercent:
-      payload.trustContributionPercent != null
-        ? new Prisma.Decimal(payload.trustContributionPercent)
-        : null,
+    minimumSalaryCurrent: new Prisma.Decimal(legal.minimumMonthlyGross),
+    minimumSalaryFromJuly1: null,
+    trustContributionPercent: new Prisma.Decimal(ratePercent(legal.pensionEmployeeRate)),
     standardWeeklyHours:
       payload.standardWeeklyHours != null ? new Prisma.Decimal(payload.standardWeeklyHours) : null,
     contractReferencePrefix: payload.contractReferencePrefix ?? null,
@@ -256,8 +258,9 @@ function configurationPrimitives(payload: KonfigurimePayloadValidated["configura
 async function syncActivePayrollParameterSet(
   tx: Prisma.TransactionClient,
   companyId: string,
-  payload: KonfigurimePayloadValidated,
 ) {
+  // Payroll reads the statutory values for each month from kosovo-legal-values;
+  // the active set only mirrors today's row so older readers stay consistent.
   const now = new Date();
   const active = await tx.payrollParameterSet.findFirst({
     where: {
@@ -267,28 +270,15 @@ async function syncActivePayrollParameterSet(
     },
     orderBy: { effectiveFrom: "desc" },
   });
-
   if (!active) return;
-
-  const data: Prisma.PayrollParameterSetUpdateInput = {};
-  const cfg = payload.configuration;
-
-  if (cfg.minimumSalaryCurrent != null) {
-    data.minimumMonthlyWage = new Prisma.Decimal(cfg.minimumSalaryCurrent);
-  }
-
-  /// Same Trust rate on gross for employee and employer; Konfigurime value is percent points (e.g. 5 → 5% each).
-  if (cfg.trustContributionPercent != null) {
-    const rate = cfg.trustContributionPercent / 100;
-    data.pensionEmployeeRate = new Prisma.Decimal(rate);
-    data.pensionEmployerRate = new Prisma.Decimal(rate);
-  }
-
-  if (Object.keys(data).length === 0) return;
-
+  const legal = kosovoLegalValuesOn(now);
   await tx.payrollParameterSet.update({
     where: { id: active.id },
-    data,
+    data: {
+      minimumMonthlyWage: new Prisma.Decimal(legal.minimumMonthlyGross),
+      pensionEmployeeRate: new Prisma.Decimal(legal.pensionEmployeeRate),
+      pensionEmployerRate: new Prisma.Decimal(legal.pensionEmployerRate),
+    },
   });
 }
 
@@ -392,7 +382,7 @@ export async function persistKonfigurimeSave(
         : { companyLogoStorageKey },
     });
 
-    await syncActivePayrollParameterSet(tx, companyId, payload);
+    await syncActivePayrollParameterSet(tx, companyId);
     await syncPayrollSettingsFromKonfigurime(tx, companyId, payload);
   });
 
