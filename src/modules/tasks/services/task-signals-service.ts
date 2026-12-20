@@ -1,5 +1,7 @@
 import { cache } from "react";
 import { prisma } from "@/lib/prisma";
+import { D } from "@/modules/payroll/calculation/money/decimal";
+import { roundMoneyEUR } from "@/modules/payroll/calculation/money/rounding";
 import { probationEndIso, PROBATION_LEAD_DAYS, PROBATION_TRAIL_DAYS } from "../rules/build-daily-tasks";
 import type { SubtaskStatus, TaskEmployeeRef, TaskSignals } from "../types";
 import { subtaskKey, UPLOAD_SUBTASK_GROUPS } from "../rules/subtasks";
@@ -176,6 +178,17 @@ export const loadTaskSignals = cache(
       .filter((p) => p.days <= PROBATION_LEAD_DAYS && p.days >= -PROBATION_TRAIL_DAYS)
       .map((p) => ({ employeeId: p.employeeId, name: p.name, endIso: p.endIso }));
 
+    // What the unpaid months owe — same sums as the ATK page (contractors excluded).
+    const unpaidIds = unpaid.map((f) => f.payroll.id);
+    const owed = unpaidIds.length
+      ? await prisma.payrollEntry.groupBy({
+          by: ["payrollId"],
+          where: { payrollId: { in: unpaidIds }, payroll: { companyId }, employmentTypeSnapshot: { not: "CONTRACTOR" } },
+          _sum: { pitWithheld: true, pensionEmployee: true, pensionEmployer: true },
+        })
+      : [];
+    const owedBy = new Map(owed.map((o) => [o.payrollId, o._sum]));
+
     return {
       noContract: noContract.map((e) => ({
         employeeId: e.id,
@@ -195,7 +208,19 @@ export const loadTaskSignals = cache(
           month: p.month,
           payrollId: p.id,
           dueIso: isoDate(new Date(Date.UTC(p.year, p.month, 15))),
+          ...amountsOf(owedBy.get(p.id)),
         })),
     };
   },
 );
+
+function amountsOf(
+  sum: { pitWithheld: unknown; pensionEmployee: unknown; pensionEmployer: unknown } | undefined,
+): { pit: string; pension: string } | Record<string, never> {
+  if (!sum) return {};
+  const v = (x: unknown) => roundMoneyEUR(D(x == null ? "0" : String(x)));
+  return {
+    pit: v(sum.pitWithheld).toFixed(2),
+    pension: v(sum.pensionEmployee).plus(v(sum.pensionEmployer)).toFixed(2),
+  };
+}

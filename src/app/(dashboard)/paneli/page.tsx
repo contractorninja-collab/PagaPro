@@ -6,6 +6,7 @@ import { loadDashboardOperationalData } from "@/modules/dashboard/services/dashb
 import { parseDashboardFilters } from "@/modules/dashboard/helpers/dashboard-time";
 import { listDepartmentsForCompany } from "@/modules/employees/services/employee-service";
 import { requireCompanyContextPage } from "@/server/company-context";
+import { canSeeSalaryAggregates } from "@/server/salary-redaction";
 import { prisma } from "@/lib/prisma";
 import { redactDashboardPayload } from "@/server/salary-redaction";
 import { loadDailyTasksView } from "@/modules/tasks/services/daily-tasks-loader";
@@ -36,10 +37,19 @@ export default async function PaneliPage({ searchParams }: Props) {
     // The loader is viewer-free (and request-cached); the viewer's tier is
     // applied here, at the page seam.
     // The task list must never take Paneli down with it.
-    const tasks = await loadDailyTasksView({ companyId, data: rawData }).catch((err) => {
+    const loaded = await loadDailyTasksView({ companyId, data: rawData }).catch((err) => {
       console.error("[pagapro] PaneliPage: tasks failed", err);
       return null;
     });
+    // ATK amounts are company-wide salary aggregates: same rule as the ATK page.
+    const showAmounts = canSeeSalaryAggregates(
+      { salaryAccess: context.salaryAccess },
+      { anyConfidential: confidentialCount > 0 },
+    );
+    const tasks =
+      loaded && !showAmounts
+        ? { ...loaded, tasks: loaded.tasks.map((t) => ({ ...t, amountLine: undefined })) }
+        : loaded;
     const data = redactDashboardPayload(rawData, { salaryAccess: context.salaryAccess }, {
       anyConfidential: confidentialCount > 0,
     });

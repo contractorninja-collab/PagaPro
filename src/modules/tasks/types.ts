@@ -65,8 +65,13 @@ export interface DailyTask {
   /** Leave requests get the inline Mirato / Refuzo buttons. */
   leaveId?: string;
   leaveEmployeeId?: string;
-  /** ATK declaration task with a payroll: "Kryer" opens the filing dialog. */
-  atkFiling?: { payrollId: string; monthLabel: string; minDate: string; todayIso: string };
+  /**
+   * ATK tasks with a payroll: the button opens the filing dialog on Paneli —
+   * "declare" (with an "also paid" box) or "pay".
+   */
+  atkFiling?: { mode: "declare" | "pay"; payrollId: string; monthLabel: string; minDate: string; todayIso: string };
+  /** "Për t'u paguar: …" — money; the page drops it for viewers without salary aggregates. */
+  amountLine?: string;
   /** Some tasks only go away when the data is fixed; those can be snoozed, not dismissed. */
   dismissible: boolean;
 }
@@ -86,7 +91,15 @@ export interface TaskSignals {
   /** Same, for the medical certificate — only filled when the company requires one. */
   missingMedical: Array<TaskEmployeeRef & { status: SubtaskStatus }>;
   probationEnding: Array<TaskEmployeeRef & { endIso: string }>;
-  atkUnpaid: Array<{ year: number; month: number; payrollId: string; dueIso: string }>;
+  atkUnpaid: Array<{
+    year: number;
+    month: number;
+    payrollId: string;
+    dueIso: string;
+    /** Decimal strings (employees only, contractors excluded), as on the ATK page. */
+    pit?: string;
+    pension?: string;
+  }>;
 }
 
 export interface TaskStateRow {

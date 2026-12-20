@@ -493,6 +493,9 @@ function TaskRow(props: {
               ) : null}
             </div>
             {task.detail ? <p className="text-[12px] leading-snug text-ink-500">{task.detail}</p> : null}
+            {task.amountLine ? (
+              <p className="text-[12px] font-medium leading-snug text-ink-900 tabular-nums">{task.amountLine}</p>
+            ) : null}
             {items.length > 1 ? (
               <button
                 type="button"
@@ -543,13 +546,15 @@ function TaskRow(props: {
             >
               {task.actionLabel}
             </button>
-          ) : single && single.uploadType && props.subtasks.status(single) !== "todo" ? null : (
+          ) : (single && single.uploadType && props.subtasks.status(single) !== "todo") ||
+            (task.atkFiling?.mode === "pay" && props.canRecordAtk) ? null : (
             <Link href={task.href} className={task.section === "today" ? BTN_PRIMARY : BTN_SECONDARY}>
               {task.actionLabel}
             </Link>
           )}
           {task.atkFiling && props.canRecordAtk ? (
             <AtkFilingDialog
+              mode={task.atkFiling.mode}
               payrollId={task.atkFiling.payrollId}
               monthLabel={task.atkFiling.monthLabel}
               today={task.atkFiling.todayIso}
@@ -560,12 +565,22 @@ function TaskRow(props: {
               paidOn={null}
               paidSummary={null}
               triggerLabel={
-                <>
-                  <Check className="mr-1 h-3.5 w-3.5" aria-hidden />
-                  Kryer
-                </>
+                task.atkFiling.mode === "pay" ? (
+                  task.actionLabel
+                ) : (
+                  <>
+                    <Check className="mr-1 h-3.5 w-3.5" aria-hidden />
+                    Kryer
+                  </>
+                )
               }
-              triggerClassName={BTN_APPROVE}
+              triggerClassName={
+                task.atkFiling.mode === "pay"
+                  ? task.section === "today"
+                    ? BTN_PRIMARY
+                    : BTN_SECONDARY
+                  : BTN_APPROVE
+              }
             />
           ) : null}
           {props.canAct ? (

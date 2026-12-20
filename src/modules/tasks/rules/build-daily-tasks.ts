@@ -1,4 +1,6 @@
 import { payrollMonthLabel, payrollMonthNameSq } from "@/modules/payroll/helpers/month-label";
+import { D } from "@/modules/payroll/calculation/money/decimal";
+import { formatEur } from "@/modules/employees/components/employees-labels";
 import type { AtkFocus } from "@/modules/dashboard/helpers/payroll-period-alerts";
 import type {
   ContractExpiryRow,
@@ -83,6 +85,12 @@ export function sectionFor(days: number | null, severity: TaskSeverity): TaskSec
   return severity === "warning" ? "week" : "later";
 }
 
+/** "Për t'u paguar: 1366,40 € (tatimi 744,90 € + trusti 621,50 €)" */
+export function owedLine(pit: string, pension: string): string {
+  const total = D(pit).plus(D(pension)).toFixed(2);
+  return `Për t'u paguar: ${formatEur(total)} (tatimi ${formatEur(pit)} + trusti ${formatEur(pension)})`;
+}
+
 function plural(n: number, one: string, many: string) {
   return n === 1 ? one : many;
 }
@@ -102,10 +110,10 @@ export interface BuildDailyTasksInput {
     severity: TaskSeverity;
     href: string;
     actionLabel?: string;
-    /** Today in Kosovo, YYYY-MM-DD — the filing dialog's max date. */
-    todayIso?: string;
   } | null;
   signals: TaskSignals;
+  /** Today in Kosovo, YYYY-MM-DD — the ATK filing dialog's max date. Without it, no inline dialog. */
+  todayIso?: string;
 }
 
 export function buildDailyTasks(input: BuildDailyTasksInput): DailyTask[] {
@@ -181,13 +189,14 @@ export function buildDailyTasks(input: BuildDailyTasksInput): DailyTask[] {
       actionLabel: input.atk.actionLabel ?? "Deklaro",
       minutes: 15,
       dismissible: false,
-      ...(focus.payrollId && input.atk.todayIso
+      ...(focus.payrollId && input.todayIso
         ? {
             atkFiling: {
+              mode: "declare" as const,
               payrollId: focus.payrollId,
               monthLabel: payrollMonthLabel(focus.year, focus.month),
               minDate: `${ym(focus.year, focus.month)}-01`,
-              todayIso: input.atk.todayIso,
+              todayIso: input.todayIso,
             },
           }
         : {}),
@@ -210,10 +219,22 @@ export function buildDailyTasks(input: BuildDailyTasksInput): DailyTask[] {
       severity,
       dueIso: p.dueIso.slice(0, 10),
       section: sectionFor(days, severity),
-      href: "/pagat/atk",
+      href: `/pagat/atk?viti=${p.year}`,
       actionLabel: "Shëno pagesën",
       minutes: 10,
       dismissible: false,
+      ...(p.pit != null && p.pension != null ? { amountLine: owedLine(p.pit, p.pension) } : {}),
+      ...(input.todayIso
+        ? {
+            atkFiling: {
+              mode: "pay" as const,
+              payrollId: p.payrollId,
+              monthLabel: payrollMonthLabel(p.year, p.month),
+              minDate: `${ym(p.year, p.month)}-01`,
+              todayIso: input.todayIso,
+            },
+          }
+        : {}),
     });
   }
 
