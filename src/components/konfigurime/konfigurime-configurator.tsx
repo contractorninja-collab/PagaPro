@@ -44,7 +44,7 @@ const NAV_GROUPS: Array<{ label: string; items: Array<{ id: KonfigurimeTabId; la
     items: [
       { id: "kompania", label: "Të dhënat" },
       { id: "autorizuari", label: "Personi i autorizuar" },
-      { id: "dokumentet", label: "Logoja" },
+      { id: "dokumentet", label: "Logoja & dosja" },
       { id: "perdoruesit", label: "Përdoruesit" },
     ],
   },
@@ -379,6 +379,7 @@ export function KonfigurimeConfigurator({
         notifyPayrollReminders: cfgOut.notifyPayrollReminders,
         notifyLeaveApprovals: cfgOut.notifyLeaveApprovals,
         notifyEmployeeWarnings: cfgOut.notifyEmployeeWarnings,
+        requireMedicalCertificate: cfgOut.requireMedicalCertificate,
       },
     };
 
@@ -962,6 +963,27 @@ export function KonfigurimeConfigurator({
                         35 × 18 mm, duke ruajtur proporcionet.
                       </p>
                     </div>
+                  </div>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Dosja e punonjësit</CardTitle>
+                  <CardDescription>
+                    Çka duhet të ketë çdo dosje: kontrata e punës, letërnjoftimi ose pasaporta dhe IBAN-i.
+                    Diploma mbetet opsionale.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="-mx-4 -my-3 divide-y divide-line-soft">
+                    <NotificationToggle
+                      id="require-medical-certificate"
+                      title="Kërko vërtetim mjekësor"
+                      description="Për biznese që e kërkojnë (ushqim, shëndetësi, kujdes për fëmijë). Kur është aktiv, mungesa shfaqet si detyrë në Paneli."
+                      checked={cfg.requireMedicalCertificate}
+                      disabled={locked}
+                      onCheckedChange={(v) => setCfg((c) => ({ ...c, requireMedicalCertificate: v }))}
+                    />
                   </div>
                 </CardContent>
               </Card>

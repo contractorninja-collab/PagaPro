@@ -61,6 +61,7 @@ export interface KonfigurimePageDto {
     notifyPayrollReminders: boolean;
     notifyLeaveApprovals: boolean;
     notifyEmployeeWarnings: boolean;
+    requireMedicalCertificate: boolean;
   };
   holidaySettings: {
     defaultYear: number;
@@ -192,6 +193,7 @@ export async function loadKonfigurimePageDto(companyId: string): Promise<Konfigu
       notifyPayrollReminders: cfg?.notifyPayrollReminders ?? true,
       notifyLeaveApprovals: cfg?.notifyLeaveApprovals ?? true,
       notifyEmployeeWarnings: cfg?.notifyEmployeeWarnings ?? true,
+      requireMedicalCertificate: cfg?.requireMedicalCertificate ?? false,
     },
     holidaySettings: {
       defaultYear: defaultHolidayYear,
@@ -247,6 +249,7 @@ function configurationPrimitives(payload: KonfigurimePayloadValidated["configura
     notifyPayrollReminders: payload.notifyPayrollReminders,
     notifyLeaveApprovals: payload.notifyLeaveApprovals,
     notifyEmployeeWarnings: payload.notifyEmployeeWarnings,
+    requireMedicalCertificate: payload.requireMedicalCertificate ?? false,
   };
 }
 
@@ -460,6 +463,9 @@ export async function getCompanyOperationalSnapshot(companyId: string) {
       notifyPayrollReminders: c.notifyPayrollReminders,
       notifyLeaveApprovals: c.notifyLeaveApprovals,
       notifyEmployeeWarnings: c.notifyEmployeeWarnings,
+    },
+    dossier: {
+      requireMedicalCertificate: c.requireMedicalCertificate,
     },
   };
 }

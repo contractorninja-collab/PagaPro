@@ -1,5 +1,5 @@
 import { createHash } from "crypto";
-import type { EmployeeDocumentCategory } from "@prisma/client";
+import type { EmployeeDocumentCategory, EmployeeDocumentType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCompanyAssetStorage, safeDeleteAsset } from "@/lib/company-asset-storage";
 import {
@@ -31,6 +31,7 @@ export async function createEmployeeDocument(params: {
   companyId: string;
   employeeId: string;
   category: EmployeeDocumentCategory;
+  documentType?: EmployeeDocumentType | null;
   title: string;
   note?: string | null;
   originalFilename: string;
@@ -92,6 +93,7 @@ export async function createEmployeeDocument(params: {
           companyId: params.companyId,
           employeeId: params.employeeId,
           category: params.category,
+          documentType: params.documentType ?? undefined,
           title: params.title,
           note: params.note ?? undefined,
           displayFilename: sanitizeDisplayFilename(params.originalFilename),
@@ -129,7 +131,12 @@ export async function createEmployeeDocument(params: {
       employeeId: params.employeeId,
       action: "EMPLOYEE_DOCUMENT_UPLOADED",
       actorUserId: params.actorUserId,
-      diff: { documentId, category: params.category, title: params.title },
+      diff: {
+        documentId,
+        category: params.category,
+        documentType: params.documentType ?? null,
+        title: params.title,
+      },
     });
     await appendEmployeeTimeline({
       companyId: params.companyId,

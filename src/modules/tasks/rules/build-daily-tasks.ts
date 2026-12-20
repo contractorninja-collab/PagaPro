@@ -260,7 +260,7 @@ export function buildDailyTasks(input: BuildDailyTasksInput): DailyTask[] {
       items: list.map((e) => ({
         id: e.employeeId,
         label: e.name,
-        href: `/punonjesit/${e.employeeId}`,
+        href: `/dokumentet?category=CONTRACT&employeeId=${encodeURIComponent(e.employeeId)}#dokument-i-ri`,
         hint: `Punësuar më ${dayLabel(e.hireDateIso)}`,
       })),
       dismissible: false,
@@ -302,6 +302,50 @@ export function buildDailyTasks(input: BuildDailyTasksInput): DailyTask[] {
       minutes: 2 * n,
       items: list.map((e) => ({ id: e.employeeId, label: e.name, href: `/punonjesit/${e.employeeId}` })),
       dismissible: false,
+    });
+  }
+
+  // 6b — the dossier: identity for everyone, a medical certificate where the company asks.
+  const uploadTask = (
+    key: "id-missing" | "medical-missing",
+    list: TaskSignals["missingIdentity"],
+    copy: { one: (name: string) => string; many: (n: number) => string; detail: string; action: string; type: string },
+  ) => {
+    const n = list.length;
+    const uploadHref = (id: string) => `/punonjesit/${id}?ngarko=${copy.type}`;
+    tasks.push({
+      key,
+      kind: key,
+      title: n === 1 ? copy.one(list[0]?.name ?? "") : copy.many(n),
+      detail: copy.detail,
+      severity: "warning",
+      dueIso: null,
+      section: "week",
+      href: n === 1 ? uploadHref(list[0]?.employeeId ?? "") : "/punonjesit",
+      actionLabel: copy.action,
+      minutes: 2 * n,
+      items: list.map((e) => ({ id: e.employeeId, label: e.name, href: uploadHref(e.employeeId) })),
+      dismissible: false,
+    });
+  };
+
+  if (signals.missingIdentity.length > 0) {
+    uploadTask("id-missing", signals.missingIdentity, {
+      one: (name) => `${name} nuk ka letërnjoftim në dosje`,
+      many: (n) => `${n} punonjës pa letërnjoftim në dosje`,
+      detail: "Fotografojeni letërnjoftimin ose pasaportën dhe ruajeni në dosje. Në telefon zgjat një minutë.",
+      action: "Ngarko letërnjoftimin",
+      type: "ID_CARD",
+    });
+  }
+
+  if (signals.missingMedical.length > 0) {
+    uploadTask("medical-missing", signals.missingMedical, {
+      one: (name) => `${name} nuk ka vërtetim mjekësor`,
+      many: (n) => `${n} punonjës pa vërtetim mjekësor`,
+      detail: "Kompania e kërkon vërtetimin mjekësor për çdo punonjës.",
+      action: "Ngarko vërtetimin",
+      type: "MEDICAL_CERTIFICATE",
     });
   }
 

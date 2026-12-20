@@ -28,6 +28,8 @@ import { can } from "@/server/permissions";
 import { listActiveJobTitleOptions } from "@/modules/job-titles/services/job-title-service";
 import { isTimeClockEnabled } from "@/modules/timeclock/services/timeclock-entitlement";
 import { listFinalizedPayrollYearsForEmployee } from "@/modules/payroll/services/employee-annual-statement-service";
+import { loadEmployeeDossierInput } from "@/modules/employee-documents/services/dossier-status-service";
+import { dossierChecklist, isDocumentType } from "@/modules/employee-documents/helpers/document-types";
 import { getCompanyContext, permissionSubjectOf, requireCompanyContextPage } from "@/server/company-context";
 
 type Props = {
@@ -69,6 +71,7 @@ export default async function EmployeeProfilePage({ params, searchParams }: Prop
   const { id } = await params;
   const sp = await searchParams;
   const openEditDocuments = first(sp.edit) === "documents";
+  const requestedUpload = first(sp.ngarko);
   const context = await requireCompanyContextPage();
   const { companyId } = context;
   const viewerSeesSensitive = can(permissionSubjectOf(context), "documents.sensitive");
@@ -86,8 +89,9 @@ export default async function EmployeeProfilePage({ params, searchParams }: Prop
   let leaveBalances;
   let timelineRows;
   let uploadedDocs;
+  let dossierInput;
   try {
-    [employee, departments, genDocs, contractDocs, payrollDocs, taxStatementYears, jobTitles, leaveRequests, leaveBalances, timelineRows, uploadedDocs] =
+    [employee, departments, genDocs, contractDocs, payrollDocs, taxStatementYears, jobTitles, leaveRequests, leaveBalances, timelineRows, uploadedDocs, dossierInput] =
       await Promise.all([
         getEmployeeById(companyId, id, { salaryAccess: context.salaryAccess }),
         listDepartmentsForCompany(companyId),
@@ -105,6 +109,7 @@ export default async function EmployeeProfilePage({ params, searchParams }: Prop
           includeSensitive: viewerSeesSensitive,
           includeArchived: true,
         }),
+        loadEmployeeDossierInput(companyId, id),
       ]);
   } catch (err) {
     console.error("[pagapro] EmployeeProfilePage: load failed", err);
@@ -221,6 +226,10 @@ export default async function EmployeeProfilePage({ params, searchParams }: Prop
       documentCenter={documentCenter}
       dossier={dossier}
       todayIso={new Date().toISOString()}
+      dossierChecklist={
+        dossierInput ? dossierChecklist({ ...dossierInput, today: new Date() }) : undefined
+      }
+      uploadRequestType={isDocumentType(requestedUpload) ? requestedUpload : null}
       leaveCenter={leaveCenter}
       timelineEntries={timelineEntries}
       openEditDocuments={openEditDocuments}
