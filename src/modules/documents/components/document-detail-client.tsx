@@ -129,6 +129,7 @@ export function DocumentDetailClient({ artifact }: DocumentDetailClientProps) {
   }
 
   const [fieldQuery, setFieldQuery] = useState("");
+  const [showFields, setShowFields] = useState(false);
   const payloadEntries = useMemo(() => {
     const needle = fieldQuery.trim().toLowerCase();
     const entries = Object.entries(artifact.mergedPayload).sort(([a], [b]) => a.localeCompare(b));
@@ -189,6 +190,8 @@ export function DocumentDetailClient({ artifact }: DocumentDetailClientProps) {
               <Button
                 type="button"
                 variant="secondary"
+                // Phones download from the bar at the bottom of the page.
+                className="hidden md:inline-flex"
                 disabled={pending}
                 onClick={() => void download("docx")}
               >
@@ -217,7 +220,12 @@ export function DocumentDetailClient({ artifact }: DocumentDetailClientProps) {
             ) : null}
             {/* PDF is served lazily from the stored DOCX when not yet converted. */}
             {artifact.hasPdf || artifact.hasDocx ? (
-              <Button type="button" disabled={pending} onClick={() => void download("pdf")}>
+              <Button
+                type="button"
+                className="hidden md:inline-flex"
+                disabled={pending}
+                onClick={() => void download("pdf")}
+              >
                 <Download className="h-3.5 w-3.5" aria-hidden />
                 Shkarko PDF
               </Button>
@@ -272,7 +280,17 @@ export function DocumentDetailClient({ artifact }: DocumentDetailClientProps) {
             <span className="hidden text-[12px] text-ink-400 sm:inline">
               Vlerat e ngrira në momentin e gjenerimit
             </span>
-            <div className="relative ml-auto w-full sm:w-[220px]">
+            {/* Phones: the field list is reference material, folded until asked for. */}
+            <button
+              type="button"
+              className="ml-auto h-9 rounded-btn px-2 text-[13px] font-medium text-brand-blue md:hidden"
+              aria-expanded={showFields}
+              aria-controls="snapshot-fields"
+              onClick={() => setShowFields((v) => !v)}
+            >
+              {showFields ? "Fshih" : "Shfaq"}
+            </button>
+            <div className={cn("relative ml-auto w-full sm:w-[220px]", !showFields && "hidden md:block")}>
               <Search
                 className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-400"
                 aria-hidden
@@ -287,6 +305,7 @@ export function DocumentDetailClient({ artifact }: DocumentDetailClientProps) {
               />
             </div>
           </div>
+          <div id="snapshot-fields" className={cn(!showFields && "hidden md:block")}>
           {payloadEntries.length === 0 ? (
             <p className="border-b border-line-soft px-4 py-8 text-center text-[13px] text-ink-500 md:px-6">
               Asnjë fushë nuk përputhet.
@@ -322,6 +341,7 @@ export function DocumentDetailClient({ artifact }: DocumentDetailClientProps) {
               })}
             </dl>
           )}
+          </div>
         </section>
 
         <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] flex gap-2 border-t border-line bg-white px-4 py-2.5 md:hidden">

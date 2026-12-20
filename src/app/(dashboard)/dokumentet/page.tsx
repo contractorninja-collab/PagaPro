@@ -7,6 +7,7 @@ import { SubNavTabs } from "@/components/layout/sub-nav-tabs";
 import {
   DocumentComposerPanel,
   OpenComposerButton,
+  OpenComposerFab,
 } from "@/modules/documents/components/composer-disclosure";
 import { DOCUMENT_CATEGORY_LABELS } from "@/modules/documents/components/document-labels";
 import { DocumentsDashboardClient } from "@/modules/documents/components/documents-dashboard-client";
@@ -300,6 +301,19 @@ export default async function DokumentetPage({
             ) : null}
           </>
         }
+        phoneActions={
+          <WarningIssueTrigger
+            variant="phone-menu"
+            templatesHref={canManageTemplates ? "/dokumentet/templates" : undefined}
+          >
+            <WarningIssuePanel
+              employees={employees.map((e) => ({
+                id: e.id,
+                label: `${e.lastName} ${e.firstName}`.trim(),
+              }))}
+            />
+          </WarningIssueTrigger>
+        }
       />
       {composerOptions ? (
         <DocumentComposerPanel
@@ -367,6 +381,8 @@ export default async function DokumentetPage({
           }
         />
       )}
+      {/* Payslips are made in Pagat; their tab has no "new document" action. */}
+      {composerOptions && !showPayslips ? <OpenComposerFab /> : null}
     </>
   );
 }

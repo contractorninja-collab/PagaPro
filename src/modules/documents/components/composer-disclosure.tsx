@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PhoneFab } from "@/components/layout/phone-fab";
 import { DocumentComposer } from "@/modules/documents/components/document-composer";
 import type { DocumentComposerOptions } from "@/modules/documents/services/document-composer-options";
 
@@ -82,6 +83,13 @@ export function OpenComposerButton() {
         Krijo dokument
       </a>
     </Button>
+  );
+}
+
+/** Phones: the same action as a floating button above the bottom bar. */
+export function OpenComposerFab() {
+  return (
+    <PhoneFab icon={Plus} label="Krijo dokument" onClick={() => window.dispatchEvent(new Event(OPEN_EVENT))} />
   );
 }
 
