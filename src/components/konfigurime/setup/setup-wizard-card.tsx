@@ -70,6 +70,11 @@ export interface SetupWizardCardProps {
   submitKonfigurime: (o?: KonfigurimeSubmitOverrides) => Promise<SaveKonfigurimeResult>;
   onGoToTab: (tab: "dokumentet" | "pozitat") => void;
   /**
+   * Shown instead of the quiet "done" line once setup is complete — the
+   * configurator's "Kompania gati" check. Gets the expand callback.
+   */
+  completeSummary?: (showSummary: () => void) => React.ReactNode;
+  /**
    * True on every section except the first. An unfinished setup then shows as
    * one line instead of pushing the section the user opened below the fold.
    */
@@ -241,6 +246,9 @@ export function SetupWizardCard(props: SetupWizardCardProps) {
   }
 
   // Completed setups retire to a single quiet line — never a nag, never a flag.
+  if (progress.complete && !expanded && props.completeSummary) {
+    return <>{props.completeSummary(() => setExpanded(true))}</>;
+  }
   if (progress.complete && !expanded) {
     return (
       <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-500">

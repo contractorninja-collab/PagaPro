@@ -90,6 +90,15 @@ export const konfigurimePayloadSchema = z.object({
   configuration: konfigurimeConfigurationSchema,
 });
 
+/**
+ * A one-section save from any section but "Personi i autorizuar": the stored
+ * signers ride along, and a new company may have none yet — that must not
+ * block saving its address or its leave policy.
+ */
+export const konfigurimeSectionPayloadSchema = konfigurimePayloadSchema.extend({
+  representatives: z.array(konfigurimeRepresentativeSchema),
+});
+
 export type KonfigurimePayloadInput = z.input<typeof konfigurimePayloadSchema>;
 export type KonfigurimePayloadValidated = z.infer<typeof konfigurimePayloadSchema>;
 

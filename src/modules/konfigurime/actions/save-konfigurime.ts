@@ -6,7 +6,9 @@ import { prisma } from "@/lib/prisma";
 import {
   formatKonfigurimeFieldErrors,
   konfigurimePayloadSchema,
+  konfigurimeSectionPayloadSchema,
 } from "@/modules/konfigurime/validation/konfigurime-schemas";
+import { isSavableSection } from "@/modules/konfigurime/helpers/settings-sections";
 import { persistKonfigurimeSave } from "@/modules/konfigurime/services/konfigurime-service";
 import { requireCapability } from "@/server/company-context";
 import {
@@ -70,7 +72,12 @@ export async function saveKonfigurimeAction(formData: FormData): Promise<SaveKon
     return { ok: false, error: "Payload JSON jo valid." };
   }
 
-  const parsed = konfigurimePayloadSchema.safeParse(json);
+  // One section at a time (Konfigurimet); none = the setup card's whole-form save.
+  const sectionRaw = formData.get("section");
+  const section = typeof sectionRaw === "string" && isSavableSection(sectionRaw) ? sectionRaw : null;
+  const schema =
+    section && section !== "autorizuari" ? konfigurimeSectionPayloadSchema : konfigurimePayloadSchema;
+  const parsed = schema.safeParse(json);
   if (!parsed.success) {
     return {
       ok: false,

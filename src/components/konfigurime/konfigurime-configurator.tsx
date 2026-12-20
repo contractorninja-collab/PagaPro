@@ -4,7 +4,13 @@ import { ImagePlus, Trash2, UserPlus } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  dirtySections,
+  isSavableSection,
+  mergeSectionConfiguration,
+  type SavableSection,
+} from "@/modules/konfigurime/helpers/settings-sections";
 import { toast } from "sonner";
 import { useCan } from "@/components/layout/capability-provider";
 import { AppSubBar } from "@/components/layout/app-sub-bar";
@@ -13,6 +19,8 @@ import { HolidaySettingsPanel } from "@/components/konfigurime/holiday-settings-
 import { LeaveMonthlyAccrualPanel } from "@/components/konfigurime/leave-monthly-accrual-panel";
 import { KonfigurimePageSkeleton } from "@/components/konfigurime/konfigurime-skeleton";
 import { SetupWizardCard } from "@/components/konfigurime/setup/setup-wizard-card";
+import { CompanyReadinessBar } from "@/components/konfigurime/setup/company-readiness-bar";
+import { companyReadiness } from "@/modules/konfigurime/setup/company-readiness";
 import { DepartmentsSettingsPanel } from "@/modules/departments/components/departments-settings-panel";
 import { RestDaysPanel } from "@/components/konfigurime/rest-days-panel";
 import { CompanyUsersPanel } from "@/components/konfigurime/company-users-panel";
@@ -66,6 +74,15 @@ const NAV_GROUPS: Array<{ label: string; items: Array<{ id: KonfigurimeTabId; la
   { label: "Sistemi", items: [{ id: "njoftimet", label: "Njoftimet" }] },
 ];
 
+const SECTION_LABEL: Record<SavableSection, string> = {
+  kompania: "Të dhënat",
+  autorizuari: "Personi i autorizuar",
+  dokumentet: "Logoja & dosja",
+  pagat: "Pagat",
+  pushimet: "Pushimet",
+  njoftimet: "Njoftimet",
+};
+
 const NAV_TRIGGER =
   "h-8 px-1 md:mb-0 md:h-7 md:w-full md:justify-start md:rounded-btn md:border-b-0 md:px-2.5 md:py-0 md:font-normal md:data-[state=active]:bg-fill md:data-[state=active]:font-medium";
 
@@ -89,6 +106,11 @@ export interface KonfigurimeSubmitOverrides {
   skipRouterRefresh?: boolean;
   /** The card reports its own progress; a toast per step would be noise. */
   silentSuccess?: boolean;
+  /**
+   * Save only this section: its fields from the draft, everything else as
+   * stored. Omitted (setup card): the whole form, as before.
+   */
+  section?: SavableSection;
 }
 
 type RepDraft = KonfigurimeRepresentativeDto & { rowKey: string };
@@ -346,19 +368,36 @@ export function KonfigurimeConfigurator({
     // setup card suggests defaults for fields the client never types into, and
     // seeding those into `cfg` from the card's own effect does not survive —
     // child effects run before the parent effect below that resets from `initial`.
-    const cfgOut = overrides?.configuration ? { ...cfg, ...overrides.configuration } : cfg;
+    const section = overrides?.section;
+    const cfgDraft = overrides?.configuration ? { ...cfg, ...overrides.configuration } : cfg;
+    const cfgOut = section ? mergeSectionConfiguration(section, initial.configuration, cfgDraft) : cfgDraft;
+    const companyOut = section && section !== "kompania" ? initial.company : company;
+    // Other sections send the signers as stored; a company with none yet sends
+    // none, which the server accepts for every section but this one.
+    const representativesOut =
+      section && section !== "autorizuari"
+        ? initial.representatives
+            .filter((r) => r.employeeId)
+            .map((r) => ({
+              employeeId: r.employeeId ?? "",
+              signatureStorageKey: r.signatureStorageKey ?? null,
+              stampStorageKey: r.stampStorageKey ?? null,
+            }))
+        : representatives;
+    const logoOut = section && section !== "dokumentet" ? null : logoFile;
+    const removeLogoOut = section && section !== "dokumentet" ? false : removeLogo;
 
     const payload = {
-      companyLogoStorageKey: removeLogo ? null : initial.companyLogoStorageKey,
+      companyLogoStorageKey: removeLogoOut ? null : initial.companyLogoStorageKey,
       company: {
-        legalName: company.legalName,
-        fiscalNumber: company.fiscalNumber,
-        addressLine: company.addressLine,
-        email: company.email,
-        phone: company.phone,
-        website: company.website,
+        legalName: companyOut.legalName,
+        fiscalNumber: companyOut.fiscalNumber,
+        addressLine: companyOut.addressLine,
+        email: companyOut.email,
+        phone: companyOut.phone,
+        website: companyOut.website,
       },
-      representatives,
+      representatives: representativesOut,
       configuration: {
         minimumSalaryCurrent: parseOptionalNumber(cfgOut.minimumSalaryCurrent),
         minimumSalaryFromJuly1: parseOptionalNumber(cfgOut.minimumSalaryFromJuly1),
@@ -385,8 +424,9 @@ export function KonfigurimeConfigurator({
 
     const fd = new FormData();
     fd.append("payload", JSON.stringify(payload));
-    if (logoFile) fd.append("company_logo", logoFile);
-    fd.append("remove_company_logo", String(removeLogo));
+    if (section) fd.append("section", section);
+    if (logoOut) fd.append("company_logo", logoOut);
+    fd.append("remove_company_logo", String(removeLogoOut));
 
     try {
       const result = await submit(fd);
@@ -399,9 +439,13 @@ export function KonfigurimeConfigurator({
         toast.error((firstPath && flat[firstPath]) || result.error);
         return result;
       }
-      if (!overrides?.silentSuccess) toast.success("Konfigurimet u ruajtën me sukses.");
-      setCompanyLogoFile(null);
-      setCompanyLogoPreview(null);
+      if (!overrides?.silentSuccess) {
+        toast.success(section ? `«${SECTION_LABEL[section]}» u ruajt.` : "Konfigurimet u ruajtën me sukses.");
+      }
+      if (!section || section === "dokumentet") {
+        setCompanyLogoFile(null);
+        setCompanyLogoPreview(null);
+      }
       // `removeCompanyLogo` is deliberately left alone: clearing it here fires
       // before the refresh that nulls `initial.companyLogoStorageKey`, so the
       // logo box and its delete button flash back for a beat as if the removal
@@ -421,9 +465,33 @@ export function KonfigurimeConfigurator({
     }
   };
 
+  const activeSection = isSavableSection(activeTab) ? activeTab : null;
+  const dirty = useMemo(
+    () =>
+      dirtySections(
+        {
+          company: initial.company,
+          configuration: initial.configuration,
+          representativeIds: initial.representatives.map((r) => r.employeeId ?? null),
+          logoChanged: false,
+        },
+        {
+          company,
+          configuration: cfg,
+          representativeIds: reps.map((r) => r.employeeId ?? null),
+          logoChanged: companyLogoFile != null || (removeCompanyLogo && initial.companyLogoStorageKey != null),
+        },
+      ),
+    [initial, company, cfg, reps, companyLogoFile, removeCompanyLogo],
+  );
+  const canSaveSection = activeSection != null && dirty.has(activeSection) && !locked;
+  // Saved state only: a half-typed NUI is not "done" until it is saved.
+  const readiness = useMemo(() => companyReadiness(initial), [initial]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await submitKonfigurime();
+    if (!activeSection) return;
+    await submitKonfigurime({ section: activeSection });
   };
 
   const patchRep = (rowKey: string, patch: Partial<KonfigurimeRepresentativeDto>) => {
@@ -464,9 +532,16 @@ export function KonfigurimeConfigurator({
         description="Parametrat e kompanisë aktive — vlejnë vetëm për të."
         actions={
           <div className="flex flex-col items-end gap-1">
-            <Button type="submit" form="konfigurime-form" className="hidden md:inline-flex" disabled={locked}>
-              {pending ? "Duke ruajtur…" : "Ruaj ndryshimet"}
-            </Button>
+            {activeSection ? (
+              <Button
+                type="submit"
+                form="konfigurime-form"
+                className="hidden md:inline-flex"
+                disabled={!canSaveSection}
+              >
+                {pending ? "Duke ruajtur…" : `Ruaj «${SECTION_LABEL[activeSection]}»`}
+              </Button>
+            ) : null}
             {formError ? (
               <p className="max-w-xs text-right text-[11.5px] font-medium text-tone-danger-fg" role="alert">
                 {formError}
@@ -499,6 +574,13 @@ export function KonfigurimeConfigurator({
               {group.items.map((item) => (
                 <TabsTrigger key={item.id} value={item.id} className={NAV_TRIGGER}>
                   {item.label}
+                  {isSavableSection(item.id) && dirty.has(item.id) ? (
+                    <span
+                      className="ml-1.5 inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-tone-warning-fg"
+                      aria-label="ndryshime të paruajtura"
+                      title="Ndryshime të paruajtura"
+                    />
+                  ) : null}
                 </TabsTrigger>
               ))}
             </div>
@@ -517,6 +599,13 @@ export function KonfigurimeConfigurator({
         submitKonfigurime={submitKonfigurime}
         onGoToTab={setActiveTab}
         compact={activeTab !== "kompania"}
+        completeSummary={(showSummary) => (
+          <CompanyReadinessBar
+            checks={readiness}
+            onGoToTab={setActiveTab}
+            onShowSetupSummary={showSummary}
+          />
+        )}
         onEmployeesCreated={(created) =>
           setEmployeeOptions((prev) => [
             ...prev,
@@ -1122,39 +1211,40 @@ export function KonfigurimeConfigurator({
               <CardHeader>
                 <CardTitle>Njoftimet</CardTitle>
                 <CardDescription>
-                  Çelësat e kompanisë për radhët e njoftimeve — përdoren nga procesori i njoftimeve.
+                  Zgjidhni çfarë shfaqet te «Sot për ty», në Paneli dhe te zilja. Gabimet që prekin pagën
+                  (p.sh. pagë nën minimalen) shfaqen gjithmonë.
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="-mx-4 -my-3 divide-y divide-line-soft">
                   <NotificationToggle
                     id="notify-contract-expiry"
-                    title="Kontrata afër skadimit"
-                    description="Sinjal kur kontratat qëndrojnë pa rinovim."
+                    title="Kontratat që skadojnë"
+                    description="Detyrë kur një kontratë afron fundin pa u rinovuar."
                     checked={cfg.notifyContractExpiring}
                     disabled={locked}
                     onCheckedChange={(v) => setCfg((c) => ({ ...c, notifyContractExpiring: v }))}
                   />
                   <NotificationToggle
                     id="notify-payroll"
-                    title="Payroll reminders"
-                    description="Para afateve të përpunimit të pagës."
+                    title="Pagat dhe ATK"
+                    description="Kujtesa për pagën e muajit, deklarimin dhe pagesën në ATK."
                     checked={cfg.notifyPayrollReminders}
                     disabled={locked}
                     onCheckedChange={(v) => setCfg((c) => ({ ...c, notifyPayrollReminders: v }))}
                   />
                   <NotificationToggle
                     id="notify-leave"
-                    title="Leave approvals"
-                    description="Kërkesat në pritje të vendimit."
+                    title="Kërkesat për pushim"
+                    description="Kërkesat që presin miratimin tuaj."
                     checked={cfg.notifyLeaveApprovals}
                     disabled={locked}
                     onCheckedChange={(v) => setCfg((c) => ({ ...c, notifyLeaveApprovals: v }))}
                   />
                   <NotificationToggle
                     id="notify-warnings"
-                    title="Employee warnings"
-                    description="Për incidentet ose dokumentacionin e paplotë."
+                    title="Dosja e punonjësve"
+                    description="Letërnjoftim, IBAN, pagë ose kontratë që mungon, dokumente që skadojnë, fundi i provës."
                     checked={cfg.notifyEmployeeWarnings}
                     disabled={locked}
                     onCheckedChange={(v) => setCfg((c) => ({ ...c, notifyEmployeeWarnings: v }))}
@@ -1172,11 +1262,19 @@ export function KonfigurimeConfigurator({
       </Tabs>
 
       {/* Sits just above the app's bottom nav, which owns bottom-0 on phones. */}
-      <div className="fixed inset-x-0 bottom-[calc(3.375rem+max(0.25rem,env(safe-area-inset-bottom)))] z-40 border-t border-line bg-white/95 px-3 py-2 backdrop-blur md:hidden">
-        <Button type="submit" form="konfigurime-form" className="h-11 w-full text-[15px]" size="lg" disabled={locked}>
-          {pending ? "Duke ruajtur…" : "Ruaj ndryshimet"}
-        </Button>
-      </div>
+      {activeSection ? (
+        <div className="fixed inset-x-0 bottom-[calc(3.375rem+max(0.25rem,env(safe-area-inset-bottom)))] z-40 border-t border-line bg-white/95 px-3 py-2 backdrop-blur md:hidden">
+          <Button
+            type="submit"
+            form="konfigurime-form"
+            className="h-11 w-full text-[15px]"
+            size="lg"
+            disabled={!canSaveSection}
+          >
+            {pending ? "Duke ruajtur…" : `Ruaj «${SECTION_LABEL[activeSection]}»`}
+          </Button>
+        </div>
+      ) : null}
     </>
   );
 }

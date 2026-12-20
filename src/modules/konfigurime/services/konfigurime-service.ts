@@ -333,6 +333,9 @@ export async function persistKonfigurimeSave(
       update: cfgData,
     });
 
+    // No signers sent (a section save before any were chosen): leave the stored
+    // signer rows and their mirror in company settings exactly as they are.
+    const touchReps = payload.representatives.length > 0;
     const employeeIds = Array.from(new Set(payload.representatives.map((r) => r.employeeId)));
     const employeeRows = await tx.employee.findMany({
       where: { id: { in: employeeIds }, companyId },
@@ -362,8 +365,8 @@ export async function persistKonfigurimeSave(
       };
     });
 
-    await tx.authorizedRepresentative.deleteMany({ where: { companyId } });
-    if (reps.length > 0) {
+    if (touchReps) {
+      await tx.authorizedRepresentative.deleteMany({ where: { companyId } });
       await tx.authorizedRepresentative.createMany({ data: reps });
     }
 
@@ -378,13 +381,15 @@ export async function persistKonfigurimeSave(
         authorizedSignatureStorageKey: primary?.signatureStorageKey ?? null,
         authorizedStampStorageKey: primary?.stampStorageKey ?? null,
       },
-      update: {
-        companyLogoStorageKey,
-        authorizedRepresentativeName: primary?.fullName ?? null,
-        authorizedRepresentativePosition: primary?.position ?? null,
-        authorizedSignatureStorageKey: primary?.signatureStorageKey ?? null,
-        authorizedStampStorageKey: primary?.stampStorageKey ?? null,
-      },
+      update: touchReps
+        ? {
+            companyLogoStorageKey,
+            authorizedRepresentativeName: primary?.fullName ?? null,
+            authorizedRepresentativePosition: primary?.position ?? null,
+            authorizedSignatureStorageKey: primary?.signatureStorageKey ?? null,
+            authorizedStampStorageKey: primary?.stampStorageKey ?? null,
+          }
+        : { companyLogoStorageKey },
     });
 
     await syncActivePayrollParameterSet(tx, companyId, payload);
