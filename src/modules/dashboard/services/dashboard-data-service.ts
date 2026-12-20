@@ -20,6 +20,8 @@ import { daysBetweenUtc, endOfUtcDay, startOfUtcDay, utcMonthWindow } from "../h
 import { expiringContractsWhere } from "@/modules/employees/services/contract-expiry-count";
 import { loadPayrollCalendarState } from "./payroll-calendar-state";
 import { buildOperationalAlerts } from "./dashboard-alerts-service";
+import { filterAlertsByPrefs } from "../helpers/notification-prefs";
+import { loadNotificationPrefs } from "./notification-prefs-service";
 import {
   canonicalActivityOperation,
   collapseDashboardActivity,
@@ -707,9 +709,12 @@ async function loadDashboardOperationalDataUncached(
     }),
   ]);
 
-  const calendar = await loadPayrollCalendarState(companyId);
+  const [calendar, prefs] = await Promise.all([
+    loadPayrollCalendarState(companyId),
+    loadNotificationPrefs(companyId),
+  ]);
 
-  const alerts = buildOperationalAlerts({
+  const allAlerts = buildOperationalAlerts({
     ...payloadWithoutAlerts,
     previousPayroll: calendar.previousPayroll,
     payrollSettingsPresent: settingsRow != null,
@@ -725,6 +730,8 @@ async function loadDashboardOperationalDataUncached(
     payrollRowExists: payrollRow != null,
     registerPdfGenerated,
   });
+  // Konfigurime → Njoftimet. The ATK card follows the payroll switch too.
+  const alerts = filterAlertsByPrefs(allAlerts, prefs);
 
-  return { ...payloadWithoutAlerts, alerts, atk: calendar.atk };
+  return { ...payloadWithoutAlerts, alerts, atk: prefs.payroll ? calendar.atk : null };
 }

@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import type { DashboardOperationalPayload } from "../types/dashboard-types";
 import { parseDashboardFilters } from "../helpers/dashboard-time";
 import { buildOperationalAlerts } from "./dashboard-alerts-service";
+import { filterAlertsByPrefs } from "../helpers/notification-prefs";
+import { loadNotificationPrefs } from "./notification-prefs-service";
 import { loadPayrollCalendarState } from "./payroll-calendar-state";
 import { expiringContractsWhere } from "@/modules/employees/services/contract-expiry-count";
 
@@ -155,7 +157,7 @@ export const countOperationalAlerts = cache(async (companyId: string): Promise<n
     contractExpiries: [],
   };
 
-  return buildOperationalAlerts({
+  const alerts = buildOperationalAlerts({
     ...branchInputs,
     payrollSettingsPresent: settingsRow != null,
     belowMinimumEmployees,
@@ -173,5 +175,6 @@ export const countOperationalAlerts = cache(async (companyId: string): Promise<n
     previousPayroll: (await loadPayrollCalendarState(companyId)).previousPayroll,
     payrollRowExists: payrollRow != null,
     registerPdfGenerated: registerPdfCount > 0,
-  }).length;
+  });
+  return filterAlertsByPrefs(alerts, await loadNotificationPrefs(companyId)).length;
 });
