@@ -536,7 +536,9 @@ export function PushimetDashboardClient(props: {
         hidden={tab !== "kerkesat"}
       >
         {/* The company's position today, in one line of numbers. */}
-        <div className="-mx-4 grid grid-cols-2 border-b border-line bg-white md:-mx-6 md:grid-cols-3 xl:grid-cols-5">
+        {/* On phones it is one short row of the three day-to-day numbers, so the
+            decision queue starts on the first screen; balances live in Bilancet. */}
+        <div className="-mx-4 grid grid-cols-3 border-b border-line bg-white md:-mx-6 xl:grid-cols-5">
           <StripCell
             label="Presin vendim"
             value={pendingTotal}
@@ -555,6 +557,7 @@ export function PushimetDashboardClient(props: {
             sub={todayOff.length > 0 ? `${todayNames}${todayOff.length > 3 ? "…" : ""}` : "Të gjithë në punë"}
           />
           <StripCell
+            className="max-md:border-r-0"
             label="Fillojnë në 30 ditë"
             value={props.upcoming.length}
             sub={
@@ -568,11 +571,13 @@ export function PushimetDashboardClient(props: {
             }
           />
           <StripCell
+            desktopOnly
             label={`Ditë të mbetura ${props.calendarYear}`}
-            value={fmtDays(props.balanceTotals.remainingDays)}
+            value={fmtDays(props.balanceTotals.remainingDays, 1)}
             sub={`Përdorur ${fmtDays(props.balanceTotals.usedDays)} · pushim vjetor`}
           />
           <StripCell
+            desktopOnly
             label="Në minus ose skadojnë"
             value={attentionTotal}
             tone={attentionTotal > 0 ? "warning" : undefined}
@@ -1207,14 +1212,23 @@ function StripCell({
   value,
   sub,
   tone,
+  desktopOnly,
+  className = "",
 }: {
   label: string;
   value: ReactNode;
   sub?: ReactNode;
   tone?: "warning";
+  /** Hidden on phones, where the strip keeps only the day-to-day numbers. */
+  desktopOnly?: boolean;
+  className?: string;
 }) {
   return (
-    <div className="min-w-0 border-b border-r border-line-soft px-4 py-2.5 md:px-6 xl:border-b-0 xl:last:border-r-0">
+    <div
+      className={`min-w-0 border-r border-line-soft px-3 py-2 md:border-b md:px-6 md:py-2.5 xl:border-b-0 xl:last:border-r-0 ${
+        desktopOnly ? "hidden md:block" : ""
+      } ${className}`}
+    >
       <p className="truncate text-[11.5px] font-medium text-ink-500">{label}</p>
       <p
         className={`mt-0.5 font-display text-[18px] font-bold leading-tight tabular-nums ${
@@ -1223,7 +1237,7 @@ function StripCell({
       >
         {value}
       </p>
-      {sub ? <p className="mt-0.5 truncate text-[11.5px] text-ink-500">{sub}</p> : null}
+      {sub ? <p className="mt-0.5 hidden truncate text-[11.5px] text-ink-500 md:block">{sub}</p> : null}
     </div>
   );
 }

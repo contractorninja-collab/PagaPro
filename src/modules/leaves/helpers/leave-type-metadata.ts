@@ -90,6 +90,9 @@ export function leaveTypesWithBalance(): LeaveType[] {
  */
 const LEAVE_EVENT_LABELS_SQ: Record<string, string> = {
   LEAVE_REQUESTED: "Kërkesë e re",
+  LEAVE_CREATED: "Krijuar",
+  LEAVE_VALIDATION_WARNINGS: "Paralajmërime",
+  LEAVE_DOCUMENT_SKIPPED: "Dokumenti nuk u gjenerua",
   LEAVE_SUBMITTED: "Dërguar për miratim",
   LEAVE_APPROVED: "Miratuar",
   LEAVE_REJECTED: "Refuzuar",
