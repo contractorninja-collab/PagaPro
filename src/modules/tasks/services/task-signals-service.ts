@@ -2,6 +2,13 @@ import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import { probationEndIso, PROBATION_LEAD_DAYS, PROBATION_TRAIL_DAYS } from "../rules/build-daily-tasks";
 import type { TaskSignals } from "../types";
+import {
+  companyRequiresMedicalCertificate,
+  FINAL_CONTRACT_ARTIFACT,
+  lacksValidDocument,
+  NO_IBAN_WHERE,
+} from "@/modules/employee-documents/services/dossier-status-service";
+import { IDENTITY_DOCUMENT_TYPES } from "@/modules/employee-documents/helpers/document-types";
 
 function ymd(iso: string): [number, number, number] {
   const [y = 1970, m = 1, d = 1] = iso.slice(0, 10).split("-").map(Number);
@@ -36,20 +43,15 @@ export const loadTaskSignals = cache(
     const floorYear = Math.floor(floorIdx / 12);
     const floorMonth = (floorIdx % 12) + 1;
 
-    const [noContract, missingIban, salaryPending, probation, unpaid] = await Promise.all([
+    const requireMedical = await companyRequiresMedicalCertificate(companyId);
+    const [noContract, missingIban, salaryPending, probation, unpaid, missingIdentity, missingMedical] =
+      await Promise.all([
       // "Done" = a final generated contract exists (the user's rule for now).
       prisma.employee.findMany({
         where: {
           ...active,
           employmentType: "EMPLOYEE",
-          documentGenerationArtifacts: {
-            none: {
-              documentCategory: "CONTRACT",
-              kind: "ARCHIVED_FINAL",
-              isArchived: false,
-              generationStatus: "SUCCEEDED",
-            },
-          },
+          documentGenerationArtifacts: { none: FINAL_CONTRACT_ARTIFACT },
         },
         select: { id: true, firstName: true, lastName: true, hireDate: true },
         orderBy: [{ hireDate: "desc" }],
@@ -57,11 +59,7 @@ export const loadTaskSignals = cache(
       }),
       // Both records are kept in step on save; an employee with neither has no account.
       prisma.employee.findMany({
-        where: {
-          ...active,
-          OR: [{ bankAccountIban: null }, { bankAccountIban: "" }],
-          bankAccounts: { none: { iban: { not: "" } } },
-        },
+        where: { ...active, ...NO_IBAN_WHERE },
         select: { id: true, firstName: true, lastName: true },
         orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
         take: 50,
@@ -101,6 +99,26 @@ export const loadTaskSignals = cache(
         },
         select: { payroll: { select: { id: true, year: true, month: true } } },
       }),
+      // Letërnjoftim or passport, not expired — required for everyone on the payroll.
+      prisma.employee.findMany({
+        where: { ...active, ...lacksValidDocument(IDENTITY_DOCUMENT_TYPES, now) },
+        select: { id: true, firstName: true, lastName: true },
+        orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+        take: 50,
+      }),
+      // Only when the company asked for it in Konfigurime.
+      requireMedical
+        ? prisma.employee.findMany({
+            where: {
+              ...active,
+              employmentType: "EMPLOYEE",
+              ...lacksValidDocument(["MEDICAL_CERTIFICATE"], now),
+            },
+            select: { id: true, firstName: true, lastName: true },
+            orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+            take: 50,
+          })
+        : Promise.resolve([]),
     ]);
 
     const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
@@ -123,6 +141,8 @@ export const loadTaskSignals = cache(
       })),
       missingIban: missingIban.map((e) => ({ employeeId: e.id, name: fullName(e) })),
       salaryPending: salaryPending.map((e) => ({ employeeId: e.id, name: fullName(e) })),
+      missingIdentity: missingIdentity.map((e) => ({ employeeId: e.id, name: fullName(e) })),
+      missingMedical: missingMedical.map((e) => ({ employeeId: e.id, name: fullName(e) })),
       probationEnding,
       atkUnpaid: unpaid
         .map((f) => f.payroll)

@@ -610,6 +610,10 @@ model CompanyConfiguration {
   notifyLeaveApprovals   Boolean @default(true)
   notifyEmployeeWarnings Boolean @default(true)
 
+  /// Some businesses (food, health, childcare) need a medical certificate in
+  /// every employee's dossier. Off by default: it then counts as optional.
+  requireMedicalCertificate Boolean @default(false)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -2794,6 +2798,20 @@ enum EmployeeDocumentCategory {
   TJERA
 }
 
+/// What a dossier file is, beyond its folder. Drives the "Dosja" checklist and
+/// the missing-document tasks; the folder (category) follows from it.
+enum EmployeeDocumentType {
+  ID_CARD
+  PASSPORT
+  RESIDENCE_PERMIT
+  WORK_PERMIT
+  DIPLOMA
+  CERTIFICATE
+  MEDICAL_CERTIFICATE
+  SIGNED_CONTRACT
+  OTHER
+}
+
 model EmployeeDocument {
   id String @id @default(cuid())
 
@@ -2804,6 +2822,8 @@ model EmployeeDocument {
   employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
   category EmployeeDocumentCategory
+  /// Null for files uploaded before types existed.
+  documentType EmployeeDocumentType?
   title    String
   note     String? @db.Text
 
@@ -2836,6 +2856,7 @@ model EmployeeDocument {
   updatedAt DateTime @updatedAt
 
   @@index([companyId, employeeId, isArchived, category])
+  @@index([companyId, documentType])
   @@index([companyId, expiresAt])
   @@index([companyId, createdAt])
   @@index([supersedesId])

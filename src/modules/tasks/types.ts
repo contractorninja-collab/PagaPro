@@ -19,6 +19,8 @@ export type TaskKind =
   | "no-contract"
   | "iban-missing"
   | "salary-missing"
+  | "id-missing"
+  | "medical-missing"
   | "probation"
   | "alert";
 
@@ -63,6 +65,10 @@ export interface TaskSignals {
   noContract: Array<TaskEmployeeRef & { hireDateIso: string }>;
   missingIban: TaskEmployeeRef[];
   salaryPending: TaskEmployeeRef[];
+  /** No valid letërnjoftim or passport in the dossier. */
+  missingIdentity: TaskEmployeeRef[];
+  /** No valid medical certificate — only filled when the company requires one. */
+  missingMedical: TaskEmployeeRef[];
   probationEnding: Array<TaskEmployeeRef & { endIso: string }>;
   atkUnpaid: Array<{ year: number; month: number; payrollId: string; dueIso: string }>;
 }

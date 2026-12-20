@@ -66,6 +66,7 @@ export const konfigurimeConfigurationSchema = z.object({
   notifyPayrollReminders: z.boolean(),
   notifyLeaveApprovals: z.boolean(),
   notifyEmployeeWarnings: z.boolean(),
+  requireMedicalCertificate: z.boolean().optional(),
 });
 
 export const konfigurimeCompanySchema = z.object({

@@ -15,6 +15,8 @@ const NO_SIGNALS: TaskSignals = {
   noContract: [],
   missingIban: [],
   salaryPending: [],
+  missingIdentity: [],
+  missingMedical: [],
   probationEnding: [],
   atkUnpaid: [],
 };
@@ -215,6 +217,41 @@ describe("buildDailyTasks", () => {
       href: "/dokumentet?category=CONTRACT#dokument-i-ri",
     });
     expect(t?.items?.[0]?.hint).toBe("Punësuar më 1 Dhjetor");
+  });
+
+  it("links each employee without an ID straight to the upload, with the type chosen", () => {
+    const [t] = buildDailyTasks(
+      input({
+        signals: {
+          ...NO_SIGNALS,
+          missingIdentity: [
+            { employeeId: "a", name: "Ardit Hoxha" },
+            { employeeId: "b", name: "Besa Gashi" },
+          ],
+        },
+      }),
+    );
+    expect(t).toMatchObject({
+      key: "id-missing",
+      title: "2 punonjës pa letërnjoftim në dosje",
+      section: "week",
+      dismissible: false,
+    });
+    expect(t?.items?.map((i) => i.href)).toEqual([
+      "/punonjesit/a?ngarko=ID_CARD",
+      "/punonjesit/b?ngarko=ID_CARD",
+    ]);
+  });
+
+  it("names the one employee without a medical certificate", () => {
+    const [t] = buildDailyTasks(
+      input({ signals: { ...NO_SIGNALS, missingMedical: [{ employeeId: "a", name: "Ardit Hoxha" }] } }),
+    );
+    expect(t).toMatchObject({
+      key: "medical-missing",
+      title: "Ardit Hoxha nuk ka vërtetim mjekësor",
+      href: "/punonjesit/a?ngarko=MEDICAL_CERTIFICATE",
+    });
   });
 
   it("moves missing salaries to Sot and critical in the last 3 days of the month", () => {

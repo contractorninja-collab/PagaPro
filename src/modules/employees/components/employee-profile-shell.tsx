@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { DocumentCategory, EmploymentStatus } from "@prisma/client";
+import type { DocumentCategory, EmployeeDocumentType, EmploymentStatus } from "@prisma/client";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, Download, FileText, FolderOpen, MoreVertical, Pencil, TrendingUp } from "lucide-react";
@@ -63,6 +63,10 @@ import {
 import { EmployeeDocumentUploadDialog } from "@/modules/employee-documents/components/employee-document-upload-dialog";
 import { DocumentQuickView, type QuickViewTarget } from "@/modules/employee-documents/components/document-quick-view";
 import { EmployeeDocumentsFolders } from "@/modules/employee-documents/components/employee-documents-folders";
+import {
+  DossierChecklist,
+  type DossierChecklistData,
+} from "@/modules/employee-documents/components/dossier-checklist";
 import type { EmployeeDossierBundle } from "@/modules/employee-documents/types/employee-document-types";
 
 export interface EmployeeGeneratedDocSummary {
@@ -1383,6 +1387,10 @@ export function EmployeeProfileShell(props: {
   timeClockEnabled?: boolean;
   /** Years with finalized payroll months — each gets a tax-certificate button. */
   taxStatementYears?: number[];
+  /** "Dosja 2/3" — computed server-side from document types, contract and IBAN. */
+  dossierChecklist?: DossierChecklistData;
+  /** From `?ngarko=TYPE` (a "Sot për ty" task): open Dokumentet with the upload ready. */
+  uploadRequestType?: EmployeeDocumentType | null;
 }) {
   const {
     employee: initial,
@@ -1432,7 +1440,15 @@ export function EmployeeProfileShell(props: {
     setSheetOpen(true);
   }, [openEditDocuments, mayEdit]);
 
-  const [tab, setTab] = useState("summary");
+  const [tab, setTab] = useState(props.uploadRequestType ? "documents" : "summary");
+  const [uploadRequest, setUploadRequest] = useState<{ type: EmployeeDocumentType; nonce: number } | null>(
+    props.uploadRequestType ? { type: props.uploadRequestType, nonce: 1 } : null,
+  );
+  const requestUpload = (type: EmployeeDocumentType) => {
+    setTab("documents");
+    setUploadRequest((prev) => ({ type, nonce: (prev?.nonce ?? 0) + 1 }));
+  };
+  const checklist = props.dossierChecklist;
   const [formFocus, setFormFocus] = useState<EmployeeFormFocus | null>(openEditDocuments ? "documents" : null);
 
   const openForm = (focus: EmployeeFormFocus | null) => {
@@ -1474,6 +1490,15 @@ export function EmployeeProfileShell(props: {
       key: "documents",
       text: "Dosja është e paplotë — mungojnë dokumente.",
       action: mayEdit ? { label: "Rregullo", onClick: () => openForm("documents") } : undefined,
+    });
+  }
+  for (const item of checklist?.items ?? []) {
+    if (item.done || !item.required || !item.uploadType || isTerminated) continue;
+    const type = item.uploadType;
+    attention.push({
+      key: `dossier-${item.key}`,
+      text: item.note ? `${item.label}: ${item.note.toLowerCase()}.` : `Mungon në dosje: ${item.label.toLowerCase()}.`,
+      action: canWriteDocumentsTab ? { label: "Ngarko", onClick: () => requestUpload(type) } : undefined,
     });
   }
   if (permitExpiresSoon(employee)) {
@@ -1581,6 +1606,11 @@ export function EmployeeProfileShell(props: {
           status={
             <>
               <SubBarStatus tone={statusTone}>{EMPLOYMENT_STATUS_LABELS[employee.status]}</SubBarStatus>
+              {checklist && !isTerminated ? (
+                <SubBarStatus tone={checklist.done === checklist.total ? "success" : "warning"}>
+                  Dosja {checklist.done}/{checklist.total}
+                </SubBarStatus>
+              ) : null}
               {employee.employmentType === "CONTRACTOR" ? (
                 <SubBarStatus tone="neutral">{EMPLOYMENT_TYPE_LABELS.CONTRACTOR}</SubBarStatus>
               ) : null}
@@ -1703,10 +1733,30 @@ export function EmployeeProfileShell(props: {
                       <EmployeeDocumentUploadDialog
                         employeeId={dossier.employeeId}
                         canSeeSensitive={dossier.viewerSeesSensitive}
+                        request={uploadRequest}
                       />
                     ) : null
                   }
                 >
+                  {checklist ? (
+                    <div className="mb-4">
+                      <DossierChecklist
+                        data={checklist}
+                        canUpload={canWriteDocumentsTab}
+                        onUpload={requestUpload}
+                        onAction={{
+                          contract: canWriteDocumentsTab
+                            ? () =>
+                                router.push(
+                                  `/dokumentet?category=CONTRACT&employeeId=${encodeURIComponent(employee.id)}#dokument-i-ri`,
+                                )
+                            : undefined,
+                          iban: mayEdit ? () => openForm("bank") : undefined,
+                        }}
+                        actionLabels={{ contract: "Krijo kontratën", iban: "Shto IBAN" }}
+                      />
+                    </div>
+                  ) : null}
                   <EmployeeDocumentsFolders
                     bundle={dossier}
                     todayIso={todayIso ?? new Date().toISOString()}

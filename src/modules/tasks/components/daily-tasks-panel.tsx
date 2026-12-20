@@ -14,7 +14,9 @@ import {
   Clock,
   FileSignature,
   FileText,
+  IdCard,
   Landmark,
+  Stethoscope,
   MoreHorizontal,
   UserCheck,
   Wallet,
@@ -61,6 +63,8 @@ const KIND_ICONS: Record<TaskKind, LucideIcon> = {
   "no-contract": FileSignature,
   "iban-missing": Banknote,
   "salary-missing": Wallet,
+  "id-missing": IdCard,
+  "medical-missing": Stethoscope,
   probation: UserCheck,
   alert: AlertTriangle,
 };

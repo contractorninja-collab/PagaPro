@@ -14,6 +14,7 @@ import {
   deleteEmployeeDocumentSchema,
   uploadEmployeeDocumentPayloadSchema,
 } from "@/modules/employee-documents/validations/employee-document-schemas";
+import { isSensitiveCategory } from "@/modules/employee-documents/services/employee-document-file";
 
 export type EmployeeDocumentActionResult<T = undefined> =
   | { ok: true; data?: T }
@@ -48,6 +49,15 @@ export async function uploadEmployeeDocumentAction(
     return { ok: false, error: first?.message ?? "Të dhëna të pavlefshme." };
   }
 
+  // Medical and disciplinary files are special-category data: whoever cannot
+  // read them cannot add one either (they would not see their own upload).
+  if (
+    isSensitiveCategory(parsed.data.category) &&
+    !can(permissionSubjectOf(ctx.context), "documents.sensitive")
+  ) {
+    return { ok: false, error: "Nuk keni leje për dokumente mjekësore ose disiplinore." };
+  }
+
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) {
     return { ok: false, error: "Zgjidhni një skedar." };
@@ -57,6 +67,7 @@ export async function uploadEmployeeDocumentAction(
     companyId,
     employeeId: parsed.data.employeeId,
     category: parsed.data.category,
+    documentType: parsed.data.documentType ?? null,
     title: parsed.data.title,
     note: parsed.data.note ?? null,
     originalFilename: file.name,
