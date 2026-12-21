@@ -22,6 +22,7 @@ import {
   updateDisplayNameAction,
 } from "@/modules/account/actions/account-actions";
 import type { AccountOverview } from "@/modules/account/services/account-service";
+import { AvatarEditor } from "@/modules/account/components/avatar-editor";
 
 const ROLE_LABELS: Record<CompanyMembershipRole, string> = {
   OWNER: "Pronar",
@@ -69,8 +70,11 @@ function AccountCard({ overview }: { overview: AccountOverview }) {
     <Card>
       <CardHeader>
         <CardTitle>Llogaria</CardTitle>
-        <CardDescription>Emri juaj shfaqet në dokumente si personi që i përgatit ose i miraton.</CardDescription>
+        <CardDescription>Fotografia dhe emri juaj. Emri shfaqet në dokumente si personi që i përgatit ose i miraton.</CardDescription>
       </CardHeader>
+      <CardContent className="border-b border-line-soft">
+        <AvatarEditor url={overview.avatarUrl} label={overview.displayName ?? overview.email} />
+      </CardContent>
       <form onSubmit={save} noValidate>
         <CardContent className="space-y-3">
           <div className="space-y-1.5">

@@ -47,6 +47,8 @@ export interface SessionUser {
   status: "INVITED" | "ACTIVE" | "DISABLED";
   isPlatformAdmin: boolean;
   mustChangePassword: boolean;
+  avatarKey: string | null;
+  avatarUpdatedAt: Date | null;
 }
 
 /** Resolves the logged-in user from the session cookie. Cached per request. */
@@ -67,6 +69,8 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
           status: true,
           isPlatformAdmin: true,
           mustChangePassword: true,
+          avatarKey: true,
+          avatarUpdatedAt: true,
         },
       },
     },

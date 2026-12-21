@@ -4,6 +4,11 @@ import { revalidatePath } from "next/cache";
 import { companyContextErrorMessage, getCompanyContext } from "@/server/company-context";
 import { destroyOtherSessionsForUser } from "@/modules/auth/services/session";
 import { updateDisplayName } from "@/modules/account/services/account-service";
+import {
+  AVATAR_MAX_UPLOAD_BYTES,
+  removeUserAvatar,
+  setUserAvatar,
+} from "@/modules/account/services/avatar-service";
 import { displayNameSchema } from "@/modules/account/validations/account-schemas";
 
 export type AccountActionResult<T = undefined> =
@@ -46,5 +51,48 @@ export async function signOutOtherDevicesAction(): Promise<AccountActionResult<{
   } catch (err) {
     console.error("[signOutOtherDevicesAction] unexpected:", err);
     return { ok: false, error: "Daljet nga pajisjet e tjera dështuan. Provoni përsëri." };
+  }
+}
+
+export async function uploadAvatarAction(formData: FormData): Promise<AccountActionResult<{ url: string }>> {
+  const ctx = await getCompanyContext();
+  if (!ctx.ok) return { ok: false, error: companyContextErrorMessage(ctx.reason) };
+
+  const file = formData.get("photo");
+  if (!(file instanceof Blob) || file.size === 0) return { ok: false, error: "Zgjidhni një fotografi." };
+  if (file.size > AVATAR_MAX_UPLOAD_BYTES) return { ok: false, error: "Fotografia është shumë e madhe." };
+
+  try {
+    const res = await setUserAvatar(ctx.context.user.id, Buffer.from(await file.arrayBuffer()));
+    if (!res.ok) {
+      return {
+        ok: false,
+        error:
+          res.code === "TOO_LARGE"
+            ? "Fotografia është shumë e madhe."
+            : res.code === "NOT_FOUND"
+              ? "Llogaria nuk u gjet."
+              : "Skedari nuk është fotografi e vlefshme (JPG, PNG ose WebP).",
+      };
+    }
+    // The photo is in the top bar of every page.
+    revalidatePath("/", "layout");
+    return { ok: true, data: { url: res.url } };
+  } catch (err) {
+    console.error("[uploadAvatarAction] unexpected:", err);
+    return { ok: false, error: "Fotografia nuk u ruajt. Provoni përsëri." };
+  }
+}
+
+export async function removeAvatarAction(): Promise<AccountActionResult> {
+  const ctx = await getCompanyContext();
+  if (!ctx.ok) return { ok: false, error: companyContextErrorMessage(ctx.reason) };
+  try {
+    await removeUserAvatar(ctx.context.user.id);
+    revalidatePath("/", "layout");
+    return { ok: true };
+  } catch (err) {
+    console.error("[removeAvatarAction] unexpected:", err);
+    return { ok: false, error: "Fotografia nuk u hoq. Provoni përsëri." };
   }
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { UserAvatar } from "@/components/patterns/user-avatar";
 import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -31,21 +32,13 @@ export interface TopNavCompanyOption {
 /** Center tabs = the 7 workforce modules; Konfigurimet lives under the company pill. */
 const NAV_TABS = SIDEBAR_MODULES.filter((m) => m.href !== "/konfigurime");
 
-function initialsOf(label: string | null | undefined): string {
-  const trimmed = label?.trim();
-  if (!trimmed) return "PR";
-  const parts = trimmed.split(/\s+/);
-  const first = parts[0]?.[0] ?? "";
-  const second = parts.length > 1 ? parts[parts.length - 1]?.[0] ?? "" : parts[0]?.[1] ?? "";
-  return `${first}${second}`.toUpperCase() || "PR";
-}
-
 export function AppTopNav({
   activeCompanyLabel,
   activeCompanyId,
   companies = [],
   userLabel,
   userEmail,
+  userAvatarUrl = null,
   alertCount = 0,
   timeClockEnabled = false,
   navCounts,
@@ -56,6 +49,8 @@ export function AppTopNav({
   companies?: TopNavCompanyOption[];
   userLabel?: string | null;
   userEmail?: string | null;
+  /** Versioned URL of the person's photo; null shows initials. */
+  userAvatarUrl?: string | null;
   alertCount?: number;
   navCounts?: NavCounts;
   /** Companies without the badge clock see no Prezenca tab — nothing changes for them. */
@@ -185,15 +180,21 @@ export function AppTopNav({
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-blue text-[11px] font-bold text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
               aria-label="Profili"
             >
-              {initialsOf(userLabel ?? userEmail)}
+              <UserAvatar url={userAvatarUrl} label={userLabel ?? userEmail} className="h-7 w-7 text-[11px]" />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
-            <DropdownMenuLabel className="truncate">
-              {userLabel?.trim() || userEmail || "Llogaria"}
+            <DropdownMenuLabel className="flex items-center gap-2.5 py-2">
+              <UserAvatar url={userAvatarUrl} label={userLabel ?? userEmail} className="h-8 w-8 text-[11.5px]" />
+              <span className="min-w-0">
+                <span className="block truncate">{userLabel?.trim() || userEmail || "Llogaria"}</span>
+                {userLabel?.trim() && userEmail ? (
+                  <span className="block truncate text-[11.5px] font-normal text-ink-500">{userEmail}</span>
+                ) : null}
+              </span>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild className="cursor-pointer">

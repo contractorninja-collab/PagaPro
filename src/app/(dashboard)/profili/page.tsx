@@ -16,7 +16,7 @@ export default async function ProfiliPage() {
 
   return (
     <>
-      <AppSubBar title="Profili im" description="Llogaria juaj në PagaPRO: emri, kompanitë dhe siguria." />
+      <AppSubBar title="Profili im" description="Llogaria juaj në PagaPRO: fotografia, emri, kompanitë dhe siguria." />
       <AccountPageClient overview={overview} />
     </>
   );
