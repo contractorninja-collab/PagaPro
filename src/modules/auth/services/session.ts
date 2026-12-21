@@ -93,3 +93,34 @@ export async function destroySession(): Promise<void> {
 export async function destroyAllSessionsForUser(userId: string): Promise<void> {
   await prisma.session.deleteMany({ where: { userId } });
 }
+
+/** The hash of the current request's session token, or null when there is none. */
+export async function currentSessionTokenHash(): Promise<string | null> {
+  const jar = await cookies();
+  const token = jar.get(SESSION_COOKIE)?.value;
+  return token ? hashToken(token) : null;
+}
+
+/**
+ * "Log out other devices": every live session of the user except this one.
+ * Returns how many were ended. Without a current session it ends nothing —
+ * deleting them all would also sign out the person pressing the button.
+ */
+export async function destroyOtherSessionsForUser(userId: string): Promise<number> {
+  const keep = await currentSessionTokenHash();
+  if (!keep) return 0;
+  const res = await prisma.session.deleteMany({ where: { userId, tokenHash: { not: keep } } });
+  return res.count;
+}
+
+/** Live sessions of the user other than this one (expired rows are not counted). */
+export async function countOtherSessionsForUser(userId: string): Promise<number> {
+  const keep = await currentSessionTokenHash();
+  return prisma.session.count({
+    where: {
+      userId,
+      expiresAt: { gt: new Date() },
+      ...(keep ? { tokenHash: { not: keep } } : {}),
+    },
+  });
+}
