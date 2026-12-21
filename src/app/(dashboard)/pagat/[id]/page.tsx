@@ -3,6 +3,10 @@ import { notFound } from "next/navigation";
 import { PayrollDetailClient } from "@/modules/payroll/components/payroll-detail-client";
 import { getPayrollDetailDto } from "@/modules/payroll/services/payroll-period-service";
 import { getCompanyContext, requireCompanyContextPage } from "@/server/company-context";
+import { isAtkStatusEligible } from "@/modules/payroll/atk/atk-export-eligibility";
+import { kosovoTodayIso } from "@/modules/payroll/atk/atk-overview";
+import { getSalaryPaymentStatus } from "@/modules/payroll/salary-payment/salary-payment-service";
+import { companyWhatsAppEnabled } from "@/modules/notifications/services/employee-whatsapp-queue";
 
 export async function generateMetadata({
   params,
@@ -52,11 +56,34 @@ export default async function PayrollDetailPage({
   }
   if (!data) notFound();
 
+  // Approved months get the "Pagat u paguan" step. Read apart from the payroll
+  // DTO so a failure here cannot take the payroll page down with it.
+  let salaryPayment;
+  if (isAtkStatusEligible(data.payroll.status)) {
+    try {
+      const [status, whatsappEnabled] = await Promise.all([
+        getSalaryPaymentStatus(companyId, id),
+        companyWhatsAppEnabled(companyId),
+      ]);
+      salaryPayment = {
+        payrollId: id,
+        monthLabel: data.payroll.monthLabel,
+        status,
+        whatsappEnabled,
+        today: kosovoTodayIso(new Date()),
+        minDate: `${data.payroll.year}-${String(data.payroll.month).padStart(2, "0")}-01`,
+      };
+    } catch (err) {
+      console.error("[pagapro] PayrollDetailPage: salary payment status failed", err);
+    }
+  }
+
   // From the Paneli "Deklaro" task: open on the ATK tab with the download highlighted.
   const declare = query.deklaro === "1";
   return (
     <PayrollDetailClient
       data={data}
+      salaryPayment={salaryPayment}
       initialTab={query.tab === "atk" || declare ? "atk" : undefined}
       highlightAtkDownload={declare}
     />

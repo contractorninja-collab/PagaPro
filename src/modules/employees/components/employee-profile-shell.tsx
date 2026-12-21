@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useCan } from "@/components/layout/capability-provider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WhatsAppConsentField } from "@/modules/notifications/components/whatsapp-consent-field";
 import { cn } from "@/lib/utils";
 import {
   getEmployeeDetailAction,
@@ -628,6 +629,14 @@ function SummaryTab({
               <Field label="Gjinia" value={e.gender ? GENDER_LABELS[e.gender] : "—"} />
               <Field label="Telefoni" value={e.phone || "—"} className="tabular-nums" />
               <Field label="Email" value={e.email || "—"} />
+              {e.status === "TERMINATED" ? null : (
+                <WhatsAppConsentField
+                  employeeId={e.id}
+                  phone={e.phone}
+                  consentAt={e.whatsappConsentAt}
+                  canEdit={mayEdit}
+                />
+              )}
               <Field
                 label="Adresa"
                 value={[e.addressLine, e.addressCity].filter(Boolean).join(", ") || "—"}

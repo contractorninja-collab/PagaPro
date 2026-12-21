@@ -79,6 +79,8 @@ export interface EmployeeDetailDto {
   dateOfBirth: string | null;
   gender: Gender | null;
   phone: string | null;
+  /** When HR recorded the employee's consent to WhatsApp messages; null = none. */
+  whatsappConsentAt: string | null;
   email: string | null;
   addressLine: string | null;
   addressCity: string | null;

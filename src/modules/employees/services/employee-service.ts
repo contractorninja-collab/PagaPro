@@ -262,6 +262,7 @@ export async function getEmployeeById(
     dateOfBirth: e.dateOfBirth ? toIso(e.dateOfBirth) : null,
     gender: e.gender,
     phone: e.phone,
+    whatsappConsentAt: e.whatsappConsentAt ? toIso(e.whatsappConsentAt) : null,
     email: e.email,
     addressLine: e.addressLine,
     addressCity: e.addressCity,

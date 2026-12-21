@@ -38,7 +38,7 @@ export const SECTION_CONFIG_KEYS = {
     "allowNegativeAnnualLeaveBalance",
     "medicalLeavePolicyNote",
   ],
-  njoftimet: ["notifyContractExpiring", "notifyPayrollReminders", "notifyLeaveApprovals", "notifyEmployeeWarnings"],
+  njoftimet: ["notifyContractExpiring", "notifyPayrollReminders", "notifyLeaveApprovals", "notifyEmployeeWarnings", "notifyEmployeesWhatsApp"],
 } as const satisfies Record<SavableSection, readonly string[]>;
 
 /** Stored configuration with this section's keys taken from the draft. */

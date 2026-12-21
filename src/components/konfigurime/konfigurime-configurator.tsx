@@ -419,6 +419,7 @@ export function KonfigurimeConfigurator({
         notifyPayrollReminders: cfgOut.notifyPayrollReminders,
         notifyLeaveApprovals: cfgOut.notifyLeaveApprovals,
         notifyEmployeeWarnings: cfgOut.notifyEmployeeWarnings,
+        notifyEmployeesWhatsApp: cfgOut.notifyEmployeesWhatsApp,
         requireMedicalCertificate: cfgOut.requireMedicalCertificate,
       },
     };
@@ -1196,6 +1197,17 @@ export function KonfigurimeConfigurator({
                     checked={cfg.notifyEmployeeWarnings}
                     disabled={locked}
                     onCheckedChange={(v) => setCfg((c) => ({ ...c, notifyEmployeeWarnings: v }))}
+                  />
+                </div>
+                <h3 className="mt-6 text-[13px] font-semibold text-ink-900">Për punonjësit</h3>
+                <div className="-mx-4 mt-1 divide-y divide-line-soft">
+                  <NotificationToggle
+                    id="notify-employees-whatsapp"
+                    title="Njoftime me WhatsApp"
+                    description="Punonjësit marrin mesazh kur pagat shënohen të paguara dhe kur kërkesa për pushim miratohet ose refuzohet. Vetëm punonjësit me pëlqim të shënuar në profil; pa shuma në mesazh."
+                    checked={cfg.notifyEmployeesWhatsApp}
+                    disabled={locked}
+                    onCheckedChange={(v) => setCfg((c) => ({ ...c, notifyEmployeesWhatsApp: v }))}
                   />
                 </div>
               </CardContent>
