@@ -4,7 +4,8 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { LEAVE_TIMELINE } from "@/modules/leaves/constants/timeline";
 import { LEAVE_ENGINE_RULE_VERSION } from "@/modules/leaves/constants/rule-versions";
-import { defaultPaidAndPayrollFlags } from "@/modules/leaves/helpers/leave-type-metadata";
+import { defaultPaidAndPayrollFlags, LEAVE_TYPE_LABELS_SQ } from "@/modules/leaves/helpers/leave-type-metadata";
+import { formatLeaveRange } from "@/modules/leaves/helpers/leave-date-range";
 import { computeLeaveMetrics } from "@/modules/leaves/services/leave-calculation-service";
 import { syncLeaveBalancesForEmployeeYear } from "@/modules/leaves/services/leave-balance-service";
 import { autoGenerateLeaveDocumentOnApproval } from "@/modules/leaves/services/leave-auto-document-service";
@@ -215,7 +216,11 @@ export async function createDraftLeaveRequest(params: {
     leaveId: row.id,
     eventType: "LEAVE_CREATED",
     title: "Kërkesë pushimi (draft)",
-    body: `${params.type}: ${params.startDate.toISOString().slice(0, 10)} / ${params.endDate.toISOString().slice(0, 10)}`,
+    body: `${LEAVE_TYPE_LABELS_SQ[params.type]} · ${formatLeaveRange(
+      params.startDate.toISOString(),
+      params.endDate.toISOString(),
+      dayPart,
+    )}`,
   });
 
   await appendLeaveDomainActivity({

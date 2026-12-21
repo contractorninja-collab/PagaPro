@@ -46,3 +46,23 @@ export function formatLeaveRange(
   if (a.y === b.y) return `${a.d} ${month(a)} → ${b.d} ${month(b)} ${b.y}`;
   return `${a.d} ${month(a)} ${a.y} → ${b.d} ${month(b)} ${b.y}`;
 }
+
+/**
+ * Leave-created timeline rows used to be written as "PUSHIM_VJETOR: 2026-12-28 / 2026-12-28"
+ * — the enum and ISO dates, shown verbatim in the activity feed. New rows are
+ * written in words; this reads the old ones the same way. Anything else passes through.
+ */
+const LEGACY_LEAVE_BODY = /^([A-Z_]+): (\d{4}-\d{2}-\d{2}) \/ (\d{4}-\d{2}-\d{2})$/;
+
+export function humanizeLeaveTimelineBody(
+  body: string | null,
+  typeLabels: Readonly<Record<string, string>>,
+): string | null {
+  if (!body) return body;
+  const m = LEGACY_LEAVE_BODY.exec(body.trim());
+  if (!m) return body;
+  const [, type, start, end] = m;
+  const label = typeLabels[type!];
+  if (!label) return body;
+  return `${label} · ${formatLeaveRange(`${start}T00:00:00.000Z`, `${end}T00:00:00.000Z`)}`;
+}

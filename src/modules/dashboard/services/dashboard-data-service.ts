@@ -1,3 +1,5 @@
+import { humanizeLeaveTimelineBody } from "@/modules/leaves/helpers/leave-date-range";
+import { LEAVE_TYPE_LABELS_SQ } from "@/modules/leaves/helpers/leave-type-metadata";
 import { kosovoLegalValuesOn } from "@/modules/payroll/calculation/legislation/kosovo-legal-values";
 import { cache } from "react";
 import type {
@@ -54,7 +56,18 @@ function urgencyBucket(days: number): ContractExpiryRow["urgency"] {
   return "60";
 }
 
+/** The `{ displayName: { from, to } }` diff Profili im writes; null for any other shape. */
+function readRename(diff: unknown): { from: string | null; to: string } | null {
+  if (!diff || typeof diff !== "object") return null;
+  const dn = (diff as Record<string, unknown>).displayName;
+  if (!dn || typeof dn !== "object") return null;
+  const { from, to } = dn as { from?: unknown; to?: unknown };
+  if (typeof to !== "string") return null;
+  return { from: typeof from === "string" ? from : null, to };
+}
+
 const ENTITY_LABELS: Record<string, string> = {
+  User: "Profili",
   Employee: "Punonjës",
   Payroll: "Payroll",
   LeaveRequest: "Pushim",
@@ -547,7 +560,10 @@ async function loadDashboardOperationalDataUncached(
       source: "employee_timeline",
       occurredAtIso: e.occurredAt.toISOString(),
       title: e.title,
-      subtitle: e.body ? `${employeeName} · ${e.body}` : employeeName,
+      subtitle: (() => {
+        const body = humanizeLeaveTimelineBody(e.body, LEAVE_TYPE_LABELS_SQ);
+        return body ? `${employeeName} · ${body}` : employeeName;
+      })(),
       actorLabel: actorName(e.actor),
       entityType,
       entityId,
@@ -558,12 +574,16 @@ async function loadDashboardOperationalDataUncached(
 
   for (const u of audits) {
     const subject = activitySubject(u.entityType, u.entityId);
+    const rename = u.entityType === "User" ? readRename(u.diff) : null;
     activityCandidates.push({
       id: `al-${u.id}`,
       source: "audit",
       occurredAtIso: u.createdAt.toISOString(),
-      title: `${entityLabel(u.entityType)}: ${auditActionLabel(u.action)}`,
-      subtitle: subject,
+      // A person renaming themselves on Profili im: say what changed, not "User: U përditësua".
+      title: rename
+        ? "Ndryshoi emrin në profil"
+        : `${entityLabel(u.entityType)}: ${auditActionLabel(u.action)}`,
+      subtitle: rename ? `${rename.from ?? "pa emër"} → ${rename.to}` : subject,
       actorLabel: actorName(u.actor),
       entityType: u.entityType,
       entityId: u.entityId,

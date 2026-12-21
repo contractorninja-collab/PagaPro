@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatLeaveRange } from "./leave-date-range";
+import { formatLeaveRange, humanizeLeaveTimelineBody } from "./leave-date-range";
 
 describe("formatLeaveRange", () => {
   it("writes a single day once", () => {
@@ -21,5 +21,26 @@ describe("formatLeaveRange", () => {
   });
   it("returns a dash for unparseable input", () => {
     expect(formatLeaveRange("nope", "2026-03-01")).toBe("—");
+  });
+});
+
+describe("humanizeLeaveTimelineBody", () => {
+  const labels = { PUSHIM_VJETOR: "Pushim vjetor" };
+
+  it("reads the old enum-and-ISO body in words", () => {
+    expect(humanizeLeaveTimelineBody("PUSHIM_VJETOR: 2026-12-28 / 2026-12-28", labels)).toBe(
+      "Pushim vjetor · 28 dhj 2026",
+    );
+    expect(humanizeLeaveTimelineBody("PUSHIM_VJETOR: 2027-01-04 / 2027-01-15", labels)).toBe(
+      "Pushim vjetor · 4–15 jan 2027",
+    );
+  });
+
+  it("leaves anything else alone", () => {
+    expect(humanizeLeaveTimelineBody(null, labels)).toBeNull();
+    expect(humanizeLeaveTimelineBody("Pushim vjetor · 28 dhj 2026", labels)).toBe("Pushim vjetor · 28 dhj 2026");
+    expect(humanizeLeaveTimelineBody("UNKNOWN_TYPE: 2026-12-28 / 2026-12-28", labels)).toBe(
+      "UNKNOWN_TYPE: 2026-12-28 / 2026-12-28",
+    );
   });
 });

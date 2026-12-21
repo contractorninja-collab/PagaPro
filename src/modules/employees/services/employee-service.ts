@@ -1,3 +1,5 @@
+import { humanizeLeaveTimelineBody } from "@/modules/leaves/helpers/leave-date-range";
+import { LEAVE_TYPE_LABELS_SQ } from "@/modules/leaves/helpers/leave-type-metadata";
 import { DomainActivityVerb, EmployeeHistoryEventKind, Prisma } from "@prisma/client";
 import { syncContractorDraftEntriesForEmployee } from "@/modules/payroll/contractor/contractor-payroll-service";
 import type { EmploymentStatus } from "@prisma/client";
@@ -1088,6 +1090,6 @@ export async function listTimelineForEmployee(
   const subject = employee ?? { salaryConfidential: false };
   return rows.map((r) => ({
     ...r,
-    body: redactSalaryBearingText(r.body, viewer, subject),
+    body: redactSalaryBearingText(humanizeLeaveTimelineBody(r.body, LEAVE_TYPE_LABELS_SQ), viewer, subject),
   }));
 }
