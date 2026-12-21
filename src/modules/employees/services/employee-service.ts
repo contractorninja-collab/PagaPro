@@ -1,3 +1,5 @@
+import { humanizeLeaveTimelineBody } from "@/modules/leaves/helpers/leave-date-range";
+import { LEAVE_TYPE_LABELS_SQ } from "@/modules/leaves/helpers/leave-type-metadata";
 import { DomainActivityVerb, EmployeeHistoryEventKind, Prisma } from "@prisma/client";
 import { syncContractorDraftEntriesForEmployee } from "@/modules/payroll/contractor/contractor-payroll-service";
 import type { EmploymentStatus } from "@prisma/client";
@@ -32,6 +34,25 @@ import {
 function asJson(value: Record<string, unknown>): Prisma.InputJsonValue {
   return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 }
+/**
+ * "Në pushim" means away today: an approved leave request that covers today,
+ * or the manual ON_LEAVE status. Counting the status field alone showed 0
+ * while people were on approved leave, because approving leave never sets it.
+ * Leave dates are stored as UTC midnights, the same window Pushimet uses for
+ * "Sot në pushim".
+ */
+export function onLeaveTodayWhere(now = new Date()): Prisma.EmployeeWhereInput {
+  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000 - 1);
+  return {
+    status: { not: "TERMINATED" },
+    OR: [
+      { status: "ON_LEAVE" },
+      { leaveRequests: { some: { status: "APPROVED", startDate: { lte: dayEnd }, endDate: { gte: dayStart } } } },
+    ],
+  };
+}
+
 function toIso(d: Date): string {
   return d.toISOString();
 }
@@ -111,7 +132,9 @@ export async function getEmployeesPageData(
       // so a company with turnover still sees its live roster by default.
       filters.status === "ALL"
         ? {}
-        : filters.status
+        : filters.status === "ON_LEAVE"
+          ? onLeaveTodayWhere()
+          : filters.status
           ? { status: filters.status }
           : { status: { not: "TERMINATED" } },
       filters.employmentType ? { employmentType: filters.employmentType } : {},
@@ -154,7 +177,7 @@ async function countEmployeesForCompany(
   const [total, active, onLeave, contractors, documentsMissing, terminated] = await Promise.all([
     prisma.employee.count({ where: live }),
     prisma.employee.count({ where: { companyId, status: "ACTIVE" } }),
-    prisma.employee.count({ where: { companyId, status: "ON_LEAVE" } }),
+    prisma.employee.count({ where: { companyId, ...onLeaveTodayWhere() } }),
     prisma.employee.count({ where: { ...live, employmentType: "CONTRACTOR" } }),
     prisma.employee.count({ where: { ...live, documentsMissing: true } }),
     prisma.employee.count({ where: { companyId, status: "TERMINATED" } }),
@@ -1088,6 +1111,6 @@ export async function listTimelineForEmployee(
   const subject = employee ?? { salaryConfidential: false };
   return rows.map((r) => ({
     ...r,
-    body: redactSalaryBearingText(r.body, viewer, subject),
+    body: redactSalaryBearingText(humanizeLeaveTimelineBody(r.body, LEAVE_TYPE_LABELS_SQ), viewer, subject),
   }));
 }

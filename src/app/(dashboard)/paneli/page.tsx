@@ -53,15 +53,18 @@ export default async function PaneliPage({ searchParams }: Props) {
     const data = redactDashboardPayload(rawData, { salaryAccess: context.salaryAccess }, {
       anyConfidential: confidentialCount > 0,
     });
+    // `phone-touch`: the filter, "Fshih pagat", list toggles and feed tabs reach 40px on phones.
     return (
-      <DashboardOperationalPage
-        data={data}
-        departments={departments}
-        userDisplayName={user.displayName}
-        payrollHeroCollapsed={payrollHeroCollapsed}
-        tasks={tasks}
-        canActOnTasks={context.role !== "READ_ONLY"}
-      />
+      <div className="phone-touch">
+        <DashboardOperationalPage
+          data={data}
+          departments={departments}
+          userDisplayName={user.displayName}
+          payrollHeroCollapsed={payrollHeroCollapsed}
+          tasks={tasks}
+          canActOnTasks={context.role !== "READ_ONLY"}
+        />
+      </div>
     );
   } catch (err) {
     console.error("[pagapro] PaneliPage: load failed", err);
