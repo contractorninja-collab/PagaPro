@@ -125,6 +125,7 @@ export function LeaveRulesPanel({
     carryOverExpiryMonth: rules.carryOverExpiryMonth,
     carryOverExpiryDay: rules.carryOverExpiryDay,
     allowNegativeBalance: rules.allowNegativeBalance,
+    allowHalfDay: rules.allowHalfDay,
     warnInsufficientBalance: rules.warnInsufficientBalance,
     warnCarryOverExpiry: rules.warnCarryOverExpiry,
     enforceSplitLeaveRule: rules.enforceSplitLeaveRule,
@@ -300,6 +301,18 @@ export function LeaveRulesPanel({
               checked={form.allowNegativeBalance}
               disabled={!canEdit}
               onCheckedChange={(v) => set("allowNegativeBalance", v)}
+            />
+          </Row>
+          <Row
+            label="Lejo pushim vjetor gjysmë dite"
+            htmlFor="rr-half-day"
+            hint="Punonjësi punon gjysmën e ditës; nga bilanci zbritet 0.5 ditë dhe në pagë hyjnë gjysma e orëve (4 nga 8) si pushim vjetor. Vetëm me kërkesë të punonjësit; nuk llogaritet te pjesa prej 10 ditësh pa ndërprerje."
+          >
+            <Switch
+              id="rr-half-day"
+              checked={form.allowHalfDay}
+              disabled={!canEdit}
+              onCheckedChange={(v) => set("allowHalfDay", v)}
             />
           </Row>
           <Row

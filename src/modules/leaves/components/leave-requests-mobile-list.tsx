@@ -67,7 +67,7 @@ export function LeaveRequestsMobileList(props: {
               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${LEAVE_TYPE_TONES[row.type].dot}`} aria-hidden />
               <span className="text-ink-700">{LEAVE_TYPE_LABELS_SQ[row.type]}</span>
               {row.subtype !== "NONE" ? <span>· {LEAVE_SUBTYPE_LABELS_SQ[row.subtype]}</span> : null}
-              <span className="tabular-nums">· {formatLeaveRange(row.startDateIso, row.endDateIso)}</span>
+              <span className="tabular-nums">· {formatLeaveRange(row.startDateIso, row.endDateIso, row.dayPart)}</span>
               {days ? <span className="tabular-nums">· {fmtDays(days)} ditë</span> : null}
             </p>
             {impact !== "—" || row.departmentName ? (

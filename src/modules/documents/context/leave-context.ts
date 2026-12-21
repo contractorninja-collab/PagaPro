@@ -23,6 +23,8 @@ export function buildLeavePlaceholderMap(
     totalDays?: { toString(): string } | null;
     decidedAt?: Date | null;
     isPaid?: boolean;
+    /** Half-day annual leave — named in the type label so existing templates say it. */
+    dayPart?: "MORNING" | "AFTERNOON" | null;
   },
   balance?: {
     yearlyQuota: { toString(): string };
@@ -32,7 +34,10 @@ export function buildLeavePlaceholderMap(
   } | null,
   locale = "sq-AL",
 ): Record<string, string> {
-  const typeLabel = LEAVE_TYPE_LABELS_SQ[row.type as LeaveType] ?? row.type;
+  const baseTypeLabel = LEAVE_TYPE_LABELS_SQ[row.type as LeaveType] ?? row.type;
+  const typeLabel = row.dayPart
+    ? `${baseTypeLabel} — gjysmë dite (${row.dayPart === "MORNING" ? "paradite" : "pasdite"})`
+    : baseTypeLabel;
   const statusLabel = LEAVE_STATUS_LABELS_SQ[row.status as LeaveRequestStatus] ?? row.status;
   const subtype = (row.subtype ?? "NONE") as LeaveSubtype;
   const subtypeLabel = subtype === "NONE" ? "" : LEAVE_SUBTYPE_LABELS_SQ[subtype] ?? "";
@@ -47,7 +52,8 @@ export function buildLeavePlaceholderMap(
     leave_status_label: statusLabel,
     leave_note: row.reason ?? "",
     leave_working_days: days(row.workingDays),
-    leave_total_days: days(row.totalDays),
+    // A half day is one calendar date but half of it: the decision states 0.5.
+    leave_total_days: row.dayPart ? days(row.workingDays) : days(row.totalDays),
     leave_year: String(row.startDate.getUTCFullYear()),
     leave_decision_date: row.decidedAt ? formatTemplateDate(row.decidedAt, locale) : "",
     leave_paid_label: row.isPaid == null ? "" : row.isPaid ? "me pagesë" : "pa pagesë",

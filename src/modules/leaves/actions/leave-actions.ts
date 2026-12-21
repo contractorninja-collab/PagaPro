@@ -79,6 +79,21 @@ export async function linkSickInterruptingAnnualLeaveAction(
   }
 }
 
+/**
+ * Half-day annual leave is opt-in per company (Konfigurime → Pushimet) and
+ * only for annual leave. Null when allowed, else the message to show.
+ */
+async function halfDayNotAllowed(companyId: string, type: string): Promise<string | null> {
+  if (type !== "PUSHIM_VJETOR") return "Gjysmë dite lejohet vetëm për pushimin vjetor.";
+  const cfg = await prisma.companyConfiguration.findUnique({
+    where: { companyId },
+    select: { allowHalfDayAnnualLeave: true },
+  });
+  return cfg?.allowHalfDayAnnualLeave
+    ? null
+    : "Pushimi gjysmë dite nuk është i aktivizuar për këtë kompani (Konfigurime → Pushimet).";
+}
+
 export async function createLeaveRequestAction(
   raw: unknown,
 ): Promise<LeaveModuleActionResult<{ id: string }>> {
@@ -88,9 +103,15 @@ export async function createLeaveRequestAction(
   const parsed = leaveRequestCreateSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: "Të dhëna të pavlefshme." };
   const start = new Date(parsed.data.startDateIso);
-  const end = new Date(parsed.data.endDateIso);
+  const dayPart = parsed.data.dayPart ?? null;
+  // A half day is one date: the end follows the start whatever the form sent.
+  const end = dayPart ? start : new Date(parsed.data.endDateIso);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
     return { ok: false, error: "Datat nuk janë valide." };
+  }
+  if (dayPart) {
+    const halfDayError = await halfDayNotAllowed(companyId, parsed.data.type);
+    if (halfDayError) return { ok: false, error: halfDayError };
   }
   const { id } = await createDraftLeaveRequest({
     companyId,
@@ -102,6 +123,7 @@ export async function createLeaveRequestAction(
     reason: parsed.data.reason,
     createdByUserId: user.id,
     balanceOverrideApprovedBy: parsed.data.balanceOverrideApprovedBy ?? null,
+    dayPart,
   });
   try {
     await submitLeaveRequest({ companyId, leaveId: id });
@@ -361,7 +383,8 @@ export async function previewLeaveRangeAction(
     if (!parsed.success) return { ok: false, error: "Vlera jo valide." };
 
     const start = new Date(parsed.data.startDateIso);
-    const end = new Date(parsed.data.endDateIso);
+    const dayPart = parsed.data.dayPart ?? null;
+    const end = dayPart ? start : new Date(parsed.data.endDateIso);
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
       return { ok: false, error: "Datat nuk janë valide." };
     }
@@ -383,7 +406,7 @@ export async function previewLeaveRangeAction(
 
     // Same rule version the draft will be written with, so the strip cannot
     // promise a different number of days than the saved record.
-    const metrics = await computeLeaveMetrics(companyId, start, end, LEAVE_ENGINE_RULE_VERSION);
+    const metrics = await computeLeaveMetrics(companyId, start, end, LEAVE_ENGINE_RULE_VERSION, dayPart);
 
     const [holidays, balance, colleaguesOff] = await Promise.all([
       metrics.weekdayHolidayDatesInRange.length > 0

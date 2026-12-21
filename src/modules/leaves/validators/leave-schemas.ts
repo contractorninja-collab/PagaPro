@@ -12,12 +12,16 @@ export const leaveTypeSchema = z.enum([
 
 export const leaveSubtypeSchema = z.nativeEnum(LeaveSubtype);
 
+/** Half-day annual leave: which half. Absent = whole days. */
+export const leaveDayPartSchema = z.enum(["MORNING", "AFTERNOON"]);
+
 export const leaveRequestCreateSchema = z.object({
   employeeId: z.string().min(1),
   type: leaveTypeSchema,
   subtype: leaveSubtypeSchema.optional().nullable(),
   startDateIso: z.string().min(1),
   endDateIso: z.string().min(1),
+  dayPart: leaveDayPartSchema.optional().nullable(),
   reason: z.string().optional().nullable(),
   /// Aprovimi me shkrim i menaxhmentit për tejkalim bilanci (emri/pozita) —
   /// vetëm kur kërkesa kalon ditët e akumuluara.
@@ -71,6 +75,7 @@ export const leaveRangePreviewSchema = z.object({
   type: leaveTypeSchema,
   startDateIso: z.string().min(1),
   endDateIso: z.string().min(1),
+  dayPart: leaveDayPartSchema.optional().nullable(),
 });
 
 /** Days in each month of a non-leap year: a carry-over date must exist every year. */
@@ -82,6 +87,8 @@ export const leaveRulesUpdateSchema = z
     carryOverExpiryMonth: z.number().int().min(1).max(12),
     carryOverExpiryDay: z.number().int().min(1).max(31),
     allowNegativeBalance: z.boolean(),
+    /** Half-day annual leave (opt-in). Optional so older clients keep the stored value. */
+    allowHalfDay: z.boolean().optional(),
     warnInsufficientBalance: z.boolean(),
     warnCarryOverExpiry: z.boolean(),
     enforceSplitLeaveRule: z.boolean(),

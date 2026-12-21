@@ -41,6 +41,30 @@ describe("leave-payroll-hours parity & Art 34.2", () => {
     expect(out).toEqual({ paidLeaveHours: 16, sickLeaveHours: 0, unpaidLeaveHours: 0 });
   });
 
+  it("a half-day annual leave puts 4 of the day's 8 hours into payroll", async () => {
+    const out = await approximateLeaveHoursForPayrollMonth({
+      companyId: "c1",
+      monthStart: new Date(Date.UTC(2027, 0, 1)),
+      monthEnd: new Date(Date.UTC(2027, 0, 31, 23, 59, 59, 999)),
+      dailyHours: 8,
+      requests: [
+        {
+          id: "h",
+          type: "PUSHIM_VJETOR",
+          subtype: "NONE",
+          startDate: new Date(Date.UTC(2027, 0, 5, 0)),
+          endDate: new Date(Date.UTC(2027, 0, 5, 0)),
+          isPaid: true,
+          affectsPayroll: true,
+          interruptedByLeaveRequestId: null,
+          metricsRuleVersion: LEAVE_ENGINE_RULE_VERSION_V2,
+          dayPart: "MORNING",
+        },
+      ],
+    });
+    expect(out).toEqual({ paidLeaveHours: 4, sickLeaveHours: 0, unpaidLeaveHours: 0 });
+  });
+
   it("removes overlapping annual paid hours using the annual request rule", async () => {
     const sickId = "sick1";
     const out = await approximateLeaveHoursForPayrollMonth({

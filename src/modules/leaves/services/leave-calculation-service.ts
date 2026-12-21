@@ -1,3 +1,5 @@
+import type { LeaveDayPart } from "@prisma/client";
+import { applyDayPart } from "@/modules/leaves/engine/day-part";
 import { countCalendarDaysInclusiveUtc, computeWorkingDaysInRange, utcDateOnly } from "@/modules/leaves/engine/working-days";
 import {
   getHoursPerWorkingDayForCompany,
@@ -20,11 +22,16 @@ export interface LeaveMetricsComputed {
 
 export { countCalendarDaysInclusiveUtc } from "@/modules/leaves/engine/working-days";
 
+/**
+ * `dayPart` set = a half-day annual leave: the (single) day counts 0.5 working
+ * days and half its hours. Every caller holding a request passes its dayPart.
+ */
 export async function computeLeaveMetrics(
   companyId: string,
   startDate: Date,
   endDate: Date,
   requestedRuleVersion: string = LEAVE_ENGINE_RULE_VERSION,
+  dayPart: LeaveDayPart | null = null,
 ): Promise<LeaveMetricsComputed> {
   const ruleVersion: LeaveEngineRuleVersion = resolveLeaveEngineRuleVersion(requestedRuleVersion);
   const fixedWeekdayRule = ruleVersion === LEAVE_ENGINE_RULE_VERSION_V2;
@@ -57,11 +64,14 @@ export async function computeLeaveMetrics(
 
   const calendarDays = countCalendarDaysInclusiveUtc(startDate, endDate);
 
-  return {
-    calendarDays,
-    workingDays,
-    totalHours,
-    hoursPerDay: String(hoursPerDay),
-    weekdayHolidayDatesInRange,
-  };
+  return applyDayPart(
+    {
+      calendarDays,
+      workingDays,
+      totalHours,
+      hoursPerDay: String(hoursPerDay),
+      weekdayHolidayDatesInRange,
+    },
+    dayPart,
+  );
 }

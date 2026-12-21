@@ -1,4 +1,4 @@
-import type { LeaveSubtype, LeaveType } from "@prisma/client";
+import type { LeaveDayPart, LeaveSubtype, LeaveType } from "@prisma/client";
 import { TimelineEventSeverity } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -175,13 +175,17 @@ export async function createDraftLeaveRequest(params: {
   createdByUserId?: string | null;
   /** Written management approval to exceed the accumulated balance (name/role). */
   balanceOverrideApprovedBy?: string | null;
+  /** Half-day annual leave; the caller has checked the company allows it and start = end. */
+  dayPart?: LeaveDayPart | null;
 }): Promise<{ id: string }> {
   const flags = defaultPaidAndPayrollFlags(params.type, params.subtype ?? "NONE");
+  const dayPart = params.dayPart ?? null;
   const metrics = await computeLeaveMetrics(
     params.companyId,
     params.startDate,
     params.endDate,
     LEAVE_ENGINE_RULE_VERSION,
+    dayPart,
   );
 
   const row = await prisma.leaveRequest.create({
@@ -197,6 +201,7 @@ export async function createDraftLeaveRequest(params: {
       workingDays: metrics.workingDays,
       totalHours: metrics.totalHours,
       metricsRuleVersion: LEAVE_ENGINE_RULE_VERSION,
+      dayPart,
       isPaid: flags.isPaid,
       affectsPayroll: false,
       reason: params.reason?.trim() || null,
@@ -239,6 +244,7 @@ export async function submitLeaveRequest(params: { companyId: string; leaveId: s
     endDate: lr.endDate,
     excludeLeaveId: lr.id,
     metricsRuleVersion: lr.metricsRuleVersion,
+    dayPart: lr.dayPart,
   });
   const validation = applyBalanceOverride(rawValidation, lr.balanceOverrideApprovedBy);
   const overrideApplied = validation.blocks.length < rawValidation.blocks.length;
@@ -287,6 +293,7 @@ export async function submitLeaveRequest(params: { companyId: string; leaveId: s
       startDate: lr.startDate,
       endDate: lr.endDate,
       excludeId: lr.id,
+      dayPart: lr.dayPart,
     });
     if (overlap) throw new Error("Ekziston një kërkesë e mbivendosur në pritje ose të miratuar.");
 
@@ -295,6 +302,7 @@ export async function submitLeaveRequest(params: { companyId: string; leaveId: s
       lr.startDate,
       lr.endDate,
       lr.metricsRuleVersion,
+      lr.dayPart,
     );
 
     await tx.leaveRequest.update({
@@ -371,6 +379,7 @@ export async function approveLeaveRequest(params: {
       endDate: lr.endDate,
       excludeLeaveId: lr.id,
       metricsRuleVersion: lr.metricsRuleVersion,
+      dayPart: lr.dayPart,
     }),
     lr.balanceOverrideApprovedBy,
   );
@@ -385,6 +394,7 @@ export async function approveLeaveRequest(params: {
       startDate: lr.startDate,
       endDate: lr.endDate,
       excludeId: lr.id,
+      dayPart: lr.dayPart,
     });
     if (overlap && overlap.id !== lr.id) throw new Error("Konflikt me një kërkesë tjetër aktive.");
 

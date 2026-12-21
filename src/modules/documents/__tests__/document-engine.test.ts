@@ -46,6 +46,18 @@ describe("buildLeavePlaceholderMap", () => {
     expect(m.leave_decision_date).not.toBe("");
   });
 
+  it("a half-day decision names the half and states 0.5 days", () => {
+    const m = buildLeavePlaceholderMap(
+      { ...leave, workingDays: "0.5", totalDays: "1", dayPart: "AFTERNOON" } as typeof leave & {
+        dayPart: "AFTERNOON";
+      },
+      balance,
+    );
+    expect(m.leave_type_label).toBe("Pushim vjetor — gjysmë dite (pasdite)");
+    expect(m.leave_working_days).toBe("0.5");
+    expect(m.leave_total_days).toBe("0.5");
+  });
+
   it("degrades gracefully when the balance is missing", () => {
     const m = buildLeavePlaceholderMap(leave, null);
     expect(m.leave_working_days).toBe("8");

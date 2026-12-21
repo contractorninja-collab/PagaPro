@@ -346,6 +346,7 @@ export async function buildMergedPlaceholderContext(
           totalDays: lr.totalDays,
           decidedAt: lr.decidedAt,
           isPaid: lr.isPaid,
+          dayPart: lr.dayPart,
         },
         balance,
         locale,

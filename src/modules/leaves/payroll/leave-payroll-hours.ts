@@ -1,4 +1,5 @@
 import type { LeaveRequest } from "@prisma/client";
+import { dayPartFactor } from "@/modules/leaves/engine/day-part";
 import { computeWorkingDaysInRange, utcDateOnly } from "@/modules/leaves/engine/working-days";
 import { getMergedHolidayIsoSetForUtcRange } from "@/modules/leaves/services/leave-working-time-service";
 import { classifyLeaveForPayrollHours } from "@/modules/leaves/payroll/leave-payroll-classifier";
@@ -18,7 +19,9 @@ export type LeavePayrollSlice = Pick<
   | "subtype"
   | "interruptedByLeaveRequestId"
   | "metricsRuleVersion"
->;
+> &
+  // Optional so older callers and fixtures stay valid; a half day halves the hours.
+  Partial<Pick<LeaveRequest, "dayPart">>;
 
 /** Version-aware leave hours for a payroll month window (same rules as each request's metrics). */
 export async function approximateLeaveHoursForPayrollMonth(params: {
@@ -50,7 +53,7 @@ export async function approximateLeaveHoursForPayrollMonth(params: {
     const { workingDays } = computeWorkingDaysInRange(start, end, holidaySet, hoursPerDay, {
       excludeWeekdayHolidays: !fixedWeekdayRule,
     });
-    return workingDays * hoursPerDay;
+    return workingDays * hoursPerDay * dayPartFactor(request.dayPart);
   };
 
   const byId = new Map(requests.map((r) => [r.id, r] as const));

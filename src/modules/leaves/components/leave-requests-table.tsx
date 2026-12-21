@@ -166,7 +166,7 @@ export function LeaveRequestsTable(props: {
                     </span>
                   </td>
                   <td className={`${TD} tabular-nums text-ink-700`}>
-                    {formatLeaveRange(row.startDateIso, row.endDateIso)}
+                    {formatLeaveRange(row.startDateIso, row.endDateIso, row.dayPart)}
                   </td>
                   <td className={`${TD} text-right tabular-nums text-ink-700`}>
                     {days ? fmtDays(days) : "—"}

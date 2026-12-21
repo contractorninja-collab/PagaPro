@@ -707,7 +707,7 @@ export function PushimetDashboardClient(props: {
                             </Link>
                             <TypeDot type={row.type} />
                             <span className="tabular-nums text-ink-700">
-                              {formatLeaveRange(row.startDateIso, row.endDateIso)}
+                              {formatLeaveRange(row.startDateIso, row.endDateIso, row.dayPart)}
                               {days ? <span className="text-ink-500"> · {fmtDays(days)} ditë</span> : null}
                             </span>
                             {row.departmentName ? (
@@ -812,7 +812,7 @@ export function PushimetDashboardClient(props: {
                         </Link>
                         <TypeDot type={row.type} />
                         <span className="tabular-nums text-ink-700">
-                          {formatLeaveRange(row.startDateIso, row.endDateIso)}
+                          {formatLeaveRange(row.startDateIso, row.endDateIso, row.dayPart)}
                           {row.workingDays ? (
                             <span className="text-ink-500"> · {fmtDays(row.workingDays)} ditë</span>
                           ) : null}

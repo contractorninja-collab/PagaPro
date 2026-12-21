@@ -123,6 +123,7 @@ export async function syncDraftPayrollsForLeaveChange(params: {
             subtype: true,
             interruptedByLeaveRequestId: true,
             metricsRuleVersion: true,
+            dayPart: true,
           },
         }),
       ]);
