@@ -197,7 +197,7 @@ export function AppTopNav({
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild className="cursor-pointer">
-              <Link href="/ndrysho-fjalekalimin">Ndrysho fjalëkalimin</Link>
+              <Link href="/profili">Profili im</Link>
             </DropdownMenuItem>
             <DropdownMenuItem
               className="cursor-pointer text-destructive focus:text-destructive"

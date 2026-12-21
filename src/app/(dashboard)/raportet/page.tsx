@@ -68,8 +68,15 @@ export default async function RaportetPage({
         <AppSubBar
           title="Raportet"
           flush
-          description={`Kostoja e pagave, fuqia punëtore dhe pushimet për vitin ${year}.`}
+          // Phones: the tabs already name the three sections, so the sentence
+          // only pushes the charts down; the year sits beside the title instead.
+          description={
+            <span className="max-sm:hidden">
+              Kostoja e pagave, fuqia punëtore dhe pushimet për vitin {year}.
+            </span>
+          }
           actions={<ReportYearSelect year={year} years={years} section={section} />}
+          phoneActions={<ReportYearSelect year={year} years={years} section={section} />}
           tabs={
             <SubNavTabs
               label="Seksionet e raporteve"

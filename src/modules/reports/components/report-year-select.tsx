@@ -31,7 +31,7 @@ export function ReportYearSelect({
           startTransition(() => router.push(`/raportet?year=${next}${section ? `&seksioni=${section}` : ""}`));
         }}
         aria-label="Zgjidh vitin e raportimit"
-        className="h-7 cursor-pointer rounded-btn border border-line-strong bg-white px-2 text-[12.5px] tabular-nums text-ink-700 outline-none transition-colors hover:bg-fill-faint focus-visible:ring-2 focus-visible:ring-brand-blue/30 disabled:opacity-60"
+        className="h-10 cursor-pointer rounded-btn border border-line-strong bg-white px-2 text-[13px] sm:h-7 sm:text-[12.5px] tabular-nums text-ink-700 outline-none transition-colors hover:bg-fill-faint focus-visible:ring-2 focus-visible:ring-brand-blue/30 disabled:opacity-60"
       >
         {years.map((y) => (
           <option key={y} value={String(y)}>
