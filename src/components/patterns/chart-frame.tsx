@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -17,11 +17,11 @@ import { cn } from "@/lib/utils";
 const BOX = "rounded-lg border border-line bg-white";
 
 /** Placeholder with the same footprint as the chart, so nothing jumps on load. */
-export function ChartSkeleton({ height }: { height: number }) {
+export function ChartSkeleton({ height, phoneHeight }: { height: number; phoneHeight?: number }) {
   return (
     <div
-      className="flex animate-pulse items-end gap-2 rounded-lg bg-fill-faint p-4"
-      style={{ height }}
+      className="flex h-[var(--sk-h-phone)] animate-pulse items-end gap-2 rounded-lg bg-fill-faint p-4 sm:h-[var(--sk-h)]"
+      style={{ "--sk-h": `${height}px`, "--sk-h-phone": `${phoneHeight ?? height}px` } as CSSProperties}
       aria-hidden
     >
       {[45, 70, 35, 85, 55, 75, 40].map((h, i) => (

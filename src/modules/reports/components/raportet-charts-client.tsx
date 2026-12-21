@@ -30,7 +30,7 @@ const STRIP = "-mx-4 grid grid-cols-2 border-b border-line bg-white md:-mx-6 xl:
 
 const PayrollCostChart = dynamic(
   () => import("./charts/report-charts").then((m) => m.PayrollCostChart),
-  { ssr: false, loading: () => <ChartSkeleton height={280} /> },
+  { ssr: false, loading: () => <ChartSkeleton height={280} phoneHeight={220} /> },
 );
 const DepartmentChart = dynamic(
   () => import("./charts/report-charts").then((m) => m.DepartmentChart),
@@ -38,11 +38,11 @@ const DepartmentChart = dynamic(
 );
 const MovementChart = dynamic(() => import("./charts/report-charts").then((m) => m.MovementChart), {
   ssr: false,
-  loading: () => <ChartSkeleton height={260} />,
+  loading: () => <ChartSkeleton height={260} phoneHeight={200} />,
 });
 const LeaveByMonthChart = dynamic(
   () => import("./charts/report-charts").then((m) => m.LeaveByMonthChart),
-  { ssr: false, loading: () => <ChartSkeleton height={240} /> },
+  { ssr: false, loading: () => <ChartSkeleton height={240} phoneHeight={190} /> },
 );
 
 const eur0 = (v: number): string =>
@@ -69,7 +69,7 @@ function Section({
 }) {
   return (
     <section className="space-y-4 pb-8" aria-label={title}>
-      <div className="-mx-4 flex flex-wrap items-center justify-between gap-2 border-b border-line bg-white px-4 py-2 md:-mx-6 md:px-6">
+      <div className="-mx-4 flex items-center justify-between gap-2 border-b border-line bg-white px-4 py-2 md:-mx-6 md:px-6">
         <div className="min-w-0">
           <h2 className="sr-only">{title}</h2>
           <p className="text-[13px] font-medium text-ink-900">{question}</p>
@@ -78,10 +78,12 @@ function Section({
           <a
             href={csvHref}
             download
-            className="inline-flex h-7 items-center gap-1.5 rounded-btn border border-line-strong bg-white px-2.5 text-[12.5px] text-ink-700 transition-colors hover:bg-fill-faint"
+            aria-label={`Shkarko CSV — ${title}`}
+            title="Shkarko CSV"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-btn border border-line-strong bg-white text-[12.5px] text-ink-700 transition-colors hover:bg-fill-faint sm:h-7 sm:w-auto sm:px-2.5"
           >
-            <Download className="h-3.5 w-3.5" aria-hidden />
-            CSV
+            <Download className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden />
+            <span className="hidden sm:inline">CSV</span>
           </a>
         ) : null}
       </div>
@@ -490,7 +492,34 @@ export function RaportetChartsClient(props: {
                     Ditët e vitit paraprak humbin nëse nuk shfrytëzohen deri më 30 qershor (Neni 35).
                   </p>
                 </div>
-                <div className="overflow-x-auto">
+                <ul className="divide-y divide-line-soft sm:hidden">
+                  {leave.carryAtRisk.map((r) => (
+                    <li key={r.employeeId}>
+                      <Link
+                        href={`/punonjesit/${r.employeeId}`}
+                        className="flex items-center gap-3 px-4 py-2.5 active:bg-fill-faint"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[15px] font-medium text-ink-900">{r.employeeName}</p>
+                          <p className="truncate text-[12.5px] text-ink-500">
+                            {r.departmentName ?? "Pa departament"} · mbetur {days(r.remainingDays)}
+                          </p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className="text-[17px] font-semibold tabular-nums text-tone-warning-fg">
+                            {days(r.carryDays)}
+                          </p>
+                          <p className="text-[11.5px] text-ink-400">
+                            {r.expiresIso
+                              ? `skadon ${r.expiresIso.slice(0, 10).split("-").reverse().join(".")}`
+                              : "bartur"}
+                          </p>
+                        </div>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <div className="hidden overflow-x-auto sm:block">
                   <table className="w-full min-w-[420px] border-collapse text-[13px]">
                     <thead>
                       <tr className="border-b border-line bg-fill-faint text-[11.5px] font-medium text-ink-500">

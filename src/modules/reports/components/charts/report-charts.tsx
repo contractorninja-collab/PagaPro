@@ -63,7 +63,8 @@ const LEGEND_STYLE = { fontSize: 11.5, paddingTop: 6 } as const;
 /** Payroll cost per month: bruto / neto grouped, employer total cost as a line. */
 export function PayrollCostChart({ data }: { data: PayrollCostPoint[] }) {
   return (
-    <ResponsiveContainer width="100%" height={280}>
+    <div className="h-[220px] sm:h-[280px]">
+    <ResponsiveContainer width="100%" height="100%">
       <ComposedChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
         <CartesianGrid {...GRID} vertical={false} />
         <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: CHART.grid }} />
@@ -92,6 +93,7 @@ export function PayrollCostChart({ data }: { data: PayrollCostPoint[] }) {
         />
       </ComposedChart>
     </ResponsiveContainer>
+    </div>
   );
 }
 
@@ -121,7 +123,8 @@ export function DepartmentChart({ data }: { data: WorkforceSlice[] }) {
 export function MovementChart({ data }: { data: WorkforceMovementPoint[] }) {
   const plotted = data.map((d) => ({ ...d, leaversNeg: -d.leavers }));
   return (
-    <ResponsiveContainer width="100%" height={260}>
+    <div className="h-[200px] sm:h-[260px]">
+    <ResponsiveContainer width="100%" height="100%">
       <ComposedChart data={plotted} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
         <CartesianGrid {...GRID} vertical={false} />
         <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: CHART.grid }} />
@@ -150,6 +153,7 @@ export function MovementChart({ data }: { data: WorkforceMovementPoint[] }) {
         />
       </ComposedChart>
     </ResponsiveContainer>
+    </div>
   );
 }
 
@@ -157,7 +161,8 @@ export function MovementChart({ data }: { data: WorkforceMovementPoint[] }) {
 export function LeaveByMonthChart({ data }: { data: LeaveMonthPoint[] }) {
   const peak = data.reduce((max, d) => Math.max(max, d.days), 0);
   return (
-    <ResponsiveContainer width="100%" height={240}>
+    <div className="h-[190px] sm:h-[240px]">
+    <ResponsiveContainer width="100%" height="100%">
       <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
         <CartesianGrid {...GRID} vertical={false} />
         <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: CHART.grid }} />
@@ -171,5 +176,6 @@ export function LeaveByMonthChart({ data }: { data: LeaveMonthPoint[] }) {
         </Bar>
       </BarChart>
     </ResponsiveContainer>
+    </div>
   );
 }
