@@ -1366,9 +1366,9 @@ function TimelineTab({ entries }: { entries?: EmployeeTimelineEntry[] }) {
   );
 }
 
-const STATUS_TONE: Record<EmploymentStatus, "success" | "warning" | "destructive" | "neutral"> = {
+const STATUS_TONE: Record<EmploymentStatus, "info" | "success" | "warning" | "destructive" | "neutral"> = {
   ACTIVE: "success",
-  ON_LEAVE: "warning",
+  ON_LEAVE: "info",
   SUSPENDED: "warning",
   TERMINATED: "destructive",
   INACTIVE: "neutral",
@@ -1470,7 +1470,20 @@ export function EmployeeProfileShell(props: {
   };
   bundle.employeeId ??= employee.id;
 
-  const statusTone = STATUS_TONE[employee.status] ?? "neutral";
+  /**
+   * Approving leave never changes the stored status, so an active person who is
+   * away today reads "Në pushim" here, as in the list. Dates are UTC midnights.
+   */
+  const todayDay = (todayIso ?? new Date().toISOString()).slice(0, 10);
+  const onLeaveUntilIso = isTerminated
+    ? null
+    : (leaveCenter?.requests ?? [])
+        .filter((r) => r.status === "APPROVED" && r.startIso.slice(0, 10) <= todayDay && r.endIso.slice(0, 10) >= todayDay)
+        .map((r) => r.endIso)
+        .sort()
+        .at(-1) ?? null;
+  const shownStatus: EmploymentStatus = onLeaveUntilIso ? "ON_LEAVE" : employee.status;
+  const statusTone = STATUS_TONE[shownStatus] ?? "neutral";
 
   const metaLine = [
     employee.jobTitle,
@@ -1605,7 +1618,11 @@ export function EmployeeProfileShell(props: {
           title={`${employee.firstName} ${employee.lastName}`}
           status={
             <>
-              <SubBarStatus tone={statusTone}>{EMPLOYMENT_STATUS_LABELS[employee.status]}</SubBarStatus>
+              <SubBarStatus tone={statusTone}>
+                {onLeaveUntilIso
+                  ? `${EMPLOYMENT_STATUS_LABELS.ON_LEAVE} deri më ${formatSqDate(onLeaveUntilIso)}`
+                  : EMPLOYMENT_STATUS_LABELS[employee.status]}
+              </SubBarStatus>
               {checklist && !isTerminated ? (
                 <SubBarStatus tone={checklist.done === checklist.total ? "success" : "warning"}>
                   Dosja {checklist.done}/{checklist.total}
