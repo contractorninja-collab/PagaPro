@@ -94,6 +94,12 @@ export type PushimetBalanceRowDto = {
    * was missing, which never happens.
    */
   warningCodes: string[];
+  /**
+   * Annual rows only: days of approved or pending annual leave already booked
+   * in the following year (e.g. a January leave approved in December). Null
+   * when there are none, or when the following year has already begun.
+   */
+  plannedNextYearDays: string | null;
 };
 
 export type PushimetEmployeeOptionDto = {

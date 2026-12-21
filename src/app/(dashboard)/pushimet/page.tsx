@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import type { LeaveRequestStatus, LeaveSubtype, LeaveType } from "@prisma/client";
-import { syncLeaveBalancesForCompanyYear } from "@/modules/leaves/services/leave-balance-service";
+import {
+  sumBookedAnnualDaysByEmployee,
+  syncLeaveBalancesForCompanyYear,
+} from "@/modules/leaves/services/leave-balance-service";
 import { resolveLeavePolicyParameterSet } from "@/modules/leaves/services/leave-policy-service";
 import {
   countPayrollSyncSkips,
@@ -325,9 +328,18 @@ export default async function PushimetPage({
   // The footer of the ledger comes from the database, never from the capped page.
   // The policy row rides along: a company that switched a warning off should not
   // meet it again as an alert on the balance sheet.
-  const [balanceTotals, leavePolicyRow] = await Promise.all([
+  // Next year's bookings only mean "planned" while next year is still ahead;
+  // once it has begun they are ordinary usage on its own balance.
+  const nextYearAhead = year + 1 > now.getUTCFullYear();
+  const [balanceTotals, leavePolicyRow, bookedNextYear] = await Promise.all([
     leaveBalanceTotals(companyId, year, "PUSHIM_VJETOR", employeeId),
     resolveLeavePolicyParameterSet(companyId, new Date()),
+    nextYearAhead
+      ? sumBookedAnnualDaysByEmployee(companyId, year + 1, employeeId).catch((err) => {
+          console.error("[pagapro] PushimetPage: next-year bookings failed", err);
+          return new Map<string, number>();
+        })
+      : Promise.resolve(new Map<string, number>()),
   ]);
   const chips = calendarRaw.map(serializeLeaveRow).map(chipFromRow);
   const onLeaveToday = onLeaveTodayRaw.map(serializeLeaveRow);
@@ -385,6 +397,10 @@ export default async function PushimetPage({
       entitlementBreakdown: bd ? { base: bd.base, tenure: bd.tenure, special: bd.special } : null,
       warnings: bd?.warnings ?? [],
       warningCodes: bd?.warningCodes ?? [],
+      plannedNextYearDays: (() => {
+        const booked = isAnnual ? (bookedNextYear.get(b.employeeId) ?? 0) : 0;
+        return booked > 0 ? String(round2(booked)) : null;
+      })(),
     };
   });
 

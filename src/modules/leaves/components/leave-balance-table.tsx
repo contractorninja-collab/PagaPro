@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { matchesQuery } from "@/lib/search";
 import { LEAVE_TYPE_TONES } from "@/modules/leaves/components/leave-ui";
 import { LEAVE_TYPE_LABELS_SQ } from "@/modules/leaves/helpers/leave-type-metadata";
-import { fmtDays, toNum } from "@/modules/leaves/helpers/leave-balance-view";
+import { fmtDays, plannedNextYearLabel, toNum } from "@/modules/leaves/helpers/leave-balance-view";
 import {
   collapseCohorts,
   compareAttention,
@@ -210,6 +210,7 @@ export function LeaveBalanceTable({
             const muted = top != null && cohortKeys.has(top.key);
             const remaining = toNum(row.remainingDays);
             const of = annual ? entitlementOf(row) : toNum(row.yearlyQuota);
+            const planned = plannedNextYearLabel(row);
             return (
               <li key={row.id}>
                 <Link
@@ -223,6 +224,9 @@ export function LeaveBalanceTable({
                       {" · "}përdorur {fmtDays(toNum(row.usedDays))} nga {fmtDays(of)}
                       {toNum(row.pendingDays) > 0 ? ` · ${fmtDays(toNum(row.pendingDays))} në pritje` : ""}
                     </p>
+                    {planned ? (
+                      <p className="truncate text-[12.5px] font-medium text-brand-blue">{planned}</p>
+                    ) : null}
                     {top ? (
                       <p
                         className={cn(
@@ -250,6 +254,7 @@ export function LeaveBalanceTable({
                       {fmtDays(remaining)}
                     </p>
                     <p className="text-[11.5px] text-ink-400">mbetur</p>
+
                   </div>
                 </Link>
               </li>
@@ -279,6 +284,7 @@ export function LeaveBalanceTable({
                 const muted = top != null && cohortKeys.has(top.key);
                 const remaining = toNum(row.remainingDays);
                 const breakdown = entitlementBreakdown(row);
+                const planned = plannedNextYearLabel(row);
                 const detail = [...verdict.reasons.map((r) => r.label), ...(verdict.needsAttention ? row.warnings : [])];
                 return (
                   <tr key={row.id} className="transition-colors hover:bg-fill-faint">
@@ -319,6 +325,11 @@ export function LeaveBalanceTable({
                       )}
                     >
                       {fmtDays(remaining)}
+                      {planned ? (
+                        <span className="block whitespace-nowrap text-[11.5px] font-medium text-brand-blue">
+                          {planned}
+                        </span>
+                      ) : null}
                     </td>
                     {annual ? (
                       <td className={cn(TD, NUM, "text-ink-500")}>

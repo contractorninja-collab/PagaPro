@@ -208,6 +208,56 @@ export async function sumPendingAnnualDays(
   return total;
 }
 
+/**
+ * Annual-leave days already booked (approved or awaiting a decision) inside
+ * `year`, per employee. Feeds the "planned next year" note on the current-year
+ * balance: an approved January leave lives on next year's row, so the current
+ * row alone reads as if nothing were spoken for. Requests that cross into the
+ * year count only the days that fall inside it.
+ */
+export async function sumBookedAnnualDaysByEmployee(
+  companyId: string,
+  year: number,
+  employeeId?: string | null,
+): Promise<Map<string, number>> {
+  const yearStart = new Date(Date.UTC(year, 0, 1, 0, 0, 0, 0));
+  const yearEnd = new Date(Date.UTC(year, 11, 31, 23, 59, 59, 999));
+
+  const rows = await prisma.leaveRequest.findMany({
+    where: {
+      companyId,
+      type: "PUSHIM_VJETOR",
+      status: { in: ["APPROVED", "PENDING"] },
+      ...(employeeId ? { employeeId } : {}),
+      AND: [{ startDate: { lte: yearEnd } }, { endDate: { gte: yearStart } }],
+    },
+    select: {
+      employeeId: true,
+      workingDays: true,
+      startDate: true,
+      endDate: true,
+      metricsRuleVersion: true,
+      dayPart: true,
+    },
+  });
+
+  const totals = new Map<string, number>();
+  for (const row of rows) {
+    const inside = row.startDate >= yearStart && row.endDate <= yearEnd;
+    let days: number;
+    if (inside && row.workingDays != null) {
+      days = row.workingDays.toNumber();
+    } else {
+      const clip = clipRangeToYear(row.startDate, row.endDate, yearStart, yearEnd);
+      if (!clip) continue;
+      const metrics = await computeLeaveMetrics(companyId, clip.rs, clip.re, row.metricsRuleVersion, row.dayPart);
+      days = metrics.workingDays;
+    }
+    totals.set(row.employeeId, (totals.get(row.employeeId) ?? 0) + days);
+  }
+  return totals;
+}
+
 async function sumLedgerAccrualForAnnualYear(
   companyId: string,
   employeeId: string,

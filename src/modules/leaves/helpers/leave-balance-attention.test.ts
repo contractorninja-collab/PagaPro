@@ -42,6 +42,7 @@ function row(overrides: Partial<PushimetBalanceRowDto> = {}): PushimetBalanceRow
     entitlementBreakdown: { base: 20, tenure: 0, special: 0 },
     warnings: [],
     warningCodes: [],
+    plannedNextYearDays: null,
     ...overrides,
   } as PushimetBalanceRowDto;
 }
@@ -148,6 +149,16 @@ describe("the year-end surplus gate", () => {
   it("stays quiet when the surplus is too small to schedule as one block", () => {
     const nearlyPlanned = row({ pendingDays: "12", projectedYearEndDays: "20" });
     expect(evaluateBalanceAttention(nearlyPlanned, OCTOBER).needsAttention).toBe(false);
+  });
+
+  it("counts leave already booked next year as planned, not surplus", () => {
+    const bookedJanuary = row({ projectedYearEndDays: "20", plannedNextYearDays: "10" });
+    const v = evaluateBalanceAttention(bookedJanuary, OCTOBER);
+    expect(topReason(v)?.key).toBe("YEAR_END_SURPLUS");
+    expect(topReason(v)?.label).toBe("10 ditë të paplanifikuara · barten dhe skadojnë më 30 qershor");
+
+    const fullyBooked = row({ projectedYearEndDays: "20", plannedNextYearDays: "18" });
+    expect(evaluateBalanceAttention(fullyBooked, OCTOBER).needsAttention).toBe(false);
   });
 
   it("ignores time-gated rules for a year that is not the live one", () => {
