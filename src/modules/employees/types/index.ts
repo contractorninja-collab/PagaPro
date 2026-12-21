@@ -42,6 +42,11 @@ export interface EmployeeListRowDto {
   /** A fixed-term contract's last day; null when indefinite. */
   contractEndDate: string | null;
   terminationDate: string | null;
+  /**
+   * Last day of the approved leave covering today; null when not away.
+   * Drives the "Në pushim" badge, since approving leave never changes `status`.
+   */
+  onLeaveUntil: string | null;
 }
 
 /** Hours from Prezenca this month — contractors tab only, when the time clock is on. */
