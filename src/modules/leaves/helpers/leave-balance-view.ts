@@ -15,10 +15,14 @@ export function toNum(value: string | null | undefined): number {
   return Number.isFinite(v) ? v : 0;
 }
 
-/** Two decimals at most, trailing zeros dropped: 12.50 -> "12.5", 12.00 -> "12". */
-export function fmtDays(value: string | number | null | undefined): string {
+/**
+ * `digits` decimals at most (default 2), trailing zeros dropped:
+ * 12.50 -> "12.5", 12.00 -> "12"; fmtDays(265.58, 1) -> "265.6".
+ */
+export function fmtDays(value: string | number | null | undefined, digits = 2): string {
   const v = typeof value === "number" ? value : toNum(value);
-  return String(Math.round((v + Number.EPSILON) * 100) / 100);
+  const f = 10 ** digits;
+  return String(Math.round((v + Number.EPSILON) * f) / f);
 }
 
 /**

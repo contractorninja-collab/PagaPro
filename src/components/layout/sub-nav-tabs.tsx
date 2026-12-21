@@ -1,5 +1,7 @@
+"use client";
+
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 export interface SubNavTab {
@@ -17,10 +19,27 @@ export interface SubNavTab {
  * A module's sub-pages as link tabs on the sub-bar's bottom edge: the same
  * destinations the top-bar dropdown lists, so the page always shows where you
  * are and where else you can go.
+ *
+ * On a phone the row scrolls sideways; the active tab is scrolled into view so
+ * a tab past the right edge ("Pagë", "Vërejtje") still shows where you are.
  */
 export function SubNavTabs({ tabs, label }: { tabs: SubNavTab[]; label: string }) {
+  const navRef = useRef<HTMLElement>(null);
+  const activeKey = tabs.find((t) => t.active)?.key;
+
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !active) return;
+    const overflowRight = active.offsetLeft + active.offsetWidth > nav.scrollLeft + nav.clientWidth;
+    const overflowLeft = active.offsetLeft < nav.scrollLeft;
+    // Only the row moves — scrollIntoView would also scroll the page.
+    if (overflowRight || overflowLeft) nav.scrollLeft = Math.max(0, active.offsetLeft - 16);
+  }, [activeKey]);
+
   return (
     <nav
+      ref={navRef}
       aria-label={label}
       className="-mb-px flex gap-5 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >

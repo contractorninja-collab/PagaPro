@@ -35,6 +35,8 @@ describe("toNum / fmtDays", () => {
     expect(fmtDays("12.50")).toBe("12.5");
     expect(fmtDays("12.00")).toBe("12");
     expect(fmtDays(0)).toBe("0");
+    expect(fmtDays(265.58, 1)).toBe("265.6");
+    expect(fmtDays("19.40", 1)).toBe("19.4");
     expect(toNum("abc")).toBe(0);
     expect(toNum(null)).toBe(0);
     expect(toNum(undefined)).toBe(0);

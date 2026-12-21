@@ -8,7 +8,10 @@ import {
 } from "@/modules/leaves/engine/validation-result";
 import { annualSplitLeaveCompliant } from "@/modules/leaves/engine/split-leave-analyzer";
 import { computeLeaveMetrics } from "@/modules/leaves/services/leave-calculation-service";
-import { syncLeaveBalancesForEmployeeYear } from "@/modules/leaves/services/leave-balance-service";
+import {
+  sumPendingAnnualDays,
+  syncLeaveBalancesForEmployeeYear,
+} from "@/modules/leaves/services/leave-balance-service";
 import { resolveLeavePolicyParameterSet } from "@/modules/leaves/services/leave-policy-service";
 import { LEAVE_ENGINE_RULE_VERSION } from "@/modules/leaves/constants/rule-versions";
 
@@ -89,6 +92,8 @@ async function balanceGateForAnnual(params: {
   leaveType: LeaveType;
   requestedWorkingDays: number;
   yearUtc: number;
+  /** The request being decided — its own pending days are not "other" pending days. */
+  excludeLeaveId?: string;
 }): Promise<LeaveValidationResult> {
   if (params.leaveType !== "PUSHIM_VJETOR") return emptyValidationResult();
 
@@ -117,7 +122,12 @@ async function balanceGateForAnnual(params: {
   ]);
 
   const remaining = row?.remainingDays?.toNumber() ?? 0;
-  const pendingExisting = row?.pendingDays?.toNumber() ?? 0;
+  // The stored pendingDays includes every PENDING request — on approval that is
+  // the request itself, which would then be counted twice (18.36 days left,
+  // 10 requested → "8.36 left after pending" → blocked). Recount without it.
+  const pendingExisting = params.excludeLeaveId
+    ? await sumPendingAnnualDays(params.companyId, params.employeeId, params.yearUtc, params.excludeLeaveId)
+    : (row?.pendingDays?.toNumber() ?? 0);
   const available = remaining - pendingExisting;
   const blockNegative = cfg?.allowNegativeAnnualLeaveBalance
     ? false
@@ -284,6 +294,7 @@ export async function validateLeaveRequestForWorkflow(params: {
       leaveType: params.leaveType,
       requestedWorkingDays: metrics.workingDays,
       yearUtc,
+      excludeLeaveId: params.excludeLeaveId,
     }),
   );
 

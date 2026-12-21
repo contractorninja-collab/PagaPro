@@ -324,7 +324,7 @@ export function DocumentsDashboardClient(props: DocumentsDashboardClientProps) {
                       : undefined
                   }
                   className={cn(
-                    "px-4 py-2.5",
+                    "relative px-4 py-2.5 active:bg-fill-faint",
                     mobileSelectMode && "cursor-pointer",
                     isSelected && "bg-tone-info-bg",
                   )}
@@ -348,9 +348,10 @@ export function DocumentsDashboardClient(props: DocumentsDashboardClientProps) {
                       {mobileSelectMode ? (
                         <p className="truncate text-[13px] font-medium text-ink-900">{a.title}</p>
                       ) : (
+                        // The link covers the whole row; the icon buttons sit above it.
                         <Link
                           href={`/dokumentet/${a.id}`}
-                          className="block truncate text-[13px] font-medium text-ink-900"
+                          className="block truncate text-[14px] font-medium text-ink-900 after:absolute after:inset-0"
                         >
                           {a.title}
                         </Link>
@@ -375,7 +376,7 @@ export function DocumentsDashboardClient(props: DocumentsDashboardClientProps) {
                     </div>
                     {mobileSelectMode ? null : (
                       <div className="flex shrink-0 items-center">
-                        <ArtifactActions row={a} onPreview={() => setPreviewId(a.id)} />
+                        <ArtifactActions row={a} onPreview={() => setPreviewId(a.id)} phone />
                       </div>
                     )}
                   </div>
@@ -528,12 +529,24 @@ export function DocumentsDashboardClient(props: DocumentsDashboardClientProps) {
   );
 }
 
-function ArtifactActions({ row, onPreview }: { row: ArtifactRow; onPreview: () => void }) {
+/** Icon buttons: 40px touch targets on phones, compact in the desktop table. */
+const ROW_ICON = (phone?: boolean) =>
+  phone ? cn(ICON_BTN, "relative z-[1] h-10 w-10 px-0 [&_svg]:h-[18px] [&_svg]:w-[18px]") : cn(ICON_BTN, "w-6 px-0");
+
+function ArtifactActions({
+  row,
+  onPreview,
+  phone,
+}: {
+  row: ArtifactRow;
+  onPreview: () => void;
+  phone?: boolean;
+}) {
   return (
     <div className="inline-flex items-center gap-0.5">
       <button
         type="button"
-        className={cn(ICON_BTN, "w-6 px-0")}
+        className={ROW_ICON(phone)}
         onClick={(e) => {
           e.stopPropagation();
           onPreview();
@@ -544,7 +557,7 @@ function ArtifactActions({ row, onPreview }: { row: ArtifactRow; onPreview: () =
         <Eye className="h-3.5 w-3.5" aria-hidden />
       </button>
       <a
-        className={cn(ICON_BTN, "w-6 px-0")}
+        className={ROW_ICON(phone)}
         href={`/api/dokumentet/artifacts/${row.id}/${row.hasPdf ? "pdf" : "docx"}`}
         onClick={(e) => e.stopPropagation()}
         aria-label={`Shkarko ${row.hasPdf ? "PDF" : "DOCX"}`}
@@ -564,11 +577,11 @@ function warningDocxHref(row: WarningRow): string {
   return `/api/punonjesit/${row.employeeId}/verejtje/${row.id}/document`;
 }
 
-function WarningActions({ row }: { row: WarningRow }) {
+function WarningActions({ row, phone }: { row: WarningRow; phone?: boolean }) {
   return (
     <div className="inline-flex items-center gap-0.5">
       <a
-        className={cn(ICON_BTN, "w-6 px-0")}
+        className={ROW_ICON(phone)}
         href={warningPrintHref(row)}
         target="_blank"
         rel="noreferrer"
@@ -578,7 +591,7 @@ function WarningActions({ row }: { row: WarningRow }) {
         <Eye className="h-3.5 w-3.5" aria-hidden />
       </a>
       <a
-        className={cn(ICON_BTN, "w-6 px-0")}
+        className={ROW_ICON(phone)}
         href={warningDocxHref(row)}
         aria-label="Shkarko DOCX"
         title="Shkarko"
@@ -622,13 +635,13 @@ function WarningRowDesktop({ row }: { row: WarningRow }) {
 
 function WarningItemMobile({ row }: { row: WarningRow }) {
   return (
-    <li className="px-4 py-2.5">
+    <li className="relative px-4 py-2.5 active:bg-fill-faint">
       <div className="flex items-start gap-2">
         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-tone-warning-fg" aria-hidden />
         <div className="min-w-0 flex-1">
           <Link
             href={`/punonjesit/${row.employeeId}`}
-            className="block truncate text-[13px] font-medium text-ink-900"
+            className="block truncate text-[14px] font-medium text-ink-900 after:absolute after:inset-0"
           >
             {row.title}
           </Link>
@@ -637,7 +650,7 @@ function WarningItemMobile({ row }: { row: WarningRow }) {
           </p>
           <p className="truncate text-[12px] text-ink-400">{row.summary}</p>
         </div>
-        <WarningActions row={row} />
+        <WarningActions row={row} phone />
       </div>
     </li>
   );
