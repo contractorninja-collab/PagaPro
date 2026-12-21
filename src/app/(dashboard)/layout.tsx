@@ -1,3 +1,4 @@
+import { avatarUrlFor } from "@/modules/account/services/avatar-url";
 import {
   AppTopNav,
   type TopNavCompanyOption,
@@ -101,6 +102,7 @@ export default async function DashboardLayout({
           companies={companies}
           userLabel={user.displayName}
           userEmail={user.email}
+          userAvatarUrl={avatarUrlFor(user)}
           alertCount={alertCount}
           timeClockEnabled={timeClockEnabled}
           navCounts={{ expiringContracts }}

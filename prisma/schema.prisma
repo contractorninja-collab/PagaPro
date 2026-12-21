@@ -703,6 +703,13 @@ model User {
   displayName String?
   locale      String      @default("sq")
 
+  /// Profile photo: storage key of a square WebP under users/<id>/avatar/.
+  /// Shown round in the UI; null means initials.
+  avatarKey       String?
+  /// Bumped on every photo change — the version in the photo URL, so caches
+  /// never serve the old face.
+  avatarUpdatedAt DateTime?
+
   /// bcrypt hash; null until the account is provisioned with credentials
   passwordHash       String?
   /// Platform-level super admin (backstage console) — not a per-company role

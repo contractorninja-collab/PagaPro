@@ -1,6 +1,7 @@
 import type { CompanyMembershipRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { countOtherSessionsForUser } from "@/modules/auth/services/session";
+import { avatarUrlFor } from "@/modules/account/services/avatar-url";
 
 export type AccountMembership = {
   companyId: string;
@@ -12,6 +13,7 @@ export type AccountMembership = {
 export type AccountOverview = {
   email: string;
   displayName: string | null;
+  avatarUrl: string | null;
   lastLoginIso: string | null;
   createdIso: string;
   memberships: AccountMembership[];
@@ -29,6 +31,8 @@ export async function loadAccountOverview(
       select: {
         email: true,
         displayName: true,
+        avatarKey: true,
+        avatarUpdatedAt: true,
         lastLoginAt: true,
         createdAt: true,
         memberships: {
@@ -47,6 +51,7 @@ export async function loadAccountOverview(
   return {
     email: user.email,
     displayName: user.displayName,
+    avatarUrl: avatarUrlFor({ id: userId, avatarKey: user.avatarKey, avatarUpdatedAt: user.avatarUpdatedAt }),
     lastLoginIso: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,
     createdIso: user.createdAt.toISOString(),
     otherSessions,
