@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCanCheck } from "@/components/layout/capability-provider";
@@ -12,7 +12,19 @@ import {
   type SidebarModule,
 } from "@/components/layout/nav-config";
 
-const CLOSE_DELAY_MS = 140;
+/**
+ * Grace period after the mouse leaves a menu, so a slightly wobbly path from
+ * the label down into the panel does not drop it. Kept short: the panel sits
+ * flush under the label, so there is no gap to cross.
+ */
+const CLOSE_DELAY_MS = 90;
+
+/**
+ * The one menu open in the bar. Moving straight from one module to the next
+ * used to leave the previous panel on screen for the whole close delay, on top
+ * of the new one — it read as lag. Opening a menu now shuts the other at once.
+ */
+let closeOpenMenu: (() => void) | null = null;
 
 /** A sub-item is "here" when its path matches and every query param it names matches. */
 function subItemIsHere(
@@ -56,6 +68,24 @@ export function TopNavItem({ module, counts = {} }: { module: SidebarModule; cou
   const canDo = useCanCheck();
   const children = (module.children ?? []).filter(
     (c) => (!c.capability || canDo(c.capability)) && (!c.countKey || (counts[c.countKey] ?? 0) > 0),
+  );
+
+  // Only one panel at a time: opening this one closes whichever was open.
+  const closeSelf = useRef(() => setOpen(false));
+  // Layout effect: the old panel must be gone before the new one is painted.
+  useLayoutEffect(() => {
+    if (!open) {
+      if (closeOpenMenu === closeSelf.current) closeOpenMenu = null;
+      return;
+    }
+    if (closeOpenMenu && closeOpenMenu !== closeSelf.current) closeOpenMenu();
+    closeOpenMenu = closeSelf.current;
+  }, [open]);
+  useEffect(
+    () => () => {
+      if (closeOpenMenu === closeSelf.current) closeOpenMenu = null;
+    },
+    [],
   );
 
   // Navigating anywhere closes the menu.
