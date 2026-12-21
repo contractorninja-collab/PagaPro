@@ -34,5 +34,10 @@ export function KonfigurimeRouteShell({
     return <KonfigurimePageSkeleton />;
   }
 
-  return <Inner initial={initial} initialTab={initialTab} />;
+  // `phone-touch`: every control on these settings pages reaches 40px on phones.
+  return (
+    <div className="phone-touch">
+      <Inner initial={initial} initialTab={initialTab} />
+    </div>
+  );
 }

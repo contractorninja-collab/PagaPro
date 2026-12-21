@@ -187,6 +187,16 @@ export function JobTitlesSettingsPanel(props: {
     }
   };
 
+  /** Load a row into the form above and bring the form into view: on a phone it sits a screen away. */
+  function editRow(row: JobTitleDto) {
+    setDraft(asDraft(row));
+    requestAnimationFrame(() => {
+      const input = document.getElementById("job-title-name");
+      input?.scrollIntoView({ behavior: "smooth", block: "center" });
+      input?.focus({ preventScroll: true });
+    });
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -302,7 +312,56 @@ export function JobTitlesSettingsPanel(props: {
               </select>
             </div>
 
-            <div className="relative overflow-x-auto rounded-lg border border-line">
+            {/* Phones: one row per position. The five-column table from sm
+                up was cut off before the employee count and the actions. */}
+            <div className="rounded-lg border border-line sm:hidden">
+              {filteredRows.length === 0 ? (
+                <p className="px-3 py-6 text-center text-[14px] text-ink-500">Nuk ka pozita për këto filtra.</p>
+              ) : (
+                <ul className="divide-y divide-line-soft">
+                  {filteredRows.map((row) => (
+                    <li key={row.id} className="flex items-center gap-2 py-2 pl-3 pr-1.5">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[15px] font-medium text-ink-900">
+                          {row.title}
+                          {row.status === "ACTIVE" ? null : (
+                            <span className="ml-1.5 text-[12px] font-normal text-ink-500">· arkivuar</span>
+                          )}
+                        </p>
+                        <p className="truncate text-[12.5px] text-ink-500">
+                          {row.employeeCount} punonjës · {row.department ?? "Pa departament"}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="h-10 shrink-0 px-3 text-[14px]"
+                        disabled={locked}
+                        onClick={() => editRow(row)}
+                      >
+                        Ndrysho
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="h-10 w-10 shrink-0 p-0"
+                        disabled={locked}
+                        aria-label={row.status === "ACTIVE" ? `Arkivo ${row.title}` : `Rikthe ${row.title}`}
+                        onClick={() => void handleArchiveToggle(row)}
+                      >
+                        {row.status === "ACTIVE" ? (
+                          <Archive className="h-4 w-4 text-ink-500" aria-hidden />
+                        ) : (
+                          <RotateCcw className="h-4 w-4 text-ink-500" aria-hidden />
+                        )}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="relative hidden overflow-x-auto rounded-lg border border-line sm:block">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -343,7 +402,7 @@ export function JobTitlesSettingsPanel(props: {
                               size="sm"
                               variant="secondary"
                               disabled={locked}
-                              onClick={() => setDraft(asDraft(row))}
+                              onClick={() => editRow(row)}
                             >
                               Ndrysho
                             </Button>

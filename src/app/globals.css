@@ -156,3 +156,22 @@
     -webkit-tap-highlight-color: transparent;
   }
 }
+
+/*
+ * Phones, opt-in per page: put `phone-touch` on a settings-style page and every
+ * control in it reaches the 40px thumb target. For dense admin pages with many
+ * small buttons and fields, where restyling each one by hand would be dozens of
+ * edits that drift apart. Switches keep their own size (the hit area is the
+ * row); tabs, menu items and links inside text are not touched.
+ */
+@media (max-width: 639px) {
+  .phone-touch button:not([role="switch"]):not([role="tab"]):not([role="menuitem"]),
+  .phone-touch a.inline-flex[class*="rounded-btn"] {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  .phone-touch input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  .phone-touch select {
+    min-height: 40px;
+  }
+}

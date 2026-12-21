@@ -3,6 +3,7 @@
 import type { CompanyHolidayCategory } from "@prisma/client";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCan } from "@/components/layout/capability-provider";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/konfigurime/settings-card";
@@ -167,7 +168,64 @@ export function HolidaySettingsPanel({
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="relative overflow-x-auto rounded-lg border border-line">
+        {/* Phones: one row per holiday — name and category to read, then the
+            date, the on/off switch and delete at thumb size. The five-column
+            table from sm up was cut off at the date. */}
+        <div className="rounded-lg border border-line sm:hidden">
+          {holidays.length === 0 ? (
+            <p className="px-3 py-6 text-center text-[14px] text-ink-500">
+              Nuk ka festa për {year}. Importoni festat zyrtare ose shtoni një festë të kompanisë.
+            </p>
+          ) : (
+            <ul className="divide-y divide-line-soft">
+              {holidays.map((h) => (
+                <li key={h.id} className="flex items-start gap-3 px-3 py-2.5">
+                  <div className={`min-w-0 flex-1 ${h.isActive ? "" : "opacity-60"}`}>
+                    <p className="text-[15px] font-medium text-ink-900">{h.name}</p>
+                    <p className="text-[12.5px] text-ink-500">
+                      {CATEGORY_LABELS[h.category]}
+                      {h.isActive ? "" : " · jo aktive"}
+                    </p>
+                    <Input
+                      type="date"
+                      className="mt-1.5 h-10 w-[170px] text-[16px]"
+                      value={h.observedOn}
+                      disabled={locked}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setHolidays((prev) => prev.map((x) => (x.id === h.id ? { ...x, observedOn: v } : x)));
+                        void handleDateChange(h.id, v);
+                      }}
+                      aria-label={`Data e festës ${h.name}`}
+                    />
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <div className="flex h-10 items-center">
+                      <Switch
+                        checked={h.isActive}
+                        disabled={locked}
+                        onCheckedChange={(v) => void handleToggle(h.id, v)}
+                        aria-label={`${h.name} aktive`}
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="h-10 w-10 p-0 text-tone-danger-fg"
+                      disabled={locked}
+                      onClick={() => void handleDelete(h.id)}
+                      aria-label={`Fshi ${h.name}`}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden />
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="relative hidden overflow-x-auto rounded-lg border border-line sm:block">
           <table className="w-full min-w-[640px] border-collapse text-[13px]">
             <thead>
               <tr className="border-b border-line-soft bg-fill-faint text-left text-[11.5px] font-medium text-ink-500">
@@ -268,11 +326,9 @@ export function HolidaySettingsPanel({
           </div>
         </div>
 
-        <p className="text-[11.5px] text-ink-500">
-          Festat <strong className="text-ink-900">jo aktive</strong> mbeten në historik por nuk ndikojnë në llogaritjen e ditëve të punës.
-          Në krijimin e parë të payroll settings për kompaninë, sistemi mbush automatikisht vetëm vitin UTC aktual me festat zyrtare fikse të
-          Kosovës — vetëm nëse nuk ekziston asnjë festë për atë vit (pastaj mund të ndryshohen). JSON legacy në payroll_settings (shtesa/përjashtime)
-          përzihet me këtë listë.
+        <p className="text-[11.5px] text-ink-500 max-sm:text-[12.5px]">
+          Festat <strong className="text-ink-900">jo aktive</strong> mbeten në listë, por nuk llogariten si ditë pushimi në pagë.
+          Festat zyrtare fikse të vitit aktual shtohen vetë herën e parë; pastaj mund t&apos;i ndryshoni këtu.
         </p>
       </CardContent>
     </Card>
