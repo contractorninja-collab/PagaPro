@@ -41,16 +41,32 @@ function asJson(value: Record<string, unknown>): Prisma.InputJsonValue {
  * Leave dates are stored as UTC midnights, the same window Pushimet uses for
  * "Sot në pushim".
  */
-export function onLeaveTodayWhere(now = new Date()): Prisma.EmployeeWhereInput {
+function approvedLeaveCoveringToday(now: Date): Prisma.LeaveRequestWhereInput {
   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000 - 1);
+  return { status: "APPROVED", startDate: { lte: dayEnd }, endDate: { gte: dayStart } };
+}
+
+export function onLeaveTodayWhere(now = new Date()): Prisma.EmployeeWhereInput {
   return {
     status: { not: "TERMINATED" },
-    OR: [
-      { status: "ON_LEAVE" },
-      { leaveRequests: { some: { status: "APPROVED", startDate: { lte: dayEnd }, endDate: { gte: dayStart } } } },
-    ],
+    OR: [{ status: "ON_LEAVE" }, { leaveRequests: { some: approvedLeaveCoveringToday(now) } }],
   };
+}
+
+/** employeeId → last day of the approved leave covering today. */
+async function onLeaveUntilByEmployee(companyId: string, employeeIds: string[], now = new Date()) {
+  const out = new Map<string, Date>();
+  if (employeeIds.length === 0) return out;
+  const rows = await prisma.leaveRequest.findMany({
+    where: { companyId, employeeId: { in: employeeIds }, ...approvedLeaveCoveringToday(now) },
+    select: { employeeId: true, endDate: true },
+  });
+  for (const r of rows) {
+    const prev = out.get(r.employeeId);
+    if (!prev || r.endDate > prev) out.set(r.employeeId, r.endDate);
+  }
+  return out;
 }
 
 function toIso(d: Date): string {
@@ -82,7 +98,7 @@ function mapListRow(e: {
   terminationDate: Date | null;
   department: { name: string } | null;
   jobTitleProfile: { description: string; status: "ACTIVE" | "ARCHIVED" } | null;
-}): EmployeeListRowDto {
+}): Omit<EmployeeListRowDto, "onLeaveUntil"> {
   return {
     id: e.id,
     firstName: e.firstName,
@@ -161,8 +177,18 @@ export async function getEmployeesPageData(
     countEmployeesForCompany(companyId, live),
   ]);
 
+  const onLeaveUntil = await onLeaveUntilByEmployee(
+    companyId,
+    employees.filter((e) => e.status !== "TERMINATED").map((e) => e.id),
+  );
+
   return {
-    employees: employees.map((e) => redactEmployeeListRow(mapListRow(e), viewer)),
+    employees: employees.map((e) =>
+      redactEmployeeListRow(
+        { ...mapListRow(e), onLeaveUntil: onLeaveUntil.has(e.id) ? toIso(onLeaveUntil.get(e.id)!) : null },
+        viewer,
+      ),
+    ),
     departments,
     jobTitles,
     counts,

@@ -521,8 +521,8 @@ export function EmployeesTable(props: {
                       </td>
                       <td className={TD}>
                         {/* Exceptions only: on this tab every row is a contractor, and active is the norm. */}
-                        {row.status === "ACTIVE" ? null : (
-                          <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} />
+                        {row.status === "ACTIVE" && !row.onLeaveUntil ? null : (
+                          <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} onLeaveUntil={row.onLeaveUntil} />
                         )}
                       </td>
                     </>
@@ -558,7 +558,7 @@ export function EmployeesTable(props: {
                   ) : (
                     <>
                       <td className={TD}>
-                        <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} />
+                        <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} onLeaveUntil={row.onLeaveUntil} />
                       </td>
                       <td className={cn(TD, "text-right font-semibold tabular-nums text-ink-900")}>
                         {row.salaryPending ? (
@@ -636,8 +636,8 @@ export function EmployeesTable(props: {
                   <span className="text-[12.5px] tabular-nums text-ink-900">
                     <ContractorRate row={row} />
                   </span>
-                  {row.status !== "ACTIVE" ? (
-                    <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} />
+                  {row.status !== "ACTIVE" || row.onLeaveUntil ? (
+                    <EmployeeStatusBadge status={row.status} employmentType={row.employmentType} onLeaveUntil={row.onLeaveUntil} />
                   ) : row.contractEndDate ? (
                     <span className="text-[11.5px]">
                       <ContractEnd endIso={row.contractEndDate} todayIso={todayIso} />
