@@ -164,7 +164,17 @@ async function sumNetAnnualUsedDays(
   return { usedDays: total, hasMedicalOverlap, segments };
 }
 
-async function sumPendingAnnualDays(companyId: string, employeeId: string, year: number): Promise<number> {
+/**
+ * Working days of annual leave still PENDING in `year`. `excludeLeaveId`
+ * leaves one request out: approving a pending request must not count that
+ * same request once as "already pending" and again as the days requested.
+ */
+export async function sumPendingAnnualDays(
+  companyId: string,
+  employeeId: string,
+  year: number,
+  excludeLeaveId?: string,
+): Promise<number> {
   const yearStart = new Date(Date.UTC(year, 0, 1, 0, 0, 0, 0));
   const yearEnd = new Date(Date.UTC(year, 11, 31, 23, 59, 59, 999));
 
@@ -174,6 +184,7 @@ async function sumPendingAnnualDays(companyId: string, employeeId: string, year:
       employeeId,
       type: "PUSHIM_VJETOR",
       status: "PENDING",
+      ...(excludeLeaveId ? { id: { not: excludeLeaveId } } : {}),
       AND: [{ startDate: { lte: yearEnd } }, { endDate: { gte: yearStart } }],
     },
     select: { workingDays: true, startDate: true, endDate: true, metricsRuleVersion: true },
