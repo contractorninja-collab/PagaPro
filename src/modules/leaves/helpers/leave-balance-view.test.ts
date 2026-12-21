@@ -5,6 +5,7 @@ import {
   daysUntilIso,
   entitlementLabel,
   fmtDays,
+  plannedNextYearLabel,
   toNum,
 } from "@/modules/leaves/helpers/leave-balance-view";
 
@@ -129,5 +130,21 @@ describe("balanceStatSegments", () => {
         }),
       ),
     ).toEqual(["Kuota 5"]);
+  });
+});
+
+describe("plannedNextYearLabel", () => {
+  it("names the days booked in the following year", () => {
+    expect(plannedNextYearLabel(row({ plannedNextYearDays: "10" }))).toBe("10 ditë të planifikuara në 2027");
+    expect(plannedNextYearLabel(row({ plannedNextYearDays: "0.5" }))).toBe("0.5 ditë të planifikuara në 2027");
+    expect(plannedNextYearLabel(row({ plannedNextYearDays: "1" }))).toBe("1 ditë e planifikuar në 2027");
+  });
+
+  it("stays silent when nothing is booked or the row is not annual leave", () => {
+    expect(plannedNextYearLabel(row({ plannedNextYearDays: null }))).toBeNull();
+    expect(plannedNextYearLabel(row({ plannedNextYearDays: "0" }))).toBeNull();
+    expect(
+      plannedNextYearLabel(row({ leaveType: "PUSHIM_MJEKESOR" as PushimetBalanceRowDto["leaveType"], plannedNextYearDays: "3" })),
+    ).toBeNull();
   });
 });

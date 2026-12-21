@@ -90,3 +90,15 @@ export function balanceStatSegments(row: PushimetBalanceRowDto): string[] {
 
   return segments;
 }
+
+/**
+ * "10 ditë të planifikuara në 2027" — the days of this person's annual leave
+ * already booked in the following year. Without it a December view shows the
+ * full balance for someone whose January is spoken for, which reads as a bug.
+ */
+export function plannedNextYearLabel(row: PushimetBalanceRowDto): string | null {
+  const planned = toNum(row.plannedNextYearDays);
+  if (row.leaveType !== "PUSHIM_VJETOR" || planned <= 0) return null;
+  const unit = planned === 1 ? "ditë e planifikuar" : "ditë të planifikuara";
+  return `${fmtDays(planned)} ${unit} në ${row.year + 1}`;
+}

@@ -201,15 +201,18 @@ export function evaluateBalanceAttention(
   // 6 — Unplanned days at the close of the year. They are not lost on
   // 31 December; they roll into next year's carry and die on 30 June, so this
   // is a scheduling problem with a six-month fuse. Below the Art 37.6 block
-  // length there is nothing to schedule as one clean absence.
+  // length there is nothing to schedule as one clean absence. Leave already
+  // booked in the following year draws on that carry first, so it is planned,
+  // not surplus.
+  const plannedNextYear = toNum(row.plannedNextYearDays);
   if (
     projected != null &&
     liveYear &&
     !firstYear &&
     month >= SURPLUS_WARN_FROM_MONTH &&
-    projected - pending >= ctx.splitLeaveMinWorkingDays
+    projected - pending - plannedNextYear >= ctx.splitLeaveMinWorkingDays
   ) {
-    const surplus = projected - pending;
+    const surplus = projected - pending - plannedNextYear;
     reasons.push({
       key: "YEAR_END_SURPLUS",
       rank: 6,
