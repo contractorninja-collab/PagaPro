@@ -28,11 +28,19 @@ function parts(iso: string): { d: number; m: number; y: number } | null {
   return { d: date.getUTCDate(), m: date.getUTCMonth(), y: date.getUTCFullYear() };
 }
 
-export function formatLeaveRange(startIso: string, endIso: string): string {
+export function formatLeaveRange(
+  startIso: string,
+  endIso: string,
+  /** Half-day annual leave: "5 jan 2027 · gjysmë dite, paradite". */
+  dayPart?: "MORNING" | "AFTERNOON" | null,
+): string {
   const a = parts(startIso);
   const b = parts(endIso);
   if (!a || !b) return "—";
   const month = (p: { m: number }) => MONTHS_SQ_SHORT[p.m];
+  if (dayPart) {
+    return `${a.d} ${month(a)} ${a.y} · gjysmë dite, ${dayPart === "MORNING" ? "paradite" : "pasdite"}`;
+  }
   if (a.y === b.y && a.m === b.m && a.d === b.d) return `${a.d} ${month(a)} ${a.y}`;
   if (a.y === b.y && a.m === b.m) return `${a.d}–${b.d} ${month(a)} ${a.y}`;
   if (a.y === b.y) return `${a.d} ${month(a)} → ${b.d} ${month(b)} ${b.y}`;

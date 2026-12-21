@@ -34,6 +34,7 @@ function serializeLeaveRowDto(lr: {
   endDate: Date;
   totalDays: { toString(): string } | null | undefined;
   workingDays: { toString(): string } | null | undefined;
+  dayPart?: "MORNING" | "AFTERNOON" | null;
   totalHours: { toString(): string } | null | undefined;
   isPaid: boolean;
   affectsPayroll: boolean;
@@ -60,6 +61,7 @@ function serializeLeaveRowDto(lr: {
     endDateIso: lr.endDate.toISOString(),
     totalDays: lr.totalDays?.toString() ?? null,
     workingDays: lr.workingDays?.toString() ?? null,
+    dayPart: lr.dayPart ?? null,
     totalHours: lr.totalHours?.toString() ?? null,
     isPaid: lr.isPaid,
     affectsPayroll: lr.affectsPayroll,

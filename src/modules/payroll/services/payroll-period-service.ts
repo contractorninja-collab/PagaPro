@@ -718,6 +718,7 @@ async function createPayrollEntriesForEmployeesTx(
         subtype: true,
         interruptedByLeaveRequestId: true,
         metricsRuleVersion: true,
+        dayPart: true,
       },
     });
 

@@ -17,8 +17,11 @@ import type { PushimetEmployeeOptionDto } from "@/modules/leaves/types/pushimet"
 export function NewLeaveRequestButton({
   employees,
   variant = "button",
+  allowHalfDay = false,
 }: {
   employees: PushimetEmployeeOptionDto[];
+  /** The company allows half-day annual leave (Pushimet → Rregullat). */
+  allowHalfDay?: boolean;
   /** "fab": the phone floating button (hidden from `sm` up). */
   variant?: "button" | "fab";
 }) {
@@ -49,6 +52,7 @@ export function NewLeaveRequestButton({
             employees={employees}
             idPrefix="nl-dialog"
             approveOption
+            allowHalfDay={allowHalfDay}
             onDone={() => setOpen(false)}
             onCancel={() => setOpen(false)}
           />

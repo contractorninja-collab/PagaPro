@@ -1,4 +1,5 @@
-import type { LeaveType, Prisma } from "@prisma/client";
+import type { LeaveDayPart, LeaveType, Prisma } from "@prisma/client";
+import { dayPartsOverlap } from "@/modules/leaves/engine/day-part";
 import { prisma } from "@/lib/prisma";
 import {
   LeaveValidationCode,
@@ -25,6 +26,8 @@ export async function findOverlappingLeaveRequest(
     startDate: Date;
     endDate: Date;
     excludeId?: string;
+    /** The new request's half, if a half day: the other half of that date is free. */
+    dayPart?: LeaveDayPart | null;
   },
 ) {
   const rows = await tx.leaveRequest.findMany({
@@ -35,10 +38,10 @@ export async function findOverlappingLeaveRequest(
       AND: [{ startDate: { lte: params.endDate } }, { endDate: { gte: params.startDate } }],
       ...(params.excludeId ? { id: { not: params.excludeId } } : {}),
     },
-    select: { id: true, status: true, startDate: true, endDate: true, type: true },
+    select: { id: true, status: true, startDate: true, endDate: true, type: true, dayPart: true },
     take: 5,
   });
-  return rows[0] ?? null;
+  return rows.find((r) => dayPartsOverlap(r.dayPart, params.dayPart)) ?? null;
 }
 
 export async function payrollLockedOverlapBlock(params: {
@@ -262,6 +265,7 @@ export async function validateLeaveRequestForWorkflow(params: {
   endDate: Date;
   excludeLeaveId?: string;
   metricsRuleVersion?: string;
+  dayPart?: LeaveDayPart | null;
 }): Promise<LeaveValidationResult> {
   const parts: LeaveValidationResult[] = [];
 
@@ -284,6 +288,7 @@ export async function validateLeaveRequestForWorkflow(params: {
     params.startDate,
     params.endDate,
     params.metricsRuleVersion ?? LEAVE_ENGINE_RULE_VERSION,
+    params.dayPart ?? null,
   );
   const yearUtc = params.startDate.getUTCFullYear();
 

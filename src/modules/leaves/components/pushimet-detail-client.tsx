@@ -217,7 +217,7 @@ export function PushimetDetailClient(props: {
   const facts: { label: string; value: ReactNode }[] = [
     {
       label: "Periudha",
-      value: formatLeaveRange(row.startDateIso, row.endDateIso),
+      value: formatLeaveRange(row.startDateIso, row.endDateIso, row.dayPart),
     },
     {
       label: "Ditë pune",

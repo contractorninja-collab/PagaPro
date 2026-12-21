@@ -56,6 +56,7 @@ function serializeLeaveRow(
     endDate: Date;
     totalDays: { toString(): string } | null | undefined;
     workingDays: { toString(): string } | null | undefined;
+    dayPart?: "MORNING" | "AFTERNOON" | null;
     totalHours: { toString(): string } | null | undefined;
     isPaid: boolean;
     affectsPayroll: boolean;
@@ -91,6 +92,7 @@ function serializeLeaveRow(
     endDateIso: lr.endDate.toISOString(),
     totalDays: lr.totalDays?.toString() ?? null,
     workingDays: lr.workingDays?.toString() ?? null,
+    dayPart: lr.dayPart ?? null,
     totalHours: lr.totalHours?.toString() ?? null,
     isPaid: lr.isPaid,
     affectsPayroll: lr.affectsPayroll,
@@ -418,8 +420,17 @@ export default async function PushimetPage({
           health={{ payrollSyncSkips: syncSkips, lastAccrual }}
           upcoming={upcoming}
           employees={employees}
-          headerActions={<NewLeaveRequestButton key="new-leave" employees={employees} />}
-          phoneFab={<NewLeaveRequestButton key="new-leave-fab" employees={employees} variant="fab" />}
+          headerActions={
+            <NewLeaveRequestButton key="new-leave" employees={employees} allowHalfDay={rules.allowHalfDay} />
+          }
+          phoneFab={
+            <NewLeaveRequestButton
+              key="new-leave-fab"
+              employees={employees}
+              variant="fab"
+              allowHalfDay={rules.allowHalfDay}
+            />
+          }
           rules={rules}
           filtersActive={Boolean(employeeId || departmentId || typeRaw || statusRaw)}
           filtersSlot={

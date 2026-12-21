@@ -71,6 +71,7 @@ async function sumApprovedWorkingDaysForTypeInYear(
       endDate: true,
       subtype: true,
       metricsRuleVersion: true,
+      dayPart: true,
     },
   });
 
@@ -81,7 +82,7 @@ async function sumApprovedWorkingDaysForTypeInYear(
     }
     const clip = clipRangeToYear(r.startDate, r.endDate, yearStart, yearEnd);
     if (!clip) continue;
-    const part = await computeLeaveMetrics(companyId, clip.rs, clip.re, r.metricsRuleVersion);
+    const part = await computeLeaveMetrics(companyId, clip.rs, clip.re, r.metricsRuleVersion, r.dayPart);
     total = total.add(new Prisma.Decimal(part.workingDays));
   }
 
@@ -106,7 +107,7 @@ async function sumNetAnnualUsedDays(
         affectsPayroll: true,
         AND: [{ startDate: { lte: yearEnd } }, { endDate: { gte: yearStart } }],
       },
-      select: { startDate: true, endDate: true, workingDays: true, metricsRuleVersion: true },
+      select: { startDate: true, endDate: true, workingDays: true, metricsRuleVersion: true, dayPart: true },
     }),
     prisma.leaveRequest.findMany({
       where: {
@@ -135,6 +136,7 @@ async function sumNetAnnualUsedDays(
       clip.rs,
       clip.re,
       annual.metricsRuleVersion,
+      annual.dayPart,
     );
     let overlapDays = 0;
 
@@ -146,11 +148,13 @@ async function sumNetAnnualUsedDays(
         Math.min(clip.re.getTime(), medical.endDate.getTime(), yearEnd.getTime()),
       );
       if (overlapStart > overlapEnd) continue;
+      // A sick day over a half-day leave gives back only the half that was taken.
       const overlapMetrics = await computeLeaveMetrics(
         companyId,
         overlapStart,
         overlapEnd,
         annual.metricsRuleVersion,
+        annual.dayPart,
       );
       overlapDays += overlapMetrics.workingDays;
       hasMedicalOverlap = true;
@@ -187,7 +191,7 @@ export async function sumPendingAnnualDays(
       ...(excludeLeaveId ? { id: { not: excludeLeaveId } } : {}),
       AND: [{ startDate: { lte: yearEnd } }, { endDate: { gte: yearStart } }],
     },
-    select: { workingDays: true, startDate: true, endDate: true, metricsRuleVersion: true },
+    select: { workingDays: true, startDate: true, endDate: true, metricsRuleVersion: true, dayPart: true },
   });
 
   let total = 0;
@@ -198,7 +202,7 @@ export async function sumPendingAnnualDays(
     }
     const clip = clipRangeToYear(row.startDate, row.endDate, yearStart, yearEnd);
     if (!clip) continue;
-    const metrics = await computeLeaveMetrics(companyId, clip.rs, clip.re, row.metricsRuleVersion);
+    const metrics = await computeLeaveMetrics(companyId, clip.rs, clip.re, row.metricsRuleVersion, row.dayPart);
     total += metrics.workingDays;
   }
   return total;

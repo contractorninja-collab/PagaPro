@@ -178,6 +178,13 @@ enum LeaveType {
 }
 
 /// Kosovo Law 03/L-212 operational sub-types (Art 39 paid events, Art 50 paternity phases, maternity phase labels for payroll hooks).
+/// Half of one working day of annual leave (opt-in per company). Null on a
+/// request means whole days.
+enum LeaveDayPart {
+  MORNING
+  AFTERNOON
+}
+
 enum LeaveSubtype {
   NONE
   MARTESE
@@ -603,6 +610,8 @@ model CompanyConfiguration {
   annualLeaveAccrualMode     AnnualLeaveAccrualMode     @default(MONTHLY)
   annualLeaveRoundingMode    AnnualLeaveRoundingMode    @default(NONE)
   allowNegativeAnnualLeaveBalance Boolean @default(false)
+  /// Lejon pushim vjetor gjysmë dite (0.5 ditë / gjysma e orëve). Opt-in.
+  allowHalfDayAnnualLeave Boolean @default(false)
 
   /// Company-level switches — notification worker filters on these before enqueueing.
   notifyContractExpiring Boolean @default(true)
@@ -2398,6 +2407,10 @@ model LeaveRequest {
 
   /// Frozen calculation behavior: existing rows are v1; newly created requests use v2.
   metricsRuleVersion String @default("kosovo-leave-engine.v2") @db.VarChar(64)
+
+  /// Set only for a half-day annual leave (start = end): the request counts
+  /// 0.5 working days and half the day's hours. Null = whole days.
+  dayPart LeaveDayPart?
 
   isPaid         Boolean @default(true)
   affectsPayroll Boolean @default(true)

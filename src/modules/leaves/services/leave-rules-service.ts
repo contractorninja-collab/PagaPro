@@ -28,6 +28,8 @@ export type LeaveRulesSummary = {
   carryOverExpiryDay: number;
   medicalDays: number;
   allowNegativeBalance: boolean;
+  /** Half-day annual leave (0.5 day, half the hours) may be registered. */
+  allowHalfDay: boolean;
   warnInsufficientBalance: boolean;
   warnCarryOverExpiry: boolean;
   enforceSplitLeaveRule: boolean;
@@ -50,6 +52,7 @@ export async function loadLeaveRulesSummary(
         medicalLeaveDaysDefault: true,
         annualLeaveAccrualMode: true,
         allowNegativeAnnualLeaveBalance: true,
+        allowHalfDayAnnualLeave: true,
       },
     }),
     prisma.companyHoliday.findMany({
@@ -80,6 +83,7 @@ export async function loadLeaveRulesSummary(
     carryOverExpiryDay: policy.carryOverExpiryDay,
     medicalDays: cfg?.medicalLeaveDaysDefault?.toNumber() ?? KOSOVO_REGULAR_MEDICAL_LEAVE_WORKING_DAYS,
     allowNegativeBalance: cfg?.allowNegativeAnnualLeaveBalance ?? false,
+    allowHalfDay: cfg?.allowHalfDayAnnualLeave ?? false,
     warnInsufficientBalance: policy.warnInsufficientBalance,
     warnCarryOverExpiry: policy.warnCarryOverExpiry,
     enforceSplitLeaveRule: policy.enforceSplitLeaveRule,
@@ -96,6 +100,7 @@ export type LeaveRulesUpdate = {
   carryOverExpiryMonth: number;
   carryOverExpiryDay: number;
   allowNegativeBalance: boolean;
+  allowHalfDay?: boolean;
   warnInsufficientBalance: boolean;
   warnCarryOverExpiry: boolean;
   enforceSplitLeaveRule: boolean;
@@ -138,10 +143,13 @@ export async function updateLeaveRules(
     });
     return tx.companyConfiguration.updateMany({
       where: { companyId },
-      data: { allowNegativeAnnualLeaveBalance: input.allowNegativeBalance },
+      data: {
+        allowNegativeAnnualLeaveBalance: input.allowNegativeBalance,
+        ...(input.allowHalfDay !== undefined ? { allowHalfDayAnnualLeave: input.allowHalfDay } : {}),
+      },
     });
   });
-  if (cfgUpdate.count === 0 && input.allowNegativeBalance) {
+  if (cfgUpdate.count === 0 && (input.allowNegativeBalance || input.allowHalfDay)) {
     return { ok: false, code: "NO_CONFIGURATION" };
   }
 

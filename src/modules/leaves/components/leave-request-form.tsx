@@ -38,10 +38,13 @@ export function LeaveRequestForm({
   employees,
   idPrefix,
   approveOption = false,
+  allowHalfDay = false,
   onDone,
   onCancel,
 }: {
   employees: PushimetEmployeeOptionDto[];
+  /** Company opt-in: annual leave may be a half day (0.5 day, half the hours). */
+  allowHalfDay?: boolean;
   /** Keeps ids unique when the form is on the page and in a dialog at once. */
   idPrefix: string;
   approveOption?: boolean;
@@ -59,6 +62,9 @@ export function LeaveRequestForm({
     endDateIso: "",
     reason: "",
   });
+  // "" = whole days. Only offered for annual leave when the company allows it.
+  const [dayPart, setDayPart] = useState<"" | "MORNING" | "AFTERNOON">("");
+  const halfDayOn = allowHalfDay && form.type === "PUSHIM_VJETOR" && dayPart !== "";
   const [preview, setPreview] = useState<LeaveRangePreview | null>(null);
   // The balance gate is the one block management may overrule in writing: when
   // the server says INSUFFICIENT_BALANCE the form opens the override panel
@@ -83,11 +89,12 @@ export function LeaveRequestForm({
         employeeId: form.employeeId,
         type: form.type,
         startDateIso: form.startDateIso,
-        endDateIso: form.endDateIso,
+        endDateIso: halfDayOn ? form.startDateIso : form.endDateIso,
+        dayPart: halfDayOn ? dayPart : null,
       }).then((res) => setPreview(res.ok && res.data ? res.data : null));
     }, 400);
     return () => clearTimeout(timer);
-  }, [form.employeeId, form.type, form.startDateIso, form.endDateIso]);
+  }, [form.employeeId, form.type, form.startDateIso, form.endDateIso, halfDayOn, dayPart]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -107,7 +114,8 @@ export function LeaveRequestForm({
         type: form.type,
         subtype: form.subtype,
         startDateIso: form.startDateIso,
-        endDateIso: form.endDateIso,
+        endDateIso: halfDayOn ? form.startDateIso : form.endDateIso,
+        dayPart: halfDayOn ? dayPart : null,
         reason: form.reason.trim() || null,
         balanceOverrideApprovedBy: overridePanel ? overrideApprovedBy.trim() : null,
       });
@@ -154,6 +162,7 @@ export function LeaveRequestForm({
         endDateIso: "",
         reason: "",
       }));
+      setDayPart("");
       setPreview(null);
       resetOverride();
       onDone?.();
@@ -250,10 +259,55 @@ export function LeaveRequestForm({
         </div>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3">
+      {allowHalfDay && form.type === "PUSHIM_VJETOR" ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <label className="flex items-center gap-2 text-[12.5px] font-semibold text-ink-700">
+            <input
+              type="checkbox"
+              checked={dayPart !== ""}
+              onChange={(e) => {
+                resetOverride();
+                setDayPart(e.target.checked ? "MORNING" : "");
+              }}
+              className="h-4 w-4 accent-brand-blue"
+            />
+            Gjysmë dite
+          </label>
+          {dayPart !== "" ? (
+            <div role="radiogroup" aria-label="Cila gjysmë" className="inline-flex rounded-btn border border-line-strong p-0.5">
+              {(
+                [
+                  ["MORNING", "Paradite"],
+                  ["AFTERNOON", "Pasdite"],
+                ] as const
+              ).map(([v, label]) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="radio"
+                  aria-checked={dayPart === v}
+                  onClick={() => setDayPart(v)}
+                  className={`h-7 rounded-[6px] px-3 text-[12.5px] font-medium ${
+                    dayPart === v ? "bg-brand-blue text-white" : "text-ink-700 hover:bg-fill"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {dayPart !== "" ? (
+            <p className="w-full text-[12px] text-ink-500">
+              Punon gjysmën tjetër të ditës. Zbritet 0.5 ditë nga bilanci dhe 4 orë hyjnë në pagë si pushim vjetor.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className={halfDayOn ? "grid grid-cols-1 gap-3" : "grid grid-cols-2 gap-3"}>
         <div className="space-y-1.5">
           <label htmlFor={id("start")} className={LABEL}>
-            Nga
+            {halfDayOn ? "Data" : "Nga"}
           </label>
           <input
             id={id("start")}
@@ -274,7 +328,7 @@ export function LeaveRequestForm({
             className={FIELD_CONTROL}
           />
         </div>
-        <div className="space-y-1.5">
+        <div className={halfDayOn ? "hidden" : "space-y-1.5"}>
           <label htmlFor={id("end")} className={LABEL}>
             Deri
           </label>
@@ -308,6 +362,12 @@ export function LeaveRequestForm({
           <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 tabular-nums">
             <dt className="text-ink-500">Ditë pune</dt>
             <dd className="text-right font-bold text-ink-900">{preview.workingDays}</dd>
+            {halfDayOn ? (
+              <>
+                <dt className="text-ink-500">Orë pushimi</dt>
+                <dd className="text-right text-ink-700">{Number(preview.totalHours)}</dd>
+              </>
+            ) : null}
             {preview.holidayNames.length > 0 ? (
               <>
                 <dt className="text-ink-500">Festa brenda</dt>

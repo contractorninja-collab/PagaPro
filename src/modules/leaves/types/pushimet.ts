@@ -1,4 +1,4 @@
-import type { LeaveRequestStatus, LeaveSubtype, LeaveType } from "@prisma/client";
+import type { LeaveDayPart, LeaveRequestStatus, LeaveSubtype, LeaveType } from "@prisma/client";
 
 export type PushimetLeaveRowDto = {
   id: string;
@@ -14,6 +14,8 @@ export type PushimetLeaveRowDto = {
   totalDays: string | null;
   workingDays: string | null;
   totalHours: string | null;
+  /** Half-day annual leave: which half. Null = whole days. */
+  dayPart: LeaveDayPart | null;
   isPaid: boolean;
   affectsPayroll: boolean;
   reason: string | null;
