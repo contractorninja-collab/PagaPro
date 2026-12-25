@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useCan } from "@/components/layout/capability-provider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { NetEqualizationDialog } from "@/modules/employees/net-equalization/net-equalization-dialog";
 import { WhatsAppConsentField } from "@/modules/notifications/components/whatsapp-consent-field";
 import { cn } from "@/lib/utils";
 import {
@@ -597,6 +598,15 @@ function SummaryTab({
 }) {
   const ec = e.emergencyContact;
   const [editing, setEditing] = useState<InlineSection | null>(null);
+  const [equalizeOpen, setEqualizeOpen] = useState(false);
+  const canSeeFull = useCan("salaries.full");
+  const canEqualize =
+    mayEdit &&
+    canSeeFull &&
+    !e.applyTrust &&
+    e.status !== "TERMINATED" &&
+    e.employmentType === "EMPLOYEE" &&
+    e.compensationBasis === "GROSS_MONTHLY";
   const edit = (section: InlineSection) => (mayEdit ? () => setEditing(section) : undefined);
   const saved = async () => {
     setEditing(null);
@@ -701,7 +711,23 @@ function SummaryTab({
             ) : null}
             <Field label="Banka" value={e.bankName || "—"} />
             <Field label="Llogaria" value={e.bankAccountIban || "—"} className="font-mono text-[12px]" />
-            <Field label="Trusti" value={e.applyTrust ? "Aplikohet" : "Nuk aplikohet"} />
+            <Field
+              label="Trusti"
+              value={
+                <>
+                  {e.applyTrust ? "Aplikohet" : "Nuk aplikohet"}
+                  {canEqualize ? (
+                    <button
+                      type="button"
+                      onClick={() => setEqualizeOpen(true)}
+                      className="ml-2 text-[12.5px] font-medium text-brand-blue hover:underline"
+                    >
+                      Barazo neton me rezidentët
+                    </button>
+                  ) : null}
+                </>
+              }
+            />
             <Field label="Tatimi" value={e.applyTax ? "Aplikohet" : "Nuk aplikohet"} />
             <Field label="Punëdhënës" value={e.employerPrimacy === "SECONDARY" ? "Sekondar" : "Primar"} />
             <Field label="Shtetas i huaj" value={e.isForeignNational ? "Po" : "Jo"} />
@@ -714,6 +740,15 @@ function SummaryTab({
             ) : null}
           </dl>
         </ProfileSection>
+
+        {canEqualize ? (
+          <NetEqualizationDialog
+            employeeId={e.id}
+            employeeName={`${e.firstName} ${e.lastName}`}
+            open={equalizeOpen}
+            onOpenChange={setEqualizeOpen}
+          />
+        ) : null}
 
         <ProfileSection title="Kontakti emergjent" onEdit={edit("emergency")} editing={editing === "emergency"}>
           {editing === "emergency" ? (
