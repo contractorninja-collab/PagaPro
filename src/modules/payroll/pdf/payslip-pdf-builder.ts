@@ -712,6 +712,9 @@ function drawInfoTiles(
       : "—";
 
   const employerCost = num(input.amounts.grossSalary) + num(input.amounts.pensionEmployer);
+  // Outside Trust (e.g. an exempt foreign national) there is no contribution to
+  // show: a "0,00 €" line reads as if something was owed and not paid.
+  const noTrust = isZero(input.amounts.pensionEmployee) && isZero(input.amounts.pensionEmployer);
 
   const tiles: Array<{ title: string; rows: Array<[string, string, boolean]> }> = [
     {
@@ -723,10 +726,12 @@ function drawInfoTiles(
     },
     {
       title: "KOSTOJA E PUNËDHËNËSIT",
-      rows: [
-        ["Kontributi Punëdhënësi", amount(input.amounts.pensionEmployer), false],
-        ["Kosto totale", amount(employerCost.toFixed(2)), true],
-      ],
+      rows: noTrust
+        ? [["Kosto totale", amount(employerCost.toFixed(2)), true]]
+        : [
+            ["Kontributi Punëdhënësi", amount(input.amounts.pensionEmployer), false],
+            ["Kosto totale", amount(employerCost.toFixed(2)), true],
+          ],
     },
     {
       title: input.ytd ? `KUMULATIVE ${input.ytd.rangeLabel}` : `KUMULATIVE ${input.period.year}`,
@@ -780,7 +785,8 @@ function drawFootnote(
   };
 
   const leadText = "Baza e tatimit";
-  const rest = ` ${amount(taxable.toFixed(2))} € (bruto minus kontributi pensional). Shkallët progresive: ${pitBandSentence()}. Ky dokument gjenerohet automatikisht nga PagaPRO dhe është i vlefshëm pa nënshkrim. Për kundërshtime, kontaktoni burimet njerëzore brenda 8 ditësh nga data e pagesës.`;
+  const basis = isZero(input.amounts.pensionEmployee) ? "paga bruto" : "bruto minus kontributi pensional";
+  const rest = ` ${amount(taxable.toFixed(2))} € (${basis}). Shkallët progresive: ${pitBandSentence()}. Ky dokument gjenerohet automatikisht nga PagaPRO dhe është i vlefshëm pa nënshkrim. Për kundërshtime, kontaktoni burimet njerëzore brenda 8 ditësh nga data e pagesës.`;
 
   const innerW = CONTENT_W - 28;
   const firstLineW = innerW - measureText(leadText, lead);

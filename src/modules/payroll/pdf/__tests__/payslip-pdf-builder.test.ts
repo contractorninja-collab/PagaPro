@@ -151,6 +151,36 @@ describe("professional payslip PDF", () => {
     expect(drawn).toMatch(/[-−]46\.39/);
   });
 
+  it("shows no Trust lines for an employee outside Trust", async () => {
+    const bytes = await buildProfessionalPayslipPdf({
+      ...sampleInput,
+      amounts: {
+        ...sampleInput.amounts,
+        regularPay: "500.00",
+        paidLeavePay: "0",
+        overtimeAmount: "0",
+        bonuses: "0",
+        salaryAdvanceDeduction: "0",
+        grossSalary: "500.00",
+        pensionEmployee: "0.00",
+        pensionEmployer: "0.00",
+        pitWithheld: "21.00",
+        netPay: "479.00",
+      },
+    });
+    await emit("payslip-no-trust.pdf", bytes);
+    const drawn = await extractPdfText(bytes);
+    expect(drawn).not.toContain("Kontributi");
+    expect(drawn).not.toContain("kontributi pensional");
+    expect(drawn).toContain("paga bruto");
+  });
+
+  it("keeps both contribution lines when Trust applies", async () => {
+    const drawn = await extractPdfText(await buildProfessionalPayslipPdf(sampleInput));
+    expect(drawn).toContain("Kontributi Punonjësi");
+    expect(drawn).toContain("Kontributi Punëdhënësi");
+  });
+
   it("renders when attendance and year-to-date figures are unavailable", async () => {
     const bytes = await buildProfessionalPayslipPdf({
       ...sampleInput,
