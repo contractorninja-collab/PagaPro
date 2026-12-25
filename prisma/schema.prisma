@@ -393,6 +393,15 @@ enum NotificationChannel {
   EMAIL
   IN_APP
   SMS
+  WHATSAPP
+}
+
+enum NotificationDeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  /// Not sent on purpose: no consent, no valid mobile number, switch off.
+  SKIPPED
 }
 
 enum NotificationTopic {
@@ -400,6 +409,8 @@ enum NotificationTopic {
   PAYROLL_REMINDER
   LEAVE_PENDING
   SYSTEM_ALERT
+  SALARY_PAID
+  LEAVE_DECIDED
 }
 
 /// Domain-level verbs for HR-readable activity rows (complements AuditLog technical actions).
@@ -618,6 +629,8 @@ model CompanyConfiguration {
   notifyPayrollReminders Boolean @default(true)
   notifyLeaveApprovals   Boolean @default(true)
   notifyEmployeeWarnings Boolean @default(true)
+  /// Employee-facing WhatsApp messages (salary paid, leave decided). Opt-in.
+  notifyEmployeesWhatsApp Boolean @default(false)
 
   /// Some businesses (food, health, childcare) need a medical certificate in
   /// every employee's dossier. Off by default: it then counts as optional.
@@ -740,6 +753,7 @@ model User {
   payrollAtkExportsGenerated PayrollATKExport[]       @relation("PayrollAtkExportGeneratedBy")
   payrollAtkDeclarationsRecorded PayrollAtkFiling[] @relation("PayrollAtkDeclaredBy")
   payrollAtkPaymentsRecorded     PayrollAtkFiling[] @relation("PayrollAtkPaidBy")
+  payrollSalariesPaidRecorded    Payroll[]          @relation("PayrollSalariesPaidBy")
   dailyTasksDismissed            DailyTaskState[] @relation("DailyTaskDismissedBy")
   dailyTasksUpdated              DailyTaskState[] @relation("DailyTaskUpdatedBy")
   auditActors       AuditLog[]              @relation("AuditActor")
@@ -929,6 +943,11 @@ model Employee {
   /// Kualifikimi: schooling / professional qualification (Neni 11.1.3), printed in the contract.
   qualification     String?
 
+  /// WhatsApp messages (salary paid, leave decided) go only to employees whose
+  /// consent HR has recorded. Null = no consent: nothing is sent.
+  whatsappConsentAt           DateTime?
+  whatsappConsentRecordedById String?
+
   /// Badge / chip code scanned at the time clock. Unique per company when set.
   badgeCode String? @db.VarChar(64)
 
@@ -1003,6 +1022,7 @@ model Employee {
   contractorPayrollEntries ContractorPayrollEntry[]
   contracts      Contract[]
   leaveRequests  LeaveRequest[]
+  notifications  NotificationOutbox[]
   leaveBalances  LeaveBalance[]
   terminations   Termination[]
   disciplinaryWarnings DisciplinaryWarning[]
@@ -1329,6 +1349,13 @@ model Payroll {
   archivedAt DateTime?
   archivedById String?
   archivedBy   User?    @relation("PayrollArchivedBy", fields: [archivedById], references: [id], onDelete: SetNull)
+
+  /// Date the net salaries reached employees. Separate from atkFiling.paidOn
+  /// (tax and pension); recording it queues the employees' "paga u pagua" message.
+  salariesPaidOn         DateTime? @db.Date
+  salariesPaidRecordedAt DateTime?
+  salariesPaidById       String?
+  salariesPaidBy         User?     @relation("PayrollSalariesPaidBy", fields: [salariesPaidById], references: [id], onDelete: SetNull)
 
   notes String?
 
@@ -2711,13 +2738,24 @@ model NotificationOutbox {
   targetUserId String?
   targetUser   User?   @relation("NotificationTarget", fields: [targetUserId], references: [id], onDelete: SetNull)
 
+  /// Employee recipient (WhatsApp); the number is copied at queue time.
+  employeeId String?
+  employee   Employee? @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  recipient  String?   @db.VarChar(20)
+
   channel NotificationChannel
   topic   NotificationTopic
 
   payload Json
 
+  status NotificationDeliveryStatus @default(PENDING)
+  /// One message per event and person: a second "paid" click cannot resend.
+  dedupeKey String? @unique
+
   scheduledFor DateTime
   processedAt  DateTime?
+  sentAt       DateTime?
+  providerMessageId String?
 
   attempts  Int    @default(0)
   lastError String? @db.Text
@@ -2726,6 +2764,8 @@ model NotificationOutbox {
   updatedAt DateTime @updatedAt
 
   @@index([companyId, topic, scheduledFor])
+  @@index([status, scheduledFor])
+  @@index([employeeId])
   @@map("notification_outbox")
 }
 

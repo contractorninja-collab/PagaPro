@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/leave-accrual",
       "schedule": "30 2 * * *"
+    },
+    {
+      "path": "/api/cron/whatsapp-outbox",
+      "schedule": "45 6 * * *"
     }
   ]
 }

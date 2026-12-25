@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { notifyLeaveDecisions } from "@/modules/notifications/services/leave-decision-whatsapp";
 import { prisma } from "@/lib/prisma";
 import { companyContextErrorMessage, getCompanyContext, requireCapability } from "@/server/company-context";
 import {
@@ -160,6 +161,7 @@ export async function approveLeaveRequestAction(
       decidedByMembershipId: await activeMembershipId(user.id, companyId),
       actorUserId: user.id,
     });
+    await notifyLeaveDecisions(companyId, [parsed.data.leaveId], "approved");
     safeRev("/pushimet");
     safeRev("/paneli");
     safeRev("/pagat");
@@ -203,6 +205,7 @@ export async function bulkApproveLeaveRequestsAction(
   const decidedByMembershipId = await activeMembershipId(user.id, companyId);
   const failures: BulkApproveOutcome["failures"] = [];
   let approved = 0;
+  const approvedIds: string[] = [];
 
   for (const leaveId of parsed.data.leaveIds) {
     try {
@@ -214,10 +217,13 @@ export async function bulkApproveLeaveRequestsAction(
         actorUserId: user.id,
       });
       approved += 1;
+      approvedIds.push(leaveId);
     } catch (e) {
       failures.push({ leaveId, error: e instanceof Error ? e.message : "Miratimi dështoi." });
     }
   }
+
+  await notifyLeaveDecisions(companyId, approvedIds, "approved");
 
   // Even a fully-failed run revalidates: a stale queue is how double-clicks happen.
   safeRev("/pushimet");
@@ -243,6 +249,7 @@ export async function rejectLeaveRequestAction(raw: unknown): Promise<LeaveModul
       rejectionReason: parsed.data.rejectionReason,
       decidedByMembershipId: await activeMembershipId(user.id, companyId),
     });
+    await notifyLeaveDecisions(companyId, [parsed.data.leaveId], "rejected");
     safeRev("/pushimet");
     safeRev("/paneli");
     return { ok: true };

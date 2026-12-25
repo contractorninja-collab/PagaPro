@@ -345,7 +345,7 @@ export function PayrollSpreadsheet(props: {
       ) : null}
 
       <div className="hidden md:block">
-        <div className="overflow-hidden rounded-lg border border-line bg-white">
+        <div className="isolate overflow-hidden rounded-lg border border-line bg-white">
           <div className="relative max-h-[min(70vh,720px)] overflow-x-auto overflow-y-auto">
             <table className="w-full min-w-[1560px] border-collapse text-xs">
               {/* Two header rows: the band names what a group of columns is for, so

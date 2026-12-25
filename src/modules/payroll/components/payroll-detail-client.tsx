@@ -8,6 +8,10 @@ import { useCan } from "@/components/layout/capability-provider";
 import type { Capability } from "@/server/permissions";
 import type { PayrollPeriodStatus } from "@prisma/client";
 import { AppSubBar, SubBarStatus } from "@/components/layout/app-sub-bar";
+import {
+  SalaryPaymentStrip,
+  type SalaryPaymentStripProps,
+} from "@/modules/payroll/salary-payment/salary-payment-strip";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { PayrollDetailDto } from "@/modules/payroll/services/payroll-period-service";
@@ -170,6 +174,8 @@ function WorkflowButton({ action }: { action: WorkflowAction }) {
 
 export function PayrollDetailClient(props: {
   data: PayrollDetailDto;
+  /** Approved months only: the "Pagat u paguan" step. */
+  salaryPayment?: Omit<SalaryPaymentStripProps, "canEdit">;
   initialTab?: "atk";
   /** Arrived from the "Deklaro" task: point at the ATK download. */
   highlightAtkDownload?: boolean;
@@ -424,6 +430,10 @@ export function PayrollDetailClient(props: {
       />
       <div className="pb-20 lg:pb-8">
         <PayrollTotalsStrip data={data} />
+
+        {props.salaryPayment ? (
+          <SalaryPaymentStrip {...props.salaryPayment} canEdit={canPreparePayroll} />
+        ) : null}
 
         {payroll.validationWarnings.length > 0 ? (
           <section className="-mx-4 border-b border-tone-warning-border bg-tone-warning-bg px-4 py-2 md:-mx-6 md:px-6">
